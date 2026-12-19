@@ -1,0 +1,21 @@
+{
+  "name": "ashen-orbit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "烬星防线 · An offline Three.js factory and maze defense game",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "build:playtest": "node tools/build.mjs --playtest",
+    "dev": "node tools/serve.mjs",
+    "lan": "node tools/lan.mjs",
+    "lan:stop": "node tools/lan.mjs --stop",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11"
+  }
+}

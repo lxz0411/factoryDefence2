@@ -1,0 +1,584 @@
+import * as T from 'three'
+import {X,Z,idOf,R,SIZE,HOME,inside,random,clamp,ORES,BUGS,TYPES,ORDER} from '../game/data.js'
+import {TAU,PI,meshKit,P} from './kit.js'
+import {reactor,plasma,gyro,drone} from './core.js'
+import {units,upgradeRing} from './buildings.js'
+import {ridge,deposit,cache,nest,wreck,waste} from './environment.js'
+import {carapace,claws} from './swarm.js'
+import {geologyTexture,fieldTexture} from './textures.js'
+import {solidVS,solidFS,groundVS,groundFS,PostFX,StaticPass} from './shaders.js'
+import {FX} from './fx.js'
+import {Subsurface} from './transport.js'
+import {FogVolume} from './fog.js'
+
+const dummy=new T.Object3D()
+const tint=new T.Color()
+// Relics in the opening basin form connected wreck sites. More distant
+// ruins use the same parts with seed-driven orientations.
+const relics=new Map([
+  [idOf(-6,-2),[4,0]],[idOf(-5,-2),[3,.76]],[idOf(-6,-3),[1,.96]],
+  [idOf(-2,5),[0,1.32]],[idOf(-2,6),[2,-.25]],[idOf(-1,6),[3,.08]],
+  [idOf(6,-1),[5,.82]],[idOf(6,-2),[2,-.21]],[idOf(7,-1),[1,-.38]]
+])
+
+class Batch {
+  constructor(scene,geometry,material,limit,shadow=false,colors=false) {
+    this.mesh=new T.InstancedMesh(geometry,material,limit)
+    this.mesh.count=0
+    this.mesh.frustumCulled=false
+    this.mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    this.colors=colors
+    if(colors)this.mesh.setColorAt(0,tint.setRGB(1,1,1))
+    if(shadow)this.mesh.layers.enable(2)
+    scene.add(this.mesh)
+    this.max=limit
+  }
+  begin(){this.mesh.count=0}
+  selectable(i,...params){
+    if(this.mesh.count>=this.max)return
+    const ids=this.mesh.userData.cells??=[]
+    ids[this.mesh.count]=i
+    this.add(...params)
+  }
+  add(x,y,z,yaw=0,scale=1,pitch=0,roll=0,color=null){
+    const i=this.mesh.count
+    if(i>=this.max)return
+    dummy.position.set(x,y,z)
+    dummy.rotation.set(pitch,yaw,roll,'YXZ')
+    dummy.scale.setScalar(scale)
+    dummy.updateMatrix()
+    this.mesh.setMatrixAt(i,dummy.matrix)
+    if(this.colors)this.mesh.setColorAt(i,color||tint.setRGB(1,1,1))
+    this.mesh.count++
+  }
+  end(){
+    const m=this.mesh
+    m.visible=m.count>0
+    if(!m.visible)return
+    if(m.userData.cells)m.boundingSphere=null
+    m.instanceMatrix.clearUpdateRanges()
+    m.instanceMatrix.addUpdateRange(0,16*m.count)
+    m.instanceMatrix.needsUpdate=true
+    if(this.colors){
+      m.instanceColor.clearUpdateRanges()
+      m.instanceColor.addUpdateRange(0,3*m.count)
+      m.instanceColor.needsUpdate=true
+    }
+  }
+}
+
+export class World{
+  constructor(canvas,game,settings={}) {
+    this.canvas=canvas
+    this.renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance',premultipliedAlpha:true})
+    const gl=this.renderer.getContext()
+    const dbg=gl.getExtension('WEBGL_debug_renderer_info')
+    this.software=dbg && /swiftshader|llvmpipe|software/i.test(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL))
+    this.renderer.setClearColor(0x040c14,1)
+    this.renderer.info.autoReset=false
+    this.scene=new T.Scene()
+    this.camera=new T.OrthographicCamera(-1,1,1,-1,.1,150)
+    this.picker=new T.Raycaster()
+    this.picker.layers.enable(3)
+    this.right=new T.Vector3()
+    this.up=new T.Vector3()
+    this.eye=new T.Vector3()
+    this.focusX=0
+    this.focusZ=0
+    this.zoom=1
+    this.yaw=.54
+    this.pitch=.936
+    this.t=0
+    this.geometry=new Map()
+    this.statics=new Map()
+    this.dynamic=new Map()
+    this.yaws=new Map()
+    this.pop=new Map()
+    this.kick=new Map()
+    this.assets={}
+    this.shadowSize=this.software?1536:3072
+    const light=new T.Vector3(-.82,1.08,.10).normalize()
+    const size=this.shadowSize
+    this.shadowTarget=new T.WebGLRenderTarget(size,size,{minFilter:T.NearestFilter,magFilter:T.NearestFilter})
+    this.shadowTarget.depthTexture=new T.DepthTexture(size,size,T.UnsignedIntType)
+    this.shadowMat=new T.MeshBasicMaterial({side:T.DoubleSide,colorWrite:false})
+    this.shadowCam=new T.OrthographicCamera(-22,22,22,-22,.1,95)
+    this.shadowCam.position.copy(light).multiplyScalar(46)
+    this.shadowCam.lookAt(0,0,0)
+    this.shadowCam.layers.set(2)
+    this.shadowCam.updateMatrixWorld()
+    const lightMatrix=new T.Matrix4().multiplyMatrices(this.shadowCam.projectionMatrix,this.shadowCam.matrixWorldInverse)
+    const tex=geologyTexture()
+    this.u={
+      uGeo:{value:tex},uField:{value:fieldTexture(game)},tm:{value:0},
+      uShadow:{value:this.shadowTarget.depthTexture},sun:{value:light},lightMatrix:{value:lightMatrix},
+      pixel:{value:1/size},shadowOn:{value:1},thumb:{value:0},eye:{value:this.eye},
+      gridStrength:{value:1},ghost:{value:0},ghostTint:{value:new T.Vector3(.087,.86,.93)}
+    }
+    this.solid=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:solidFS})
+    this.ghost=new T.ShaderMaterial({
+      uniforms:{...this.u,ghost:{value:1}},vertexShader:solidVS,fragmentShader:solidFS,
+      transparent:true,depthWrite:false
+    })
+    this.ground=new T.Mesh(new T.PlaneGeometry(200,200).rotateX(-PI/2),new T.ShaderMaterial({uniforms:this.u,vertexShader:groundVS,fragmentShader:groundFS}))
+    this.ground.layers.set(3)
+    this.scene.add(this.ground)
+    this.fog=new FogVolume(this)
+    this.post=new PostFX(this.renderer,this.software?0:4)
+    this.staticPass=new StaticPass(this.scene)
+    this.fx=new FX(this.scene,tex)
+    this.construct()
+    this.thumbnails=this.createThumbs()
+    this.updateQuality(settings)
+    this.reset(game)
+  }
+
+  geo(key,fn){
+    if(!this.geometry.has(key)) this.geometry.set(key,meshKit(fn))
+    return this.geometry.get(key)
+  }
+  mesh(k,fn,shadow=true){
+    const m=new T.Mesh(this.geo(k,fn),this.solid)
+    if(shadow)m.layers.enable(2)
+    this.scene.add(m)
+    return m
+  }
+  construct(){
+    this.hq=this.mesh('forge',reactor)
+    this.hq.layers.disable(0)
+    this.hq.layers.enable(3)
+    this.orb=this.mesh('plasma',plasma)
+    this.orb.position.y=1.842
+    this.rotor=this.mesh('gyro',gyro)
+    for(const m of [this.hq,this.orb,this.rotor])m.userData.cell=HOME
+    this.rotor.position.y=1.386
+    this.haulers=[this.mesh('drone',drone,false),this.mesh('drone',drone,false)]
+    this.unitArt={}
+    this.ghosts={}
+    for(const [key,u] of Object.entries(units)) {
+      const base=this.geo(key,u.base)
+      const top=u.top?this.geo(key+'-top',u.top):null
+      this.unitArt[key]={base,top}
+      const group=new T.Group()
+      group.add(new T.Mesh(base,this.ghost))
+      if(top){
+        const m=new T.Mesh(top,this.ghost)
+        m.position.set(...u.offset)
+        group.add(m)
+      }
+      this.scene.add(group)
+      this.ghosts[key]=group
+      group.visible=false
+      this.dynamic.set(key,new Batch(this.scene,base,this.solid,key==='wall'?1400:256,true))
+      this.dynamic.get(key).mesh.layers.disable(0)
+      this.dynamic.get(key).mesh.layers.enable(3)
+      if(top)this.dynamic.set(key+'-top',new Batch(this.scene,top,this.solid,256,true))
+    }
+    for(const ore of Object.keys(ORES)){
+      if(ore==='titanium')continue
+      const key='mine-'+ore
+      const rig=new Batch(this.scene,this.geo(key,g=>units.mine.base(g,ore)),this.solid,80,true)
+      rig.mesh.layers.disable(0)
+      rig.mesh.layers.enable(3)
+      this.dynamic.set(key,rig)
+      this.dynamic.set(key+'-top',new Batch(this.scene,this.geo(key+'-top',g=>units.mine.top(g,ore)),this.solid,80,true))
+    }
+    for(const type of Object.keys(BUGS))for(const low of [false,true]){
+      if(low&&type==='queen')continue
+      const key=(low?'far-':'')+type
+      const body=this.geo('bug-'+key,k=>carapace(k,type,low))
+      this.dynamic.set('bug-'+key,new Batch(this.scene,body,this.solid,860,false,true))
+      for(const s of [-1,1]){
+        const legs=this.geo('leg'+s+key,k=>claws(k,type,s,low))
+        this.dynamic.set('leg'+s+key,new Batch(this.scene,legs,this.solid,860))
+      }
+    }
+    this.wallPlan=new Batch(this.scene,this.unitArt.wall.base,this.ghost,SIZE*SIZE)
+    for(const lv of [2,3]){
+      const ring=new Batch(this.scene,this.geo('level'+lv,g=>upgradeRing(g,lv)),this.solid,580)
+      ring.mesh.layers.set(3)
+      this.dynamic.set('level'+lv,ring)
+    }
+  }
+  createThumbs(){
+    const r=this.renderer
+    const W=240,H=180,cols=6
+    const items=[...ORDER,...Object.keys(ORES),...Object.keys(BUGS)]
+    const rows=Math.ceil(items.length/cols)
+    r.setSize(W*cols,H*rows,false)
+    r.setClearColor(0x000000,0)
+    r.setScissorTest(true)
+    this.u.thumb.value=1
+    const scene=new T.Scene()
+    const cam=new T.OrthographicCamera(-1,1,1,-1,.1,30)
+    const thumbnails={}
+    for(const [index,key] of items.entries()){
+      const art=this.unitArt[key]
+      if(art){
+        scene.add(new T.Mesh(art.base,this.solid))
+        if(art.top){
+          const top=new T.Mesh(art.top,this.solid)
+          top.position.set(...units[key].offset)
+          if(TYPES[key].resource)top.rotation.y=.34
+          if(key==='beacon')top.rotation.y=.15
+          scene.add(top)
+        }
+      }else if(ORES[key]){
+        scene.add(new T.Mesh(this.geo('deposit'+key,g=>deposit(g,key,178123)),this.solid))
+      }else{
+        for(const k of ['bug-','leg1','leg-1']){
+          scene.add(new T.Mesh(this.geometry.get(k+key),this.solid))
+        }
+      }
+      this.eye.set(-.64,.64,1).normalize()
+      cam.position.copy(this.eye).multiplyScalar(8)
+      cam.lookAt(0,0,0)
+      cam.updateMatrixWorld()
+      const bounds=new T.Box3(),v=new T.Vector3()
+      scene.updateMatrixWorld()
+      for(const piece of scene.children){
+        const p=piece.geometry.attributes.position
+        for(let j=0;j<p.count;j++){
+          v.fromBufferAttribute(p,j).applyMatrix4(piece.matrixWorld).applyMatrix4(cam.matrixWorldInverse)
+          bounds.expandByPoint(v)
+        }
+      }
+      const h=Math.max((bounds.max.x-bounds.min.x)*.75,bounds.max.y-bounds.min.y)*.539
+      const mid=bounds.getCenter(v)
+      cam.left=mid.x-h*4/3
+      cam.right=mid.x+h*4/3
+      cam.bottom=mid.y-h
+      cam.top=mid.y+h
+      cam.updateProjectionMatrix()
+      const x=index%cols*W,y=(rows-1-Math.floor(index/cols))*H
+      r.setViewport(x,y,W,H)
+      r.setScissor(x,y,W,H)
+      r.render(scene,cam)
+      scene.clear()
+    }
+    // One readback of the entire equipment and bestiary atlas. This avoids
+    // repeatedly stalling the GPU to export each preview from WebGL.
+    const atlas=document.createElement('canvas')
+    atlas.width=W*cols;atlas.height=H*rows
+    atlas.getContext('2d',{willReadFrequently:true}).drawImage(this.canvas,0,0)
+    const tile=document.createElement('canvas')
+    tile.width=W;tile.height=H
+    const ctx=tile.getContext('2d',{willReadFrequently:true})
+    for(const [i,key] of items.entries()){
+      ctx.clearRect(0,0,W,H)
+      ctx.drawImage(atlas,i%cols*W,Math.floor(i/cols)*H,W,H,0,0,W,H)
+      thumbnails[key]=tile.toDataURL()
+    }
+    r.setScissorTest(false)
+    this.u.thumb.value=0
+    r.setClearColor(0x040c14,1)
+    return thumbnails
+  }
+  reset(game) {
+    this.current=game
+    this.revision=-1
+    this.visionRevision=-1
+    this.yaws.clear()
+    this.pop.clear()
+    this.kick.clear()
+    this.fx.anim=[]
+    this.refresh(game)
+  }
+  updateQuality(settings){
+    this.quality=settings.quality||'auto'
+    this.reduced=!!settings.reduced
+    this.hqMode=this.quality==='high'||(this.quality==='auto'&&!this.software)
+    this.midMode=this.quality!=='low'
+    this.u.shadowOn.value=this.midMode?1:0
+    this.shadowDirty=true
+    this.resize()
+  }
+  resize(){
+    const r=this.renderer
+    const w=window.innerWidth,h=window.innerHeight
+    this.width=w
+    this.height=h
+    const dpi=window.devicePixelRatio||1
+    let ratio=this.hqMode?Math.min(dpi,1.75,Math.sqrt(3650000/(w*h))):Math.min(1,dpi)
+    if(!this.midMode)ratio*=.79
+    if(this.software&&this.quality==='auto')ratio*=Math.min(1,Math.sqrt(1160000/(w*h)))
+    r.setPixelRatio(ratio)
+    r.setSize(w,h,false)
+    if(this.hqMode)this.post.resize(this.canvas.width,this.canvas.height)
+    this.cameraUpdate()
+  }
+
+  cameraUpdate(){
+    this.staticPass.dirty=true
+    this.lastPick=null
+    this.scale=Math.min(this.width/(this.width/this.height<.89?13.25:18.6),this.height/12.72)*this.zoom
+    const sx=this.width/this.scale*.5,sy=this.height/this.scale*.5
+    const cam=this.camera
+    cam.left=-sx
+    cam.right=sx
+    cam.top=sy
+    cam.bottom=-sy
+    const ca=Math.cos(this.yaw),sa=Math.sin(this.yaw),cp=Math.cos(this.pitch),sp=Math.sin(this.pitch)
+    this.right.set(ca,0,-sa)
+    this.up.set(-sa*sp,cp,-ca*sp)
+    this.eye.set(sa*cp,sp,ca*cp)
+    cam.position.copy(this.eye).multiplyScalar(60).add(new T.Vector3(this.focusX,0,this.focusZ))
+    cam.lookAt(this.focusX,0,this.focusZ)
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+  }
+  project(x,y,z) {
+    const a=x-this.focusX,b=z-this.focusZ
+    return {
+      x:this.width*.5+(a*this.right.x+b*this.right.z)*this.scale,
+      y:this.height*.5-(a*this.up.x+y*this.up.y+b*this.up.z)*this.scale
+    }
+  }
+  unproject(px,py) {
+    const u=(px-this.width*.5)/this.scale,v=(py-this.height*.5)/this.scale/Math.sin(this.pitch)
+    return {x:this.focusX+this.right.x*u-this.right.z*v,z:this.focusZ+this.right.z*u+this.right.x*v}
+  }
+  tileAt(px,py) {
+    const p=this.unproject(px,py)
+    const x=Math.round(p.x),z=Math.round(p.z)
+    return inside(x,z)?idOf(x,z):null
+  }
+  // Ray-test the same meshes used on screen. Instanced equipment keeps a
+  // parallel table of cell indices, so tilted views can hit roofs and barrels.
+  surfaceAt(px,py){
+    const prev=this.lastPick
+    if(prev&&prev.x===px&&prev.y===py&&this.t-prev.t<.21)return prev.i
+    const candidates=this.scene.children.filter(m=>m.visible&&(m.userData.cells||m.userData.cell!=null))
+    this.picker.setFromCamera({x:px*2/this.width-1,y:1-py*2/this.height},this.camera)
+    const hit=this.picker.intersectObjects(candidates,false)[0]
+    const data=hit?.object.userData
+    const i=data?.cell??data?.cells?.[hit.instanceId]??null
+    this.lastPick={x:px,y:py,i,t:this.t}
+    return i
+  }
+  onScreen(x,z,margin=0) {
+    const p=this.project(x,0,z),m=this.scale*margin
+    return p.x>=-m&&p.x<=this.width+m&&p.y>=-m&&p.y<=this.height+m
+  }
+  panTo(x,z) {
+    this.focusX=clamp(x,-R,R)
+    this.focusZ=clamp(z,-R,R)
+    this.cameraUpdate()
+  }
+  pan(dx,dy) {
+    const p=this.unproject(this.width*.5+dx,this.height*.5+dy)
+    this.panTo(p.x,p.z)
+  }
+  orbit(yaw,pitch){
+    this.yaw=(this.yaw+yaw)%TAU
+    this.pitch=clamp(this.pitch+pitch,.485,1.463)
+    this.cameraUpdate()
+  }
+  zoomBy(factor,px=this.width*.5,py=this.height*.5) {
+    const a=this.unproject(px,py)
+    this.zoom=clamp(this.zoom*factor,.355,3.69)
+    this.cameraUpdate()
+    const b=this.unproject(px,py)
+    this.panTo(this.focusX+a.x-b.x,this.focusZ+a.z-b.z)
+  }
+  center() {
+    this.zoom=1
+    this.yaw=.54
+    this.pitch=.936
+    this.panTo(0,0)
+  }
+  overview(uiScale){
+    const portrait=this.width/this.height<.96
+    this.yaw=portrait?.25:.46
+    this.pitch=portrait?1.14:.634
+    const room=this.height-uiScale*(portrait?403:265)
+    const size=Math.min(this.width/(portrait?32.8:38),room/(portrait?29:16.72))
+    this.zoom=1
+    this.cameraUpdate()
+    this.zoom=clamp(size/this.scale,.355,1)
+    const offset=(portrait?36:55)*uiScale/(this.scale*this.zoom*Math.sin(this.pitch))
+    this.panTo(Math.sin(this.yaw)*offset,Math.cos(this.yaw)*offset)
+  }
+
+  staticBatch(key,make,limit=160,shadow=true){
+    if(!this.statics.has(key)){
+      const batch=new Batch(this.scene,this.geo(key,make),this.solid,limit,shadow)
+      batch.mesh.layers.disable(0)
+      batch.mesh.layers.enable(3)
+      this.statics.set(key,batch)
+    }
+    return this.statics.get(key)
+  }
+  refresh(game) {
+    this.lastPick=null
+    this.revision=game.revision
+    this.visionRevision=game.visionRevision
+    this.shadowDirty=true
+    fieldTexture(game,this.u.uField.value)
+    for(const b of this.statics.values())b.begin()
+    this.sources=[]
+    const rnd=random(game.seed+152)
+    for(let i=0;i<game.terrain.length;i++){
+      const r=rnd(),a=rnd()*TAU
+      if(!game.seen[i])continue
+      const x=X(i),z=Z(i),type=game.terrain[i]
+      const n=Math.floor(r*6)
+      const seed=912951+n*31825
+      if(type==='ridge'){
+        this.staticBatch('ridge'+n,g=>ridge(g,seed)).add(x,0,z,a,.96+r*.135)
+      }else if(type==='ruins'){
+        const [kind,angle]=relics.get(i)||[n,Math.floor(a/PI*2)*PI*.5]
+        this.staticBatch('wreck'+kind,g=>wreck(g,921015+kind*791,kind)).add(x,0,z,angle,.949)
+        if(kind===4||kind===5) this.sources.push({i,type,phase:a,angle,kind})
+      }else if(type==='pool'){
+        if(r<.44||i===idOf(5,-5))this.sources.push({i,type,phase:a})
+      }else if(ORES[type]&&!game.buildings.has(i)){
+        this.staticBatch('deposit'+type,g=>deposit(g,type,178123),65).selectable(i,x,0,z,a)
+        this.sources.push({i,type,phase:a})
+      }else if(type==='nest'||type==='cache'){
+        this.staticBatch(type,g=>type==='nest'?nest(g,16331):cache(g),64).selectable(i,x,0,z,a*.23)
+        this.sources.push({i,type,phase:a})
+      }
+      if(x%3===0&&z%3===0){
+        this.staticBatch('debris'+n,g=>waste(g,seed),90,false).add(x,0,z,a)
+      }
+    }
+    for(const b of this.statics.values())b.end()
+    this.routes=game.routes()
+    this.routeWave=game.plan.wave
+  }
+  addEffects(list) {
+    for(const e of list) {
+      if(e.kind==='build')this.pop.set(e.i,0)
+      if(e.kind==='sell'){
+        this.yaws.delete(e.i)
+        this.kick.delete(e.i)
+      }
+      if(e.kind==='shot'&&e.type!=='arc'){
+        this.yaws.set(e.i,Math.atan2(e.tx-e.x,e.tz-e.z))
+        if(!this.reduced)this.kick.set(e.i,{k:e.type==='rail'?.142:e.type==='gun'?.078:.087,age:0})
+      }
+      this.fx.add(e)
+    }
+  }
+  animate(g,dt,t,ui) {
+    this.orb.position.y=1.838+Math.sin(t*2.13)*.036
+    this.orb.rotation.y=t*.843
+    this.rotor.rotation.y=-t*.563
+    for(let j=0;j<2;j++){
+      const drone=this.haulers[j]
+      const a=t*(j?.469:.398)+j*PI+.39
+      const r=2.36+Math.sin(a*4)*.211
+      drone.position.set(Math.sin(a)*r,1.22+j*.134+.166*Math.cos(t*1.71+j),Math.cos(a)*r)
+      drone.rotation.set(.159,a+PI*.5,.171,'YXZ')
+    }
+    for(const batch of this.dynamic.values())batch.begin()
+    for(const b of g.buildings.values()){
+      const x=X(b.i),z=Z(b.i),spec=units[b.type]
+      const h=this.pop.get(b.i)
+      let k=1
+      if(h!==undefined){
+        const v=h+(ui.uiDelta??dt)*5.3
+        if(v<1&&!this.reduced)k=1+.195*Math.sin(v*PI)*(1-v)
+        if(v>=1)this.pop.delete(b.i)
+        else this.pop.set(b.i,v)
+      }
+      const key=b.type==='mine'&&g.terrain[b.i]!=='titanium'?'mine-'+g.terrain[b.i]:b.type
+      this.dynamic.get(key).selectable(b.i,x,0,z)
+      if(b.level>1)this.dynamic.get('level'+b.level).add(x,0,z)
+      if(!spec.top)continue
+      let yaw=0,pitch=0
+      let last=this.yaws.get(b.i)??(spec.speed?0:b.yaw)
+      if(spec.speed) {
+        if(g.status(b)==='running'||b.type==='beacon')last+=spec.speed*dt*(1+.16*b.level)
+        if(spec.axis==='x')pitch=last
+        else yaw=last
+      }else{
+        const a=b.yaw-last
+        last+=Math.atan2(Math.sin(a),Math.cos(a))*(1-Math.exp(-dt*19))
+        yaw=last
+      }
+      this.yaws.set(b.i,last)
+      const [u,v,w]=spec.offset
+      const recoil=this.kick.get(b.i)
+      let offset=0
+      if(recoil){
+        offset=recoil.k*Math.pow(1-recoil.age,2)
+        recoil.age+=dt*5.83
+        if(recoil.age>=1)this.kick.delete(b.i)
+      }
+      this.dynamic.get(key+'-top').selectable(b.i,x+u-Math.sin(yaw)*offset,v*k-offset*.302,z+w-Math.cos(yaw)*offset,yaw,k,pitch)
+    }
+    const lod=this.software||!this.midMode?57:34
+    for(const e of g.enemies){
+      if(!g.visible(e)||!this.onScreen(e.x,e.z,1.5))continue
+      const s=BUGS[e.type].size,cycle=t*e.speed*14+e.id*7.831
+      const key=(this.scale*s<lod&&e.type!=='queen'?'far-':'')+e.type
+      const stride=Math.sin(cycle)
+      if(e.hurt>0)tint.setRGB(3.2,2.83,2.54)
+      else if(e.slow>0)tint.setRGB(.51,1.43,2.46)
+      else tint.setRGB(1,1,1)
+      this.dynamic.get('bug-'+key).add(e.x,.022+Math.abs(stride)*.019,e.z,e.yaw,s,.04*stride,.04*stride,tint)
+      for(const sign of [-1,1]){
+        const f=stride*sign
+        const lift=.038*Math.max(0,Math.cos(cycle)*sign)
+        this.dynamic.get('leg'+sign+key).add(e.x+.058*f*Math.sin(e.yaw),.013+lift,e.z+.058*f*Math.cos(e.yaw),e.yaw-.117*f,s)
+      }
+    }
+    for(const b of this.dynamic.values()) b.end()
+    if(this.activeGhost)this.activeGhost.visible=false
+    const i=ui.hover
+    const ghost=this.ghosts[ui.tool]
+    this.wallPlan.begin()
+    if(ui.preview?.filled){
+      this.u.ghostTint.value.set(.063,.786,.969)
+      for(const n of ui.preview.filled)this.wallPlan.add(X(n),.077,Z(n))
+    }else if(ghost&&i!=null&&!g.buildings.has(i)&&g.seen[i]){
+      this.activeGhost=ghost
+      ghost.visible=true
+      ghost.position.set(X(i),.09,Z(i))
+      if(ui.preview?.error)this.u.ghostTint.value.set(.969,.159,.098)
+      else this.u.ghostTint.value.set(.057,.877,.98)
+    }
+    this.wallPlan.end()
+  }
+  render(game,dt,ui) {
+    if(this.current!==game)this.reset(game)
+    if(this.revision!==game.revision)this.refresh(game)
+    if(this.routeWave!==game.plan.wave){
+      this.routes=game.routes()
+      this.routeWave=game.plan.wave
+    }
+    this.t+=dt
+    const t=this.t
+    this.u.tm.value=t
+    const strength=ui.tool?1.91:ui.grid===false?0:1
+    if(this.u.gridStrength.value!==strength || this.shadowDirty)this.staticPass.dirty=true
+    this.u.gridStrength.value=strength
+    this.animate(game,dt,t,ui)
+    this.fx.render(this,game,t,dt,ui)
+    const r=this.renderer
+    r.info.reset()
+    if(this.shadowDirty&&this.midMode){
+      this.shadowDirty=false
+      this.scene.overrideMaterial=this.shadowMat
+      r.setRenderTarget(this.shadowTarget)
+      r.render(this.scene,this.shadowCam)
+      r.setRenderTarget(null)
+      this.scene.overrideMaterial=null
+    }
+    this.shadowDirty=false
+    this.staticPass.bind(this.software||!this.midMode,r,this.scene,this.camera)
+    this.fog.render(this,game)
+    let afterSurface
+    if(ui.underground){
+      this.subsurface??=new Subsurface(this,Batch)
+      afterSurface=()=>this.subsurface.render(this,game,ui.underground)
+    }
+    if(this.hqMode)this.post.render(this.scene,this.camera,afterSurface)
+    else{
+      r.render(this.scene,this.camera)
+      afterSurface?.()
+    }
+  }
+}

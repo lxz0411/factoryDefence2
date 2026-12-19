@@ -1,0 +1,413 @@
+import {layout,toolTip,buildingDetail,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal} from './layout.js'
+import {manual,settingsScreen,resultScreen,newScreen} from './dialog.js'
+import {radar} from './radar.js'
+import {icon,stockIcon} from './icons.js'
+import {objective} from './game/sim.js'
+import {processor} from './game/pipes.js'
+import {FIRST_PREP,PREP} from './game/data.js'
+import {STOCK,ORES,TERRAIN,TYPES,ORDER,BUGS,CORE,HOME,NESTS,TARGET_WAVE,MAX_HP,WEAPONS,X,Z,digits,clamp,CHAIN_TIME} from './game/data.js'
+
+export const byId=id=>document.getElementById(id)
+const txt=(id,v)=>{const n=byId(id),s=String(v);if(n.textContent!==s)n.textContent=s}
+const html=(id,v)=>{const n=byId(id);if(n.dataset.rendered===v)return;n.dataset.rendered=v;n.innerHTML=v}
+const hide=(id,value)=>{byId(id).hidden=!!value}
+const flag=(id,cls,value)=>byId(id).classList.toggle(cls,!!value)
+const iconForNotice={warn:'warning',success:'check',info:'info'}
+const remaining=g=>Math.max(0,Math.ceil(g.nextIn-1e-7))
+export class HUD{
+  constructor(app){
+    this.app=app
+    this.root=byId('hud')
+    this.root.innerHTML=layout(app.world.thumbnails)
+    this.poll=0
+    this.marks=[]
+    this.bars=[]
+    this.previous={}
+    this.tooltip=null
+    this.resize()
+  }
+  resize() {
+    const w=window.innerWidth,h=window.innerHeight
+    // Keep the controls near native pixel pitch. Small screens get a condensed dock.
+    let unit=Math.min(1.3,w/1400,h/832)
+    if(unit<.83)unit=Math.max(.75,Math.min(.93,w/1145,h/760))
+    if(w<860)unit=clamp(w/870,.68,.9)
+    if(w<700&&w/h<1.08)unit=clamp(w/572,.568,.93)
+    if(w/h>=1.08&&(w<1050||h<585))unit=Math.min(w/1160,h/615)
+    this.scale=unit
+    this.width=w/unit
+    this.height=h/unit
+    this.root.style.width=this.width+'px'
+    this.root.style.height=this.height+'px'
+    this.root.style.transform='scale('+unit+')'
+    this.root.classList.toggle('compact',this.width<1370)
+    this.root.classList.toggle('short',this.height<762)
+    this.root.classList.toggle('narrow',this.width<1130)
+    this.root.classList.toggle('portrait',this.width<770)
+    this.root.classList.toggle('tiny',this.height<620)
+    this.dismissTip()
+  }
+  update(force=false){
+    const a=this.app,g=a.game,w=a.world,s=a.prefs
+    const now=performance.now()
+    const poll=force||now-this.poll>133
+    if(poll){
+      this.poll=now
+      this.root.classList.toggle('watch',a.watch)
+      this.root.classList.toggle('underground',a.underground)
+      hide('pipeCancel',!a.underground)
+      if(a.watch){
+        const quiet=now-a.lastMotion>2650
+        this.root.classList.toggle('quiet',quiet)
+        document.body.classList.toggle('noCursor',quiet&&!a.modal)
+        html('watchPause',icon(a.paused?'play':'pause'))
+        txt('watchHealth',g.hp+' / '+MAX_HP)
+        txt('watchSpeed',a.speed+'×')
+        txt('watchWave','第 '+g.plan.wave+' 波'+(g.phase==='combat'?'　剩余 '+(g.plan.count-g.spawned+g.enemies.length):'　'+remaining(g)+' 秒后入侵'))
+        return
+      }
+      document.body.classList.remove('noCursor')
+      this.root.classList.toggle('paused',a.paused)
+      hide('pauseNote',!a.paused||!!a.modal||g.ended)
+      html('pause',icon(a.paused?'play':'pause'))
+      html('sound',icon(s.sound?'audio':'mute'))
+      txt('speedValue',a.speed+'×')
+      flag('speed','fast',a.speed>1)
+      flag('paths','on',s.paths)
+      flag('sell','active',a.tool==='sell')
+      flag('orbital','active',a.tool==='pulse')
+      flag('orbital','empty',g.phase!=='combat'||g.stock.power<WEAPONS.pulse.cost||g.strikeCD>0)
+      byId('paths').setAttribute('aria-pressed',s.paths)
+      html('strikeInfo',g.strikeCD>0&&g.phase==='combat'?'冷却 '+Math.ceil(g.strikeCD)+' 秒':icon('bolt')+' 40 电能')
+      this.stocks(g)
+      this.wave(g)
+      const goal=objective(g)
+      if(a.training){
+        goal.title='终局演练'
+        goal.text='已击退 '+(g.kills-a.training.kills)+' / 640　·　点击返回战役'
+        goal.num=11
+      }else if(a.underground){
+        if(goal.tool==='pipe'){
+          goal.title=goal.to===HOME?'回传成品':'运输原料'
+          goal.text=goal.to===HOME?TYPES[g.buildings.get(goal.from).type].name+' → 核心基地':'采矿机 → '+TYPES[g.buildings.get(goal.to).type].name
+        }else{
+          goal.title='地下物流网'
+          goal.text='已铺设 '+g.pipes.size+' 段　·　在途 '+g.packets.length+' 批'
+          goal.num=11
+        }
+      }
+      flag('pipeLayer','recommended',goal.tool==='pipe'&&!a.training)
+      txt('missionTitle',goal.title)
+      html('missionText',goal.text.replace('橙色矿脉','<em>橙色矿脉</em>'))
+      const inFirst=goal.num<=5
+      html('stage',goal.num<11?'<b>'+digits(inFirst?goal.num:goal.num-5)+'</b> / 05':'')
+      html('foldArrow',icon(s.folded?'down':'up'))
+      hide('objective',s.folded)
+      for(const key of ORDER){
+        const id='card-'+key
+        flag(id,'expensive',TYPES[key].cost>g.stock.metal)
+        flag(id,'active',a.tool===key)
+        flag(id,'recommended',!a.tool&&goal.tool===key&&!s.folded)
+        byId(id).setAttribute('aria-pressed',a.tool===key)
+      }
+      txt('health',g.hp+' / '+MAX_HP)
+      byId('hpFill').style.width=(g.hp/MAX_HP*100)+'%'
+      byId('hpFill').style.background=g.hp<400?'var(--red)':''
+      this.inspect()
+      this.active()
+      radar(byId('minimap'),w,g,w.t)
+      if(this.tooltip?.dataset.stock)this.showTip(this.tooltip)
+    }
+    if(a.watch)return
+    if(a.underground){
+      hide('pointerTip',true)
+      hide('streak',true)
+      this.pipePanel(a)
+      this.anchors(w,g,a)
+      return
+    }
+    const chain=g.streak
+    hide('streak',chain<6)
+    if(chain>=6){
+      if(chain!==this.previous.chain){
+        txt('chainCount',chain)
+        flag('streak','fire',chain>=25)
+        if(!s.reduced&&Math.floor(chain/10)>Math.floor((this.previous.chain||0)/10)){
+          byId('chainCount').animate([{transform:'scale(1.3)'},{transform:'scale(1)'}],{duration:194,easing:'ease-out'})
+        }
+      }
+      byId('chainTime').style.transform='scaleX('+(1-(g.time-g.lastKill)/CHAIN_TIME)+')'
+    }
+    this.previous.chain=chain
+    this.anchors(w,g,a)
+    this.pointerHint(a)
+  }
+  pipePanel(a){
+    const p=a.preview,g=a.game,anchor=a.pipeAnchor??a.drag?.pipeStart
+    const selected=g.buildings.get(anchor)
+    const title=selected&&TYPES[selected.type].group===0?TYPES[selected.type].name:CORE.includes(anchor)?'核心':anchor!=null?'管线节点':''
+    const action=a.erasing?'拆管':'铺设'
+    const msg=a.erasing?'沿已有管线选取两端':anchor!=null?'选择终点':'点选两端或拖动铺设'
+    const target=selected?.type==='mine'?'点选'+TYPES[processor[selected.output]].name:TYPES[selected?.type]?.input?'点选核心':''
+    txt('pipeHint',p?.error||(a.erasing?msg:title?title+'　→　'+(target||msg):msg))
+    txt('pipeCost',p&&!p.error?action+' '+p.changes.length+' 段　'+(p.price<0?'+':p.price>0?'−':'')+Math.abs(p.price)+' 合金':a.erasing?'全额返还':'1 合金 / 段')
+    flag('pipeHint','invalid',!!p?.error)
+    flag('pipeDraw','active',!a.erasing)
+    flag('pipeRemove','active',a.erasing)
+    flag('pipeBend','vertical',a.vertical)
+    byId('pipeCancel').setAttribute('aria-label',anchor!=null?'取消管线起点':'返回地表')
+  }
+  stocks(g) {
+    const rates={metal:g.salvaging?1:0,iron:0,crystal:0,titanium:0,ammo:0,power:0}
+    for(const b of g.plants){
+      if(g.status(b)!=='running')continue
+      rates[b.output]+=b.amount/b.cycle
+    }
+    for(const k of Object.keys(STOCK)){
+      if(k==='titanium')continue
+      const n=Math.floor(g.stock[k])
+      txt('amount-'+k,n)
+      const full=g.cap[k]>0&&n>=g.cap[k]
+      const rate=(+rates[k].toFixed(1)).toString()
+      txt('rate-'+k,full?'满仓':rates[k]?'+'+rate+'/s':'')
+      flag('rate-'+k,'full',full)
+    }
+  }
+  wave(g){
+    const combat=g.phase==='combat'
+    const plan=g.plan
+    txt('wave',digits(plan.wave))
+    txt('maxWave',g.endless?' / ∞':' / '+TARGET_WAVE)
+    const secs=remaining(g)
+    txt('phase',combat?'交战中':'入侵倒计时')
+    txt('arrival',digits(Math.floor(secs/60))+':'+digits(secs%60))
+    flag('threat','urgent',!combat&&secs<=10)
+    byId('prepFill').style.transform='scaleX('+clamp(g.nextIn/(g.wave?PREP:FIRST_PREP),0,1)+')'
+    byId('startWave').disabled=this.app.paused
+    const direction=['','西侧来袭','西、北两侧','三面来袭','四面来袭'][plan.sources.length]
+    const names=Object.keys(plan.mix)
+    const who=names.length===1?BUGS[names[0]].name:plan.mix.queen?'巢母波次':'混合虫群'
+    html('foe','<span>'+icon('compass')+direction+'</span><span>'+who+' <b>× '+plan.count+'</b></span>')
+    flag('threat','combat',combat)
+    hide('waveActions',combat)
+    hide('waveProgress',!combat)
+    if(combat){
+      const left=plan.count-g.spawned+g.enemies.length
+      byId('waveFill').style.width=(100-100*left/plan.count)+'%'
+      txt('waveStatus','剩余敌人　'+left+' / '+plan.count)
+    }
+  }
+  active(){
+    const a=this.app,t=a.tool
+    hide('activeTool',!t||!!a.modal)
+    if(!t) return
+    const name=TYPES[t]?.name|| (t==='sell'?'拆除模式':'轨道打击')
+    const short=this.width<780
+    const wall=a.preview?.filled
+    const guidance=wall?('预铺 '+wall.length+' 格　·　'+a.preview.price+' 合金'+(a.preview.detour?'　·　绕行 +'+a.preview.detour+' 格':'')+(a.preview.skipped.length?'　·　跳过 '+a.preview.skipped.length+' 格':'')):short?'点击取消':({
+      mine:'点击矿脉部署',ammo:'接通铁矿机 · 3 段内加速',power:'接通晶矿机 · 3 段内加速',foundry:'接通钛金矿机 · 3 段内加速',
+      sell:'点击回收 · 拖动可连续拆墙',pulse:'选择目标区域',wall:'按住拖动连续布墙',
+      beacon:'在已照亮的边缘接力探索'
+    })[t]||'点击部署 · 按住 Shift 连续建造'
+    html('activeTool','<b>'+name+'</b> '+guidance+icon('close'))
+  }
+  inspect(){
+    const a=this.app,g=a.game,i=a.selected
+    const el=byId('inspect')
+    let s=''
+    if(a.panel==='inventory')s=inventory(g)
+    else if(a.panel==='wave')s=waveInfo(g)
+    else if(i===HOME)s=coreDetails(g)
+    else if(i!=null){
+      const b=g.buildings.get(i)
+      const type=g.terrain[i],ore=ORES[type],terrain=TERRAIN[type]
+      if(b)s=buildingDetail(g,b)
+      else if(ore){
+        s=panelHeader(ore.name,'factory')+'<div class="body">'+row('矿脉坐标',posStr(i))+row('基础产出',ore.amount+' '+STOCK[ore.product].name+' / '+ore.cycle+' 秒')+'<p>'+ore.use+'。矿藏可持续开采。</p><button class="lightButton" id="placeMine">'+icon('plus')+' 建造采矿机 '+metal(TYPES.mine.cost)+'</button></div>'
+      }
+      else if(terrain) {
+        s=panelHeader(terrain.name,type==='nest'?'bug':'info')+'<div class="body">'+row('地块坐标',posStr(i))+'<p>'+terrain.desc+'</p>'
+        if(type==='nest') {
+          const n=NESTS.find(v=>v.i===i)
+          s+=row('激活波次','第 '+n.start+' 波')+row('进攻距离',g.field[i]+' 格')
+        }
+        s+='</div>'
+      }
+    }
+    el.hidden=!s
+    if(s&&this.lastPanel!==s){
+      // Keep the selected action stable under a moving production progress bar.
+      if(!el.matches(':active')&&!el.querySelector(':active')){
+        const y=el.scrollTop
+        el.innerHTML=s
+        el.scrollTop=y
+        this.lastPanel=s
+      }
+    }
+    if(!s)this.lastPanel=null
+  }
+  anchors(w,g,a){
+    const at=(el,x,y,z,extra=0)=>{
+      const p=w.project(x,y,z)
+      el.style.left=p.x/this.scale+'px'
+      el.style.top=p.y/this.scale-extra+'px'
+      el.hidden=p.x<0||p.x>w.width||p.y<(91+extra)*this.scale||p.y>w.height
+    }
+    const core=byId('reactorTag')
+    at(core,0,3.54,0,9)
+    if(w.zoom<.71||a.tool||a.selected===HOME||this.width<770||a.underground)core.hidden=true
+    let num=0
+    const pin=(i,y,label,color,warn=false)=>{
+      if(!w.onScreen(X(i),Z(i),1))return
+      let el=this.marks[num]
+      if(!el) {
+        el=document.createElement('div')
+        byId('worldNotes').appendChild(el)
+        this.marks.push(el)
+      }
+      num++
+      el.className='pin'+(warn?' warn':'')
+      if(el.textContent!==label)el.textContent=label
+      el.style.setProperty('--pin',color)
+      at(el,X(i),y,Z(i),13)
+    }
+    if(a.underground){
+      const goal=objective(g)
+      for(const b of g.plants){
+        const active=b.i===a.pipeAnchor||b.i===a.hover
+        if(!active&&w.zoom<.58&&goal.from!==b.i&&goal.to!==b.i)continue
+        const mine=b.type==='mine'
+        const title=mine?ORES[g.terrain[b.i]].name+'机':TYPES[b.type].name
+        const ok=mine?b.linked:b.route.length&&b.fed
+        const st=b.off?'停机':ok?'已接通':mine?'待接厂':!b.route.length?'待回传':'待供料'
+        const name=title+((active||!ok&&w.zoom>.93)?' · '+st:'')
+        pin(b.i,1.27,name,b.off?'#9cb7c9':ok?'#7dffbf':'#ffca80')
+      }
+      pin(HOME,3.23,'核心基地','#83efff')
+    }else if(w.zoom>.64){
+      for(const {i,type} of w.sources){
+        if(i===a.selected) continue
+        if(type==='cache')pin(i,1.18,'补给箱','#66fcc6')
+        if(type==='nest')pin(i,1.47,'虫巢 '+NESTS.find(n=>n.i===i).code,'#ff6346',true)
+        if(ORES[type]&&(a.tool==='mine'||(a.prefs.labels&&!a.tool&&g.phase!=='combat'))){
+          const ore=ORES[type]
+          pin(i,type==='iron'?1.21:1.514,ore.name,ore.color)
+        }
+      }
+      for(const b of g.buildings.values()) {
+        const st=g.status(b)
+        if(['unlinked','return'].includes(st)){
+          if(a.tool||b.i===a.selected||w.zoom<.78)continue
+          const label=b.type==='mine'?ORES[g.terrain[b.i]].name:TYPES[b.type].name
+          pin(b.i,1.35,label+' · 待接管','#ffca80')
+        }else if(['off','starved','empty'].includes(st)){
+          const text=st==='off'?'停机':st==='starved'?'缺'+STOCK[TYPES[b.type].input].name:TYPES[b.type].resource==='power'?'缺电':'缺弹'
+          pin(b.i,b.type==='gun'?1.03:1.45,text,'#ff7843',true)
+        }
+      }
+    }
+    for(let j=num;j<this.marks.length;j++)this.marks[j].hidden=true
+    let m=0
+    for(const e of g.enemies){
+      if((e.hp>=e.max&&e.type!=='queen')||!g.visible(e)||!w.onScreen(e.x,e.z))continue
+      let bar=this.bars[m]
+      if(!bar){
+        bar=document.createElement('div')
+        bar.appendChild(document.createElement('i'))
+        byId('worldNotes').appendChild(bar)
+        this.bars.push(bar)
+      }
+      m++
+      bar.className='mobHP'+(e.type==='queen'?' boss':'')
+      at(bar,e.x,.536*BUGS[e.type].size,e.z,4)
+      bar.firstChild.style.width=100*e.hp/e.max+'%'
+    }
+    for(let j=m;j<this.bars.length;j++)this.bars[j].hidden=true
+  }
+  pointerHint(app) {
+    const p=app.pointer,g=app.game,i=app.hover,t=app.tool
+    const el=byId('pointerTip')
+    if(i==null||!p||p.touch||(app.drag&&!app.drag.wallPath)||app.modal||(!t&&performance.now()-app.lastMotion>1900)){el.hidden=true;return}
+    let text='',cls=''
+    if(t){
+      if(app.preview?.error){text=app.preview.error;cls='error'}
+      else if(app.preview?.skipped?.includes(i)){text=app.preview.reason;cls='error'}
+      else if(t==='wall'&&app.preview){
+        const w=app.preview
+        text=(w.filled?'松开铺设 '+w.filled.length+' 格 · '+w.price+' 合金':'拖动连续布墙')
+        if(w.detour){text+=' · 绕行 +'+w.detour+' 格';cls='good'}
+      }
+      else if(t==='sell'){
+        const b=g.buildings.get(i)
+        if(b)text='拆除 '+TYPES[b.type].name+'　+'+g.refund(b)+' 合金'
+      }else if(t==='mine'&&ORES[g.terrain[i]]){
+        const ore=ORES[g.terrain[i]]
+        text=ore.name+' → '+TYPES[processor[ore.product]].name
+        cls='good'
+      }else if(TYPES[t]?.input)text='建成后按 P 铺管 · 矿机 → 工厂 → 核心'
+    }else if(g.seen[i]&&i!==app.selected) {
+      const b=g.buildings.get(i)
+      if(b)text=TYPES[b.type].name+'  Lv.'+b.level+'　·　点击管理'
+      else if(ORES[g.terrain[i]])text=ORES[g.terrain[i]].name+'　·　点击开采'
+      else if(g.terrain[i])text=TERRAIN[g.terrain[i]].name
+      else if(CORE.includes(i))text='核心基地　·　查看与修复'
+    }else if(!g.seen[i])text='战争迷雾'
+    el.hidden=!text
+    if(!text)return
+    txt('pointerTip',text)
+    el.className=cls
+    el.style.left=clamp(p.x/this.scale+17,8,this.width-el.offsetWidth-12)+'px'
+    el.style.top=clamp(p.y/this.scale+21,8,this.height-el.offsetHeight-8)+'px'
+  }
+  showTip(btn) {
+    if(!btn||this.app.modal||!btn.isConnected)return this.dismissTip()
+    const {tool,hint,key,stock}=btn.dataset
+    if(!tool&&!hint&&!stock)return this.dismissTip()
+    this.tooltip=btn
+    const t=byId('tooltip')
+    t.hidden=false
+    t.classList.toggle('detail',!!(tool||stock))
+    let s=''
+    if(tool)s=toolTip(tool)
+    else if(stock) {
+      const cfg=STOCK[stock],g=this.app.game
+      s=`<h3>${stockIcon(stock)}${cfg.name}</h3><p>${cfg.info}</p><div class="attrib">库存 ${Math.floor(g.stock[stock])} / ${g.cap[stock]}　·　在途 ${g.transit[stock]}　·　点击查看物流</div>`
+    }
+    else s=hint+(key?'<kbd>'+key+'</kbd>':'')
+    if(s!==this.tipHTML){t.innerHTML=s;this.tipHTML=s}
+    const rect=btn.getBoundingClientRect()
+    const l=(rect.left+rect.width*.5)/this.scale-t.offsetWidth*.5
+    const y=rect.top/this.scale-t.offsetHeight-12
+    t.style.left=clamp(l,10,this.width-t.offsetWidth-10)+'px'
+    t.style.top=(y>50?y:rect.bottom/this.scale+10)+'px'
+  }
+  dismissTip() {
+    this.tooltip=null
+    hide('tooltip',true)
+  }
+  notify(text,kind='info',duration=2300) {
+    const log=byId('notifications')
+    if(log.lastElementChild?.textContent===text)return
+    const el=document.createElement('div')
+    el.className='notice '+kind
+    el.innerHTML=icon(iconForNotice[kind])
+    el.append(text)
+    log.appendChild(el)
+    if(log.childElementCount>3)log.firstChild.remove()
+    setTimeout(()=>el.remove(),duration)
+  }
+  dialog(name,page=0) {
+    const a=this.app
+    a.modal=name
+    this.dismissTip()
+    const el=byId('modal')
+    el.hidden=!name
+    const card=el.firstElementChild
+    card.className=name==='manual'?'manual':''
+    if(!name){card.innerHTML='';return}
+    card.innerHTML=name==='settings'?settingsScreen(a.prefs,a.storage,a.training):
+      name==='manual'?manual(page,a.world.thumbnails,a.training):
+      name==='result'?resultScreen(a.game,a.training):newScreen()
+    card.scrollTop=0
+  }
+}
