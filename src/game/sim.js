@@ -138,7 +138,7 @@ export class Game {
     if(this.phase==='tutorial'){
       const mine=type==='mine'&&terrain==='titanium'&&!this.count('mine')
       const furnace=type==='foundry'&&this.count('mine')&&!this.count('foundry')
-      if(!mine&&!furnace)return {error:'教学中，请先完成首条合金产线'}
+      if(!mine&&!furnace)return {error:'请先接通第一条合金产线'}
     }
     if(type==='mine'&&!ORES[terrain]) return {error:'采矿机只能放在矿脉上'}
     if(type!=='mine'&&terrain) return {error:ORES[terrain]?'这里是矿脉，请使用采矿机':terrain==='cache'?'先回收补给箱':'地形不可建造'}
@@ -205,7 +205,8 @@ export class Game {
     const b=this.buildings.get(i)
     if(!b||this.ended) return '此处没有可拆除的建筑'
     if(b.type==='beacon'){
-      const light=visionFor(this.buildings,i)
+      // A temporary radar outage elsewhere shouldn't lock all beacon sales.
+      const light=visionFor(this.buildings,i,true)
       for (const j of this.buildings.keys()) if(j!==i&&!light[j]) return '此塔仍为其他建筑提供视野'
     }
     this.stock.metal+=this.refund(b)
@@ -217,7 +218,7 @@ export class Game {
   upgrade(i) {
     const b=this.buildings.get(i)
     if(!b||this.ended) return '无法升级'
-    if(this.phase==='tutorial')return '完成合金教学后即可升级'
+    if(this.phase==='tutorial')return '请先把合金产线接回核心'
     if(b.upgrade)return '正在升级，请稍候'
     if(choicesFor(b).length)return '请先选择一项特化能力'
     if(b.level>=(TYPES[b.type].maxLevel||3)) return '已达到最高等级'
@@ -226,16 +227,11 @@ export class Game {
     this.stock.metal-=cost
     b.spent+=cost
     const duration=upgradeTime(b)
-    if(duration){
-      b.upgrade={remaining:duration,duration}
-      b.burst=0
-      this.revision++
-      this.emit('construction',{i,duration})
-      return null
-    }
-    b.level++
-    this.updateWorld(b.type==='beacon')
-    this.emit('upgrade',{i,level:b.level})
+    b.upgrade={remaining:duration,duration}
+    b.burst=0
+    if(TYPES[b.type].resource)this.revision++
+    else this.updateWorld(b.type==='beacon')
+    this.emit('construction',{i,duration})
     return null
   }
   chooseSkill(i,id) {
@@ -246,17 +242,21 @@ export class Game {
     this.emit('specialize',{i,id})
     return null
   }
-  advanceGuns(dt){
-    for(const b of this.guns){
-      b.cd=Math.max(0,b.cd-dt)
+  advanceWork(dt){
+    let refresh=false,vision=false
+    for(const b of this.buildings.values()){
+      if(b.cd>0)b.cd=Math.max(0,b.cd-dt)
       if(!b.upgrade)continue
       b.upgrade.remaining-=dt
       if(b.upgrade.remaining>1e-7)continue
       delete b.upgrade
       b.level++
-      this.revision++
+      if(TYPES[b.type].resource)this.revision++
+      else refresh=true
+      if(b.type==='beacon')vision=true
       this.emit('upgrade',{i:b.i,level:b.level,choice:!!choicesFor(b).length})
     }
+    if(refresh)this.updateWorld(vision)
   }
   toggle(i) {
     const b=this.buildings.get(i)
@@ -296,7 +296,10 @@ export class Game {
     const t=TYPES[b.type]
     if(t.group===0){
       if(!b.route.length)return t.input?'return':'unlinked'
-      if(!t.input)return shipment(this,b)?'running':'full'
+      if(!t.input){
+        if(shipment(this,b))return 'running'
+        return b.routes.every(p=>this.buildings.get(p.at(-1)).upgrade)?'waiting':'full'
+      }
       if(this.stock[b.output]+this.transit[b.output]+b.amount>this.cap[b.output]+1e-5)return 'full'
       if(!b.loaded&&b.buffer<2)return 'starved'
       return 'running'
@@ -308,7 +311,7 @@ export class Game {
     return 'online'
   }
   transit=newStock()
-  get salvaging(){return !this.smelting && this.stock.metal<TYPES.mine.cost && this.phase==='prep'}
+  get salvaging(){return !this.smelting && this.stock.metal<TYPES.mine.cost && this.phase==='prep'&&!this.plants.some(b=>b.upgrade&&(b.output==='titanium'||b.type==='foundry'))}
   factory(dt) {
     // Emergency scrap recovery prevents a soft lock after dismantling the last smelter.
     if(this.salvaging)this.stock.metal=Math.min(TYPES.mine.cost,this.stock.metal+dt)
@@ -604,7 +607,7 @@ export class Game {
     const wasPreparing=this.phase==='prep'
     this.factory(dt)
     this.strikeCD=Math.max(0,this.strikeCD-dt)
-    this.advanceGuns(dt)
+    this.advanceWork(dt)
     if(this.phase==='combat') this.combat(dt)
     else if(wasPreparing&&this.phase==='prep'){
       const before=this.nextIn
@@ -692,7 +695,7 @@ export function tutorialGoal(g){
   if(!f)return {num:2,title:'建造合金炉',text:'在矿机和核心之间建一座合金炉',tool:'foundry',at:smelter}
   if(!f.fed)return {num:3,title:'铺设原料管线',text:'选地下管线，依次点采矿机和合金炉',tool:'pipe',from:m.i,to:f.i}
   if(!f.route.length)return {num:4,title:'将合金运回核心',text:'继续铺管，依次点合金炉和核心基地',tool:'pipe',from:f.i,to:HOME}
-  const text=g.transit.metal?'合金正在运回核心，交付后启动防御系统':f.loaded||f.buffer?'合金炉正在冶炼，等待首批合金出炉':g.transit.titanium?'钛金矿正在运入合金炉':'矿机已启动，正在采集第一批钛金矿'
+  const text=g.transit.metal?'合金正在运回核心':f.loaded||f.buffer?'合金炉正在冶炼，等待首批合金出炉':g.transit.titanium?'钛金矿正在运入合金炉':'矿机已启动，正在采集第一批钛金矿'
   return {num:5,title:'等待首批合金',text,tool:null}
 }
 export function objective(g){

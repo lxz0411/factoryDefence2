@@ -1,3 +1,4 @@
+import {officer} from './officer.js'
 import {icon,stockIcon,brand,orbital} from './icons.js'
 import {processor,storage} from './game/pipes.js'
 import {SKILLS,choicesFor,TIERS,upgradeTime,burstSize} from './game/skills.js'
@@ -27,28 +28,22 @@ export function layout(thumbs) {
       <span class="tagText">${icon('shield')}<b>核心基地</b><span id="health">1000 / 1000</span></span>
       <span class="hpRail"><i id="hpFill"></i></span>
     </button>
+    <div id="focusTarget" aria-hidden="true" hidden><span></span><i></i><i></i><i></i><i></i></div>
     <aside id="mission" class="pane">
-      <button id="missionHead">${icon('target')}<span id="missionLabel">开拓指令</span><span id="stage"></span><span id="foldArrow">${icon('up')}</span></button>
+      <div id="tutorial" hidden>${officer}</div>
+      <button id="missionHead">${icon('target')}<span id="missionLabel">开拓指令</span><span class="signalMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="stage"></span><span id="foldArrow">${icon('up')}</span></button>
       <button id="objective">
-        <strong id="missionTitle"></strong><span id="missionText"></span>
+        <strong id="missionTitle"></strong><span id="missionText" aria-live="polite"></span>
       </button>
+      <div class="radioActions">
+        <button id="guideLocate" hidden>${icon('focus')} 定位目标</button>
+        <button id="guideReturn" hidden>${icon('arrow')} 结束教学 · 返回战役</button>
+      </div>
     </aside>
     <div id="streak" hidden>
       <div>${icon('defense')}<b>连续击破</b><span>×</span><strong id="chainCount"></strong></div>
       <i><em id="chainTime"></em></i>
     </div>
-    <section id="tutorial" class="pane" aria-label="合金产线教学" hidden>
-      <div class="tutorialTitle">${icon('factory')}首条合金产线<small>教学</small></div>
-      <div class="introLine">
-        <span id="introMine"><img src="${thumbs.mine}" alt="">采矿机</span>
-        <i id="introRaw">${icon('chevron')}</i>
-        <span id="introFurnace"><img src="${thumbs.foundry}" alt="">合金炉</span>
-        <i id="introReturn">${icon('chevron')}</i>
-        <span id="introHome">${stockIcon('metal')}核心</span>
-      </div>
-      <div id="tutorialState">首批合金送达前不会有敌袭</div>
-    </section>
-    <button id="pending" hidden>${icon('upgrade')}<span id="pendingText"></span>${icon('chevron')}</button>
     <section id="threat" class="pane" hidden>
       <div class="waveHeading"><span class="waveIcon">${icon('bug')}</span><span class="waveWord">波次</span><strong id="wave">01</strong><span id="maxWave">/ 15</span><span id="phase">备战中</span></div>
       <button id="foe" aria-label="查看本波情报"></button>
@@ -177,44 +172,68 @@ function specialization(b,thumbs){
         <img src="${thumbs[[...b.skills,id].join('-')]}" alt=""><span><b>${skill.name}</b><small>${skill.desc}</small></span>${icon('chevron')}</button>`
     }).join('')}</div>`:'')
 }
+const faults=new Set(['full','starved','empty','unlinked','return','waiting'])
+export function signalsFor(g,b){
+  const st=g.status(b),signals=[]
+  if(choicesFor(b).length)signals.push('choice')
+  if(st==='off')signals.push('idle')
+  else if(faults.has(st))signals.push('fault')
+  return signals
+}
+export function statusText(g,b){
+  const st=g.status(b),t=TYPES[b.type]
+  return {
+    unlinked:'未接通'+(TYPES[processor[b.output]]?.name||'工厂'),return:'缺少回传管线',
+    off:'手动停机',upgrading:'升级停机',waiting:'下游工厂升级中',running:'生产中',
+    full:t.input?'成品库存已满':'工厂原料仓已满',starved:'等待'+(t.input?STOCK[t.input].name:'原料'),
+    empty:t.resource==='ammo'?'缺少弹药':'电能不足',cool:'冷却中',ready:'已就绪',online:'运作中'
+  }[st]
+}
+function statusLine(g,b,note){
+  const t=TYPES[b.type],st=g.status(b)
+  const time=b.upgrade?.remaining??upgradeTime(b)
+  const canWork=b.level<(t.maxLevel||3)&&!choicesFor(b).length
+  const crosses=canWork&&g.phase==='prep'&&time>g.nextIn+.001
+  if(crosses)note=(b.upgrade?'开战后还需停机 ':'现在升级将跨波 ')+Math.ceil(time-g.nextIn-1e-7)+' 秒'
+  const cls=st==='off'||faults.has(st)?'warn':st==='upgrading'?'work':''
+  return `<div class="status ${cls}">${statusText(g,b)}<small class="${crosses?'overlapWarning':''}">${note}</small></div>`
+}
+function controlsFor(g,b){
+  const t=TYPES[b.type],work=b.upgrade,training=g.phase==='tutorial'
+  const canToggle=t.group!==2&&!training
+  const cost=levelCost(b),choices=choicesFor(b).length>0,maxed=b.level>=(t.maxLevel||3)
+  const hint=t.resource?'施工期间停止射击，可跨波次继续':b.type==='beacon'?'施工期间暂停扫描，完工后扩大视野':'施工期间暂停生产，保留加工进度和库存'
+  let upgrade=''
+  if(work)upgrade=`<div id="upgradeProgress" role="timer"><b>施工中　Lv.${b.level} → ${b.level+1}</b><span>${(Math.ceil(work.remaining*10)/10).toFixed(1)} 秒</span>
+    <div class="progress"><i style="width:${100*(1-work.remaining/work.duration)}%"></i></div></div>`
+  else if(!choices&&!maxed&&!training)upgrade=`<button class="lightButton ${g.stock.metal<cost?'unaffordable':''}" id="upgrade" data-hint="${hint}" data-key="U">${icon('upgrade')} 升至 Lv.${b.level+1}<span>停机 ${upgradeTime(b)} 秒</span>${metal(cost)}</button>`
+  else if(maxed&&!choices&&t.resource)upgrade=`<div class="master">${icon('check')} 已满级 · 3 项特化已激活</div>`
+  return upgrade+`<div class="bActions">
+    ${canToggle?`<button id="switchB" ${work?'disabled':''}>${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>`:''}
+    <button id="recycle">${icon('sell')}拆除 +${g.refund(b)}</button>
+  </div>`
+}
+
 function gunControl(g,b,thumbs){
-  const t=TYPES[b.type],st=g.status(b),burst=burstSize(b)
-  const time=upgradeTime(b),cost=levelCost(b),next={...b,level:b.level+1}
+  const t=TYPES[b.type],burst=burstSize(b)
+  const next={...b,level:b.level+1}
   const choices=choicesFor(b).length>0,maxed=b.level>=t.maxLevel
-  const stat={upgrading:'升级停机',off:'已停机',empty:t.resource==='power'?'电能不足':'缺少弹药',cool:'冷却中',ready:'已就绪'}[st]
   const preview=!choices&&!maxed
   const value=fn=>fn(b)+(preview?' <em>→ '+fn(next)+'</em>':'')
-  const crosses=preview&&g.phase==='prep'&&(b.upgrade?.remaining??time)>g.nextIn+.001
-  const note=crosses?(b.upgrade?'开战后还需停机 ':'现在升级将跨波 ')+Math.ceil((b.upgrade?.remaining??time)-g.nextIn-1e-7)+' 秒':'击杀 '+b.kills+'　·　开火 '+b.done
-  const caption=`<div class="status ${st==='off'||st==='empty'?'warn':st==='upgrading'?'work':''}">${stat}<small class="${crosses?'overlapWarning':''}">${note}</small></div>`
+  const caption=statusLine(g,b,'击杀 '+b.kills+'　·　开火 '+b.done)
   const stats=`<div class="gunStats">${row(burst>1?'单发伤害 × '+burst:'单次伤害',value(v=>g.damageOf(v)))}
     ${row('射程 / 格',value(v=>Number(rangeOf(v).toFixed(2))))}
     ${row('冷却 / 秒',value(v=>fireRate(v).toFixed(2)))}
     ${row('每次消耗',stockIcon(t.resource)+t.consume+' '+STOCK[t.resource].name)}</div>`
   const priority=`<div class="priorities" aria-label="目标优先级">${Object.entries(PRIORITIES).map(([k,[label,hint]])=>
     `<button data-priority="${k}" data-hint="${hint}" aria-pressed="${(b.priority||'auto')===k}">${label}</button>`).join('')}</div>`
-  let control=''
-  if(b.upgrade)control=`<div id="upgradeProgress"><b>施工中　Lv.${b.level} → ${next.level}</b><span>${(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)} 秒</span>
-    <div class="progress"><i style="width:${100*(1-b.upgrade.remaining/time)}%"></i></div></div>`
-  else if(!choices&&!maxed)control=`<button class="lightButton ${g.stock.metal<cost?'unaffordable':''}" id="upgrade" data-hint="施工期间停止射击，可跨波次继续" data-key="U">${icon('upgrade')} 升至 Lv.${next.level}<span>停机 ${time} 秒</span>${metal(cost)}</button>`
-  else if(maxed&&!choices)control=`<div class="master">${icon('check')} 已满级 · 3 项特化已激活</div>`
-  return panelHeader(t.name,'defense','LV. '+b.level+' / '+t.maxLevel)+`<div class="body towerBody">
-    ${caption}${specialization(b,thumbs)}${control}${stats}${priority}
-    <div class="bActions">
-      <button id="switchB" ${b.upgrade?'disabled':''}>${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>
-      <button id="recycle">${icon('sell')}拆除 +${g.refund(b)}</button>
-    </div></div>`
+  return {head:panelHeader(t.name,'defense','LV. '+b.level+' / '+t.maxLevel),
+    body:caption+specialization(b,thumbs)+stats+priority,controls:controlsFor(g,b)}
 }
 
 export function buildingDetail(g,b,thumbs) {
   const t=TYPES[b.type]
   if(t.resource)return gunControl(g,b,thumbs)
-  const st=g.status(b)
-  const text={
-    unlinked:'未接通'+(TYPES[processor[b.output]]?.name||'工厂'),return:'缺少回传管线',
-    off:'已停机',running:'生产中',full:'库存已满',starved:'等待'+(t.input?STOCK[t.input].name:'原料'),
-    empty:t.resource==='ammo'?'缺少弹药':'电能不足',cool:'冷却中',ready:'已就绪',online:'运作中'
-  }[st]
   let stats=''
   if(t.group===0){
     stats+=row('单次产出',stockIcon(b.output)+b.amount+' '+STOCK[b.output].name)
@@ -224,22 +243,13 @@ export function buildingDetail(g,b,thumbs) {
     stats+=row('运输终点',destination+' · '+(!b.route.length?'待铺管':b.routes.length>1?b.routes.length+' 座':(b.route.length-1)+' 段'))
     if(t.input)stats+=row('短线加速',b.boost?'已激活 +25%':'原料管线需 ≤ 3 段')
     stats+=`<div class="progress"><i style="width:${Math.floor(b.progress*100)}%"></i></div>`
-    stats+=`<button class="lightButton" id="connect">${icon('pipe')} 从这里铺管 <kbd>P</kbd></button>`
   }else if(b.type==='beacon'){
     stats+=row('视野半径',rangeOf(b)+' 格')+row('已发现虫巢',g.known.size+' / 4')
   }
-  const canToggle=t.group!==2&&g.phase!=='tutorial'
-  const maxed=b.level>=(t.maxLevel||3)||g.phase==='tutorial'
   const desc=b.type==='mine'?ORES[g.terrain[b.i]].name+' · '+ORES[g.terrain[b.i]].use:t.desc
-  const upgrade=t.group===0?'生产加速':'扩大视野'
-  return panelHeader(t.name,['factory','defense','radar'][t.group],'LV. '+b.level)+`<div class="body">
-    <div class="status ${['off','empty','starved','return','unlinked'].includes(st)?'warn':''}">${text}<small>${posStr(b.i)}</small></div>
-    ${stats}<p>${desc}</p>
-    ${maxed?'':`<button class="lightButton" id="upgrade" data-hint="${upgrade}" data-key="U">${icon('upgrade')} 升级至 Lv.${b.level+1} ${metal(levelCost(b))}</button>`}
-    <div class="bActions">
-      ${canToggle?`<button id="switchB">${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>`:''}
-      <button id="recycle">${icon('sell')}拆除 +${g.refund(b)}</button>
-    </div></div>`
+  const label=b.type==='wall'?'':'LV. '+b.level+' / '+(t.maxLevel||3)
+  return {head:panelHeader(t.name,['factory','defense','radar'][t.group],label),
+    body:statusLine(g,b,posStr(b.i))+stats+`<p>${desc}</p>`,controls:controlsFor(g,b)}
 }
 
 export function coreDetails(g){

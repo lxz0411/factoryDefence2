@@ -1,8 +1,9 @@
 import * as T from 'three'
-import {X,Z,HOME,CORE,TYPES,STOCK,ORES,SIZE,TOTAL,NEAR} from '../game/data.js'
-import {processor,edge,ends} from '../game/pipes.js'
+import {X,Z,HOME,CORE,TYPES,STOCK,ORES,SIZE,TOTAL} from '../game/data.js'
+import {processor,ends} from '../game/pipes.js'
 import {objective} from '../game/sim.js'
-import {meshKit,PI,P,sides,stripes} from './kit.js'
+import {pipeRuns,flowMarkers} from './flow.js'
+import {meshKit,P,sides} from './kit.js'
 import {solidVS,solidFS} from './shaders.js'
 
 // Tile units. The pipe crown and picking grid are below the entire upper
@@ -61,32 +62,9 @@ const surfaceFS=`
   }
 `
 function bed(g){
-  g.box(0,-.212,0,1,.07,1,0x08121c)
-  g.box(0,-.174,0,.924,.018,.924,0x122333,.024)
-  for(const x of sides)for(const z of sides){
-    g.box(x*.35,-.157,z*.35,.174,.022,.174,0x243847,.022)
-    g.cyl(x*.35,-.138,z*.35,.042,.023,P.black,6)
-  }
-}
-// One underground retaining wall per exposed side. Only back walls are
-// opaque. The near wall is cut away, leaving the foot rail and surface rim.
-function retainer(g){
-  g.box(0,-.652,.493,1,1.28,.047,0x0b1622)
-  for(let j=0;j<4;j++)g.box(0,-.205-j*.293,.46,.985,.274,.055,[0x364550,0x253844,0x172838,0x111f2b][j],.012)
-  for(const side of sides){
-    g.box(.437*side,-.636,.434,.068,1.2,.07,P.black)
-    g.box(.437*side,-.44,.391,.021,.712,.021,P.iron)
-    g.box(.437*side,-.26,.378,.025,.154,.02,P.amber,0,.42)
-  }
-  g.box(0,-.351,.414,.81,.045,.031,0x4b606e)
-  g.box(0,-.385,.408,.38,.029,.019,P.cyan,0,.58)
-  g.box(0,-.96,.415,.818,.041,.031,0x1c4556)
-  g.box(0,-.052,.464,.997,.1,.125,P.steel,.014)
-  stripes(g,0,.005,.47,.645,.106,5)
-}
-function rim(g){
-  g.box(0,-1.15,.443,1,.093,.068,P.dark,.01)
-  g.box(0,-1.1,.443,.67,.008,.039,0x347588,0,.33)
+  // A small footing and its contact shadow keep the excavated floor open.
+  g.cyl(0,-.252,0,.391,.044,0x06111a,8,.4)
+  g.cyl(0,-.213,0,.318,.053,0x152934,8,.354)
 }
 function shaft(g){
   // Exposed riser with a separate collar set flush into the ground.
@@ -156,7 +134,7 @@ function plumb(g){
   }
 }
 function arrow(g){
-  for(const s of sides)g.beam([.096*s,.2,-.065],[0,.202,.056],.042,.038,0xffffff,1.8)
+  for(const s of sides)g.beam([.112*s,0,-.074],[0,0,.064],.051,.041,0xffffff,2.12)
 }
 function cargo(g){
   g.box(0,0,0,.119,.113,.261,0xffffff,.022,1.91)
@@ -202,27 +180,23 @@ export class Subsurface {
     const batch=(fn,n,tinted=false)=>new Batch(this.scene,meshKit(fn),metal,n,false,tinted)
     this.bed=batch(bed,TOTAL)
     this.shaft=batch(shaft,TOTAL,true)
-    this.rim=batch(rim,TOTAL*4)
-    this.walls=[]
-    const lining=meshKit(retainer)
-    for(let j=0;j<4;j++)this.walls.push(new Batch(this.scene,lining,metal,TOTAL))
     this.segment=batch(conduit,2*TOTAL)
     this.joint=batch(coupling,TOTAL)
     this.port=batch(port,TOTAL)
     this.led=batch(socket,TOTAL,true)
-    this.flow=batch(arrow,2*TOTAL,true)
+    this.flow=batch(arrow,8*TOTAL,true)
     this.transfer=batch(transfer,TOTAL,true)
     this.plumb=batch(plumb,2,true)
     this.load=batch(cargo,1024,true)
     this.ghost=batch(preview,SIZE*2,true)
     this.cursor=batch(marker,TOTAL,true)
-    this.fixed=[...this.walls,this.rim,this.bed,this.shaft,this.segment,this.joint,this.port,this.led]
+    this.fixed=[this.bed,this.shaft,this.segment,this.joint,this.port,this.led]
     this.moving=[this.transfer,this.plumb,this.flow,this.load,this.ghost,this.cursor]
   }
   refresh(g){
     this.game=g
     this.revision=g.revision
-    this.links=new Map()
+    this.streams=pipeRuns(g)
     for(const b of this.fixed)b.begin()
     const cells=new Set()
     const portAt=(i,color,scale=1)=>{
@@ -241,32 +215,14 @@ export class Subsurface {
       if(!b||TYPES[b.type].group!==0)this.joint.add(X(i),depth,Z(i))
     }
     for(const i of CORE){
-      if(i===HOME||g.junctions.has(i))portAt(i,0x64eeff,i===HOME?1.32:.97)
+      if(i!==HOME&&g.junctions.has(i))portAt(i,0x64eeff,.97)
     }
     for(const b of g.plants){
+      if(!g.seen[b.i])continue
       const color=b.type==='mine'?ORES[g.terrain[b.i]].color:TYPES[b.type].color
-      portAt(b.i,b.off?P.iron:color)
-      if(b.off)continue
-      for(const path of b.routes){
-        for(let k=1;k<path.length;k++){
-          const a=path[k-1],z=path[k]
-          if(!g.seen[a]||!g.seen[z])continue
-          const id=edge(a,z)
-          const other=this.links.get(id)
-          if(!other)this.links.set(id,{a,z,k,key:b.output})
-          else if(other.a!==a)other.duplex=true
-        }
-      }
+      portAt(b.i,b.off||b.upgrade?P.iron:color)
     }
-    for(const i of cells){
-      const x=X(i),z=Z(i)
-      this.bed.add(x,depth,z)
-      for(const [j,offset] of [SIZE,1,-SIZE,-1].entries()){
-        if(NEAR[i].includes(i+offset)&&cells.has(i+offset))continue
-        this.walls[j].add(x,0,z,j*PI*.5)
-        this.rim.add(x,0,z,j*PI*.5)
-      }
-    }
+    for(const i of cells)this.bed.add(X(i),depth,Z(i))
     this.goal=objective(g)
     for(const b of this.fixed)b.end()
   }
@@ -274,19 +230,15 @@ export class Subsurface {
     const {preview:p,anchor,hover,erasing}=ui
     for(const b of this.moving)b.begin()
     const t=w.reduced?0:w.t
-    for(const {a,z,k,key,duplex} of this.links.values()){
-      const [x,y,zz,yaw]=mid(a,z)
-      const u=w.reduced?0:((t*1.51)%1-.5)*.216
-      const color=paint(STOCK[key].color)
-      const d=.93+.071*Math.cos(t*4.45-k)
-      if(duplex){
-        this.flow.add(x-.113*Math.sin(yaw),y,zz-.113*Math.cos(yaw),yaw,.94,0,0,color)
-        this.flow.add(x+.113*Math.sin(yaw),y,zz+.113*Math.cos(yaw),yaw+PI,.94,0,0,color)
-      }else this.flow.add(x+u*Math.sin(yaw),y,zz+u*Math.cos(yaw),yaw,d,0,0,color)
+    for(const run of this.streams){
+      const color=paint(STOCK[run.key].color)
+      flowMarkers(run,w.reduced?null:t,(x,z,yaw,scale)=>{
+        this.flow.add(x,depth+.269,z,yaw,scale,0,0,color)
+      })
     }
     if(!w.reduced){
       for(const b of g.plants){
-        if(g.status(b)!=='running'||b.progress<.63)continue
+        if(!g.seen[b.i]||g.status(b)!=='running'||b.progress<.63)continue
         const y=-.144-(b.progress-.63)/.37*.685
         this.transfer.add(X(b.i),y,Z(b.i),0,1,0,0,paint(STOCK[b.output].color))
       }
@@ -315,7 +267,7 @@ export class Subsurface {
     }
     const source=g.buildings.get(anchor)
     const highlight=i=>mark(i,0x3dffb7,(i===HOME?3.07:1.1)+Math.sin(t*4)*.056)
-    if(!erasing){
+    if(!erasing&&g.phase!=='tutorial'){
       if(source?.type==='mine'){
         for(const b of g.plants)if(!b.off&&b.type===processor[source.output])highlight(b.i)
       }else if(TYPES[source?.type]?.input)highlight(HOME)
@@ -333,10 +285,6 @@ export class Subsurface {
   prepare(w,g,ui){
     if(this.revision!==g.revision||this.game!==g)this.refresh(g)
     this.animate(w,g,ui)
-    for(const [j,wall] of this.walls.entries()){
-      const dot=[w.eye.z,w.eye.x,-w.eye.z,-w.eye.x][j]
-      wall.mesh.visible=wall.mesh.count>0&&dot<0
-    }
     const r=w.renderer
     this.surface.setSize(w.canvas.width,w.canvas.height)
     r.setRenderTarget(this.surface)

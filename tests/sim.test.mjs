@@ -251,8 +251,12 @@ test('sustainable output excludes unpowered production and accounts for ore rate
   assert.equal(g.supply().power.output,12.5)
   g.stock.metal=300
   g.upgrade(p.i)
+  assert.equal(g.supply().power.output,0)
+  tick(g,p.upgrade.duration)
   assert.equal(g.supply().power.output,12.5)
   g.upgrade(c.i)
+  assert.equal(g.supply().power.output,0)
+  tick(g,c.upgrade.duration)
   assert.ok(g.supply().power.output>21)
   g.toggle(c.i)
   assert.equal(g.supply().power.output,0)

@@ -542,7 +542,7 @@ export class World{
       let yaw=0,pitch=0
       let last=this.yaws.get(b.i)??(spec.speed?0:b.yaw)
       if(spec.speed) {
-        if(g.status(b)==='running'||b.type==='beacon')last+=spec.speed*dt*(1+.16*b.level)
+        if(g.status(b)==='running'||b.type==='beacon'&&!b.upgrade&&g.seen[b.i])last+=spec.speed*dt*(1+.16*b.level)
         if(spec.axis==='x')pitch=last
         else yaw=last
       }else{

@@ -63,7 +63,7 @@ def run(page):
     assert status()[1]==5, status()
     page.wait_for_function('()=>probe.game.phase==="prep" && !probe.underground')
     assert page.evaluate('()=>probe.game.nextIn>87 && probe.game.guns.length===0')
-    expect(page.locator('#notifications')).to_contain_text('侦测到西侧敌袭')
+    expect(page.locator('#missionText')).to_contain_text('侦测到西侧敌袭')
     # Recover pipe segments so the following tests can count the cost of
     # an independent network without any more inflow of alloy.
     key('p')
@@ -96,7 +96,8 @@ def run(page):
     key('p')
     expect(page.locator('#surface')).to_be_visible()
     assert before == camera()
-    page.wait_for_function('()=>probe.world.subsurface?.port.mesh.count>=5')
+    page.wait_for_function('()=>probe.world.subsurface?.game===probe.game&&probe.world.subsurface.revision===probe.game.revision')
+    assert page.evaluate('()=>probe.world.subsurface.port.mesh.count===4 && probe.world.subsurface.shaft.mesh.count===4')
     assert page.locator('#subsurface').count()==0
     drag((-4,3),(-3,2))
     tap(0,0)

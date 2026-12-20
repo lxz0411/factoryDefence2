@@ -192,7 +192,9 @@ test('a shared line balances a fast supplier across two local plants without dup
   link(g,...input,...output.slice(1))
   link(g,corner,second.i)
   assert.equal(g.upgrade(supplier.i),null)
+  tick(g,supplier.upgrade.duration)
   assert.equal(g.upgrade(supplier.i),null)
+  tick(g,supplier.upgrade.duration)
   for(let j=0;j<24/TICK;j++){
     g.step()
     const converted=(first.done+second.done)/12*2

@@ -1,4 +1,6 @@
-import {layout,toolTip,buildingDetail,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal} from './layout.js'
+import {guideCue,moveFocus} from './guide.js'
+import {Signals} from './signals.js'
+import {layout,toolTip,buildingDetail,statusText,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal} from './layout.js'
 import {manual,settingsScreen,resultScreen,newScreen} from './dialog.js'
 import {radar} from './radar.js'
 import {icon,stockIcon} from './icons.js'
@@ -22,6 +24,7 @@ export class HUD{
     this.root.innerHTML=layout(app.world.thumbnails)
     this.poll=0
     this.marks=[]
+    this.signals=new Signals(byId('worldNotes'))
     this.bars=[]
     this.previous={}
     this.tooltip=null
@@ -91,15 +94,13 @@ export class HUD{
       this.stocks(g)
       this.wave(g)
       const goal=objective(g)
-      if(a.training){
+      this.cue=guideCue(a,goal)
+      hide('guideReturn',!a.training?.guide)
+      if(a.training&&!a.training.guide){
         goal.title='终局演练'
         goal.text='已击退 '+(g.kills-a.training.kills)+' / 640　·　点击返回战役'
         goal.num=11
-      }else if(a.underground&&g.phase==='tutorial'){
-        if(goal.tool==='pipe'&&a.pipeAnchor===goal.from){
-          goal.text=goal.to===HOME?'已选合金炉，点核心回传成品':'已选矿机，点合金炉输送钛金矿'
-        }
-      }else if(a.underground){
+      }else if(a.underground&&!this.cue){
         if(goal.tool==='pipe'){
           goal.title=goal.to===HOME?'回传成品':'运输原料'
           goal.text=goal.to===HOME?TYPES[g.buildings.get(goal.from).type].name+' → 核心基地':'采矿机 → '+TYPES[g.buildings.get(goal.to).type].name
@@ -110,18 +111,20 @@ export class HUD{
         }
       }
       const tutorial=g.phase==='tutorial'
-      const pending=g.guns.filter(b=>choicesFor(b).length)
-      hide('pending',!pending.length||a.underground||a.paused||g.ended||pending.some(b=>b.i===a.selected))
-      if(pending.length)txt('pendingText',pending.length+' 座防御塔待特化')
-      txt('missionLabel',tutorial?'新手引导':'开拓指令')
-      flag('pipeLayer','recommended',goal.tool==='pipe'&&!a.training)
+      const radio=!!this.cue,alert=!!this.cue?.alert
+      flag('mission','radio',radio)
+      flag('mission','distress',alert)
+      hide('tutorial',!radio||s.folded)
+      txt('missionLabel',radio?'岚 · 工程副官':'开拓指令')
+      if(radio)goal.text=this.cue.text.replace(/「([^」]+)」/g,'<em>$1</em>')
+      flag('pipeLayer','recommended',goal.tool==='pipe'&&!a.underground&&(!a.training||tutorial))
       flag('pipeLayer','active',a.underground)
       flag('pipeLayer','expensive',g.stock.metal<1)
       byId('pipeLayer').setAttribute('aria-pressed',String(a.underground))
       txt('missionTitle',goal.title)
       html('missionText',goal.text.replace('橙色矿脉','<em>橙色矿脉</em>'))
       const inFirst=goal.num<=5
-      html('stage',goal.num<11?'<b>'+digits(inFirst?goal.num:goal.num-5)+'</b> / 05':'')
+      html('stage',alert?'紧急通讯':goal.num<11?'<b>'+digits(inFirst?goal.num:goal.num-5)+'</b> / 05':'')
       html('foldArrow',icon(s.folded?'down':'up'))
       hide('objective',s.folded)
       for(const key of ORDER){
@@ -141,6 +144,7 @@ export class HUD{
       if(this.tooltip?.dataset.stock)this.showTip(this.tooltip)
     }
     if(a.watch)return
+    moveFocus(this)
     if(a.underground){
       hide('pointerTip',true)
       hide('streak',true)
@@ -196,21 +200,8 @@ export class HUD{
   }
   wave(g){
     const tutorial=g.phase==='tutorial'
-    hide('tutorial',!tutorial)
     hide('threat',tutorial)
-    if(tutorial){
-      const m=g.plants.find(b=>b.type==='mine')
-      const f=g.plants.find(b=>b.type==='foundry')
-      flag('introMine','built',m)
-      flag('introFurnace','built',f)
-      flag('introRaw','built',f?.fed)
-      flag('introReturn','built',f?.route.length)
-      flag('introHome','built',g.smelting)
-      const active=g.smelting&&f
-      const step=g.transit.metal?'合金回运中':f?.loaded?'合金冶炼中':g.transit.titanium?'矿石运输中':'钛金开采中'
-      txt('tutorialState',active?step+'　·　首批 3 合金':'首批合金送达前不会有敌袭')
-      return
-    }
+    if(tutorial)return
     const combat=g.phase==='combat'
     const plan=g.plan
     txt('wave',digits(plan.wave))
@@ -251,14 +242,14 @@ export class HUD{
   inspect(){
     const a=this.app,g=a.game,i=a.selected
     const el=byId('inspect')
-    let s=''
+    let s='',parts=null
     if(a.panel==='inventory')s=inventory(g)
     else if(a.panel==='wave')s=waveInfo(g)
     else if(i===HOME)s=coreDetails(g)
     else if(i!=null){
       const b=g.buildings.get(i)
       const type=g.terrain[i],ore=ORES[type],terrain=TERRAIN[type]
-      if(b)s=buildingDetail(g,b,a.world.thumbnails)
+      if(b)parts=buildingDetail(g,b,a.world.thumbnails)
       else if(ore){
         s=panelHeader(ore.name,'factory')+'<div class="body">'+row('矿脉坐标',posStr(i))+row('基础产出',ore.amount+' '+STOCK[ore.product].name+' / '+ore.cycle+' 秒')+'<p>'+ore.use+'。矿藏可持续开采。</p><button class="lightButton" id="placeMine">'+icon('plus')+' 建造采矿机 '+metal(TYPES.mine.cost)+'</button></div>'
       }
@@ -271,23 +262,35 @@ export class HUD{
         s+='</div>'
       }
     }
-    el.hidden=!s
+    el.hidden=!(s||parts)
+    el.classList.toggle('machine',!!parts)
     const inspected=g.buildings.get(i)
     const tower=!!TYPES[inspected?.type]?.resource
     el.classList.toggle('tower',tower)
     el.classList.toggle('choosing',tower&&!!choicesFor(inspected).length)
-    if(s&&this.lastPanel!==s){
-      // Keep the selected action stable under a moving production progress bar.
-      if(!el.matches(':active')&&!el.querySelector(':active')){
-        const key=String(i)+':'+a.panel+':'+choicesFor(inspected).length
-        const y=key===this.panelKey?el.scrollTop:0
-        this.panelKey=key
-        el.innerHTML=s
-        el.scrollTop=y
-        this.lastPanel=s
+    if(el.matches(':active')||el.querySelector(':active'))return
+    const key=String(i)+':'+a.panel+':'+choicesFor(inspected).length
+    if(parts){
+      const prev=key===this.panelKey?this.lastPanel:null
+      if(!prev||parts.head!==prev.head){
+        el.innerHTML=parts.head+`<div class="body${tower?' towerBody':''}"></div><footer class="machineActions"></footer>`
       }
+      const body=el.querySelector('.body'),bar=el.querySelector('footer')
+      // Keep both the scroll container and the buttons alive during production.
+      if(!prev||parts.body!==prev.body||!body.childElementCount){
+        const y=prev?body.scrollTop:0
+        body.innerHTML=parts.body
+        body.scrollTop=y
+      }
+      if(!prev||parts.controls!==prev.controls||!bar.childElementCount)bar.innerHTML=parts.controls
+      this.lastPanel=parts
+    }else if(s!==this.lastPanel){
+      const y=key===this.panelKey?el.scrollTop:0
+      el.innerHTML=s
+      el.scrollTop=y
+      this.lastPanel=s
     }
-    if(!s)this.lastPanel=null
+    this.panelKey=key
   }
   anchors(w,g,a){
     const at=(el,x,y,z,extra=0,inset=0)=>{
@@ -302,6 +305,7 @@ export class HUD{
     // Measure in HUD coordinates instead of forcing DOM layout during orbit.
     // Reserve the reactor bar first, then lift closely aligned resource tags.
     const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:83,h:47}]
+    this.signals.place(this,g,w,a,occupied)
     let num=0
     const pin=(i,y,label,color,warn=false)=>{
       if(!w.onScreen(X(i),Z(i),1))return
@@ -334,45 +338,31 @@ export class HUD{
       el.style.setProperty('--lead-x',clamp(point.x/this.scale-px,8-half,half-8)+'px')
       el.hidden=false
     }
+    for(const b of g.buildings.values()){
+      if(b.upgrade&&g.seen[b.i])pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
+    }
     if(a.underground){
       const goal=objective(g)
       for(const b of g.plants){
+        if(!g.seen[b.i]||b.upgrade||this.cue?.target===b.i)continue
         const active=b.i===a.pipeAnchor||b.i===a.hover
         if(!active&&w.zoom<.58&&goal.from!==b.i&&goal.to!==b.i)continue
         const mine=b.type==='mine'
         const title=mine?ORES[g.terrain[b.i]].name+'机':TYPES[b.type].name
         const ok=mine?b.linked:b.route.length&&b.fed
         const st=b.off?'停机':ok?'已接通':mine?(b.route.length?'已供料':'待接厂'):!b.route.length?'待回传':'待供料'
-        const name=title+((active||!ok&&w.zoom>.93&&this.width>=770)?' · '+st:'')
+        const name=title+(active?' · '+st:'')
         pin(b.i,1.27,name,b.off?'#9cb7c9':ok||mine&&b.route.length?'#7dffbf':'#ffca80')
       }
-      pin(HOME,3.23,'核心基地','#83efff')
+      if(this.cue?.target!==HOME)pin(HOME,3.23,'核心基地','#83efff')
     }else if(w.zoom>.64){
-      const guide=g.phase==='tutorial'?objective(g):null
-      if(guide?.at!=null&&guide.tool==='foundry')pin(guide.at,.69,'建议炉址','#83ffe3')
-      for(const b of g.guns){
-        if(b.upgrade)pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
-        else if(choicesFor(b).length)pin(b.i,1.52,'Lv.'+b.level+' · 选特化','#83ffe3')
-      }
       for(const {i,type} of w.sources){
-        if(i===a.selected) continue
+        if(i===a.selected||i===this.cue?.target) continue
         if(type==='cache')pin(i,1.18,'补给箱','#66fcc6')
         if(type==='nest')pin(i,1.47,'虫巢 '+NESTS.find(n=>n.i===i).code,'#ff6346',true)
         if(ORES[type]&&(a.tool==='mine'||(a.prefs.labels&&!a.tool&&g.phase!=='combat'))){
           const ore=ORES[type]
-          pin(i,type==='iron'?1.21:1.514,guide?.at===i?'在此开采 · '+ore.name:ore.name,ore.color)
-        }
-      }
-      for(const b of g.buildings.values()) {
-        const st=g.status(b)
-        if(choicesFor(b).length)continue
-        if(['unlinked','return'].includes(st)){
-          if(a.tool||b.i===a.selected||w.zoom<.78)continue
-          const label=b.type==='mine'?ORES[g.terrain[b.i]].name:TYPES[b.type].name
-          pin(b.i,1.35,label+(this.width<770?' · 未接':' · 待接管'),'#ffca80')
-        }else if(['off','starved','empty'].includes(st)){
-          const text=st==='off'?'停机':st==='starved'?'缺'+STOCK[TYPES[b.type].input].name:TYPES[b.type].resource==='power'?'缺电':'缺弹'
-          pin(b.i,b.type==='gun'?1.03:1.45,text,'#ff7843',true)
+          pin(i,type==='iron'?1.21:1.514,ore.name,ore.color)
         }
       }
     }
@@ -397,7 +387,7 @@ export class HUD{
   pointerHint(app) {
     const p=app.pointer,g=app.game,i=app.hover,t=app.tool
     const el=byId('pointerTip')
-    if(i==null||!p||p.touch||(app.drag&&!app.drag.wallPath)||app.modal||(!t&&performance.now()-app.lastMotion>1900)){el.hidden=true;return}
+    if(g.phase==='tutorial'&&(!app.preview?.error||i===this.cue?.target)||i==null||!p||p.touch||(app.drag&&!app.drag.wallPath)||app.modal||(!t&&performance.now()-app.lastMotion>1900)){el.hidden=true;return}
     let text='',cls=''
     if(t){
       if(app.preview?.error){text=app.preview.error;cls='error'}
@@ -417,7 +407,11 @@ export class HUD{
       }else if(TYPES[t]?.input)text='建成后按 P 铺管 · 矿机 → 工厂 → 核心'
     }else if(g.seen[i]&&i!==app.selected) {
       const b=g.buildings.get(i)
-      if(b)text=TYPES[b.type].name+'  Lv.'+b.level+(b.upgrade?'　·　升级停机':choicesFor(b).length?'　·　选择特化':'　·　点击管理')
+      if(b){
+        const normal=['running','ready','cool','online'].includes(g.status(b))
+        const action=choicesFor(b).length?'选择特化':normal?'点击管理':statusText(g,b)
+        text=TYPES[b.type].name+'  Lv.'+b.level+'　·　'+action
+      }
       else if(ORES[g.terrain[i]])text=ORES[g.terrain[i]].name+'　·　点击开采'
       else if(g.terrain[i])text=TERRAIN[g.terrain[i]].name
       else if(CORE.includes(i))text='核心基地　·　查看与修复'
@@ -431,6 +425,7 @@ export class HUD{
   }
   showTip(btn) {
     if(!btn||this.app.modal||!btn.isConnected)return this.dismissTip()
+    if(this.cue?.target===btn.id)return this.dismissTip()
     const {tool,hint,key,stock}=btn.dataset
     if(!tool&&!hint&&!stock)return this.dismissTip()
     this.tooltip=btn

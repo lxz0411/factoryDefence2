@@ -117,15 +117,17 @@ export function rebuildPipes(g){
   for(const b of g.plants){
     if(b.type!=='mine')continue
     b.linked=false
+    let workingReturn=false
     for(const route of b.routes){
       const f=g.buildings.get(route.at(-1))
       if(!b.off){
         f.fed=true
-        if(route.length<=4)f.boost=true
+        if(!b.upgrade&&!f.upgrade&&route.length<=4)f.boost=true
       }
       if(f.route.length)b.linked=true
+      if(f.route.length&&!f.upgrade)workingReturn=true
     }
-    if(!b.off&&b.linked){
+    if(!b.off&&!b.upgrade&&workingReturn){
       if(g.terrain[b.i]==='violet')g.violet=true
       if(b.output==='titanium')g.smelting=true
     }
@@ -157,7 +159,7 @@ export function shipment(g,b){
   let best=Infinity,choice
   for(const route of b.routes){
     const f=g.buildings.get(route.at(-1)),load=f.buffer+f.incoming
-    if(load+b.amount>storage(f))continue
+    if(f.upgrade||load+b.amount>storage(f))continue
     const score=(f.route.length?0:2)+load/storage(f)
     if(score<best){best=score;choice=route}
   }
@@ -169,7 +171,7 @@ export function shipment(g,b){
 export function productionRates(g,rates){
   const groups=new Map()
   for(const b of g.plants){
-    if(b.off)continue
+    if(b.off||b.upgrade)continue
     if(b.type!=='mine'){
       const rate=rates[b.output]
       if(!rate||!b.route.length)continue
@@ -178,7 +180,8 @@ export function productionRates(g,rates){
       continue
     }
     if(!b.linked||b.output==='titanium')continue
-    const receivers=b.routes.map(path=>g.buildings.get(path.at(-1))).filter(f=>f.route.length)
+    const receivers=b.routes.map(path=>g.buildings.get(path.at(-1))).filter(f=>!f.upgrade&&f.route.length)
+    if(!receivers.length)continue
     const id=Math.min(...receivers.map(f=>f.i))
     if(!groups.has(id))groups.set(id,{receivers,input:0})
     groups.get(id).input+=b.amount/b.cycle

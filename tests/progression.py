@@ -69,6 +69,13 @@ def run(page):
     tile(3,2)
     tile(0,0)
     key('p')
+    # A short detour covers the real time it takes to select a tower and
+    # service it during wave one. Without it a delayed click can leak a bug.
+    key('8')
+    for z in [-2,-1,0,1]:
+        tile(-4,z)
+    key('Escape')
+    wait('probe.game.count("wall")===4')
     key('6')
     tile(-2,0)
     tile(-2,0,.45)
@@ -96,10 +103,10 @@ def run(page):
     assert set(button('[data-skill]').evaluate_all('els=>els.map(el=>el.dataset.skill)'))=={'frost','chain'}
     expect(button('#upgrade')).to_have_count(0)
     click('#dismiss')
-    expect(button('#pending')).to_be_visible()
+    expect(button('.signal.choice[data-choice="682"]')).to_be_visible()
     page.reload()
     wait('probe.game.guns[0].level===5')
-    click('#pending')
+    click('.signal.choice[data-choice="682"]')
     expect(button('#skillOptions')).to_be_visible()
     shot('choice')
     click('[data-skill="chain"]')

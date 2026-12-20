@@ -291,7 +291,7 @@ export class FX{
       }
       if(b.type==='power'&&active)light.glow(x,.818,z,1.79,0x2efafd,.41)
       if(b.type==='arc'&&active&&g.stock.power>0)light.glow(x,1.08,z,1.25,0x20cbff,.44)
-      if(b.type==='beacon'){
+      if(b.type==='beacon'&&active&&g.seen[b.i]){
         light.glow(x,1.235,z,1.41,0x2affb1,.43)
         if(!w.reduced){
           const f=(t*.195+b.i*.145)%1

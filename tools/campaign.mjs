@@ -16,8 +16,8 @@ const stages=[
  ['beacon 7 0 2','mortar 2 0','rail 4 -1','wall 5 -1','wall 5 0','wall 5 1','wall 5 2'],
  ['power 3 2 2','mine 4 1 2','arc 3 -3'],
  ['mine 2 -5','ammo 3 -5','mortar -5 2'],
- ['beacon 1 7 3','mortar 1 3','arc -1 3','wall 0 5','wall 1 5','wall 0 6'],
- ['mine -9 -2 2','power -9 -3 2','gun 2 2','arc 4 3','rail 2 -2'],
+ ['beacon 1 7 2','mortar 1 3','arc -1 3','wall 0 5','wall 1 5','wall 0 6'],
+ ['beacon 1 7 3','mine -9 -2 2','power -9 -3 2','gun 2 2','arc 4 3','rail 2 -2'],
  ['beacon 7 0 3','beacon 1 -6 3'],
  ['mine 2 -5 2','ammo 3 -5 2'],
  [],
@@ -91,7 +91,8 @@ export function simulateCampaign(onPrepared){
       }
       const b=game.buildings.get(i)
       if(b.type!==type)throw Error('Conflicting orders on '+i)
-      while(!TYPES[b.type].resource&&b.level<level){
+      if(!TYPES[b.type].resource&&b.level<level){
+        if(b.level+1!==Number(level))throw Error('Schedule only one refit per facility each wave')
         const err=game.upgrade(i)
         if(err)throw Error(order+' '+err)
       }
@@ -106,6 +107,7 @@ export function simulateCampaign(onPrepared){
     }
     const prep=game.wave===0?70:game.wave===14?18:26
     refit(game,prep)
+    supply(game)
     game.drain()
     onPrepared?.(game)
     if(game.wave===14)return {history,snapshot:game.save(false)}

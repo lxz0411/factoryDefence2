@@ -510,7 +510,6 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .underground #tools{background:linear-gradient(180deg,#0a1c2bc9,#07131ef5)}
 .underground .tool:not(:hover,.active){opacity:.73}
 
-
 /* The handle stays just above the viewport edge when the tray slides out. */
 #dockArea{transition:transform .25s cubic-bezier(.22,.75,.21,1)}
 .dockHandle{position:absolute;bottom:100%;display:flex;gap:5px;left:50%;transform:translateX(-50%);white-space:nowrap}
@@ -533,45 +532,104 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .reduced #dockArea,.reduced :is(#utilities,#radarShell){transition:none}
 @media(prefers-reduced-motion:reduce){#dockArea,.narrow :is(#utilities,#radarShell){transition:none}}
 
-/* Live onboarding */
-#tutorial{top:calc(var(--nav) + 22px);right:var(--side);width:254px;padding:12px 16px 11px}
-.tutorialTitle{display:flex;align-items:center;gap:9px;font:650 16px var(--cn);letter-spacing:1px}
-.tutorialTitle>.ico{color:var(--orange);width:20px;height:20px}
-.tutorialTitle small{color:#82ecff;border:1px solid #5ce1fd42;background:#60cbe51a;padding:3px 7px;font:500 12px var(--cn);margin-left:auto;border-radius:3px}
-.introLine{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:8px 0 9px}
-.introLine img,.introLine .stockArt{width:47px;height:35px;object-fit:contain}
-.introLine .stockArt{padding:3px}
-.introLine span{display:flex;flex-flow:column;align-items:center;gap:3px;color:#c1d3df;font:500 12px var(--cn)}
-.introLine i{display:flex;padding-bottom:13px;color:#527084}
-.introLine .built{color:#7cffcd}
-.introLine .built img,.introLine .built .stockArt{filter:drop-shadow(0 0 6px #25ecb978)}
-#tutorialState{font:500 12px var(--cn);text-align:center;letter-spacing:.45px;border-top:1px solid #8fc1df33;color:#ffcc84;padding-top:8px}
+/* Radio contact. The same objective becomes the officer's dialogue while
+   she is on the line, so there is only one source of instructions. */
+#mission.radio{--radio:#83f7ff;z-index:8;border:1px solid #61cddb8c;border-left:3px solid var(--radio);padding:0 17px 0 142px;width:466px;min-height:144px;background:linear-gradient(125deg,#102938f2 0%,#0c2133f5 56%,#06131ff7 96%);border-radius:4px 4px 13px 4px;box-shadow:0 5px 32px #0006,inset 0 1px #bbfdff18}
+#mission.radio:after{content:"";position:absolute;width:52px;height:3px;bottom:-2px;right:22px;background:repeating-linear-gradient(110deg,var(--radio) 0 4px,transparent 4px 7px);opacity:.65}
+#mission.radio:before{background:var(--radio);width:3px;left:-3px;box-shadow:0 0 14px var(--radio)}
+#mission.radio.distress{--radio:#ffad75;background:linear-gradient(128deg,#301c24fb,#201b23fa 60%,#0c1522f7);border-color:#ff987c8c;border-left-color:var(--radio)}
+#mission.radio:has(#objective[hidden]){width:268px;min-height:0;padding-left:15px}
+#tutorial{position:absolute;left:0;bottom:0;top:0;width:130px;overflow:hidden;color:var(--radio);background:radial-gradient(ellipse at 35% 55%,color-mix(in srgb,var(--radio) 35%,transparent),transparent 72%),repeating-linear-gradient(#93f9ff09 0 1px,transparent 1px 4px);border-right:1px solid #b0e6ff27;clip-path:polygon(0 0,96% 0,96% 32%,100% 36%,96% 40%,96% 100%,0 100%)}
+#tutorial:before,#tutorial:after{content:"";position:absolute;width:12px;height:12px;border:2px solid var(--radio);opacity:.8;z-index:1}
+#tutorial:before{top:7px;left:7px;border-bottom:0;border-right:0}
+#tutorial:after{bottom:7px;right:12px;border-top:0;border-left:0}
+.officer{position:absolute;width:100%;height:auto;left:-2px;bottom:0}
+.officer .eyes{transform-origin:98px 84px;animation:blink 6.5s ease-in-out infinite}
+@keyframes blink{0%,42%,45%,100%{transform:scaleY(1)}43.4%{transform:scaleY(.09)}}
+.officer .calling,.distress .officer .smile{display:none}
+.distress .officer .calling{display:block}
+.distress .officer .brows{transform:translateY(-3px)}
+.signalMeter{display:none}
+.radio #missionHead{color:var(--radio);font-size:15px;letter-spacing:1.1px;height:40px}
+.radio #missionHead>.ico{display:none}
+.radio #stage,.radio #stage b{color:var(--radio);font-size:13px;white-space:nowrap}
+.radio #stage{letter-spacing:1.3px}
+.radio .signalMeter{display:flex;gap:2px;height:17px;align-items:center}
+.signalMeter i{height:6px;width:2px;background:var(--radio);animation:radioBars 1.1s ease-in-out infinite alternate}
+.signalMeter i:nth-child(2){height:12px;animation-delay:-.4s}
+.signalMeter i:nth-child(3){height:16px;animation-delay:-1s}
+.signalMeter i:nth-child(4){height:10px;animation-delay:-.6s}
+.signalMeter i:nth-child(5){height:5px;animation-delay:-.8s}
+@keyframes radioBars{to{transform:scaleY(.32);opacity:.58}}
+.radio #objective{padding:9px 0 11px;gap:8px;min-height:99px;justify-content:space-between}
+.radio #missionText{font:500 16px/1.64 var(--cn);color:#edf6ff;letter-spacing:.3px;text-wrap:balance}
+.radio #missionText em{color:#ffda89;font-weight:700;white-space:nowrap}
+.radio #missionTitle{order:2;font:500 13px/1.5 var(--cn);display:flex;gap:8px;align-items:center;color:var(--radio);letter-spacing:.75px}
+.radio #missionTitle:before{content:"";width:7px;height:7px;transform:rotate(45deg);border:1px solid currentColor;background:color-mix(in srgb,currentColor 26%,transparent)}
+.radio #missionTitle:after{content:"";width:6px;height:6px;transform:rotate(-45deg);border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor}
+.radioActions{position:absolute;top:calc(100% + 9px);left:0;display:flex;gap:8px;white-space:nowrap}
+.radioActions button{background:#0e2e41;color:#96fff4;border:1px solid #62dbf2ab;border-radius:4px;font:600 15px var(--cn);padding:9px 13px}
+.radioActions button:hover{background:#194964}
+.radioActions #guideReturn{color:#a1d8ed;font-size:13px;background:#0a1727ed;border-color:#477081}
+#hud.short #mission.radio{width:414px;padding-left:116px;min-height:119px}
+.short #tutorial{width:108px}
+.short .radio #missionHead{height:34px;font-size:14px}
+.short .radio #objective{min-height:83px;padding:6px 0 8px;gap:5px}
+.short .radio #missionText{font-size:15px;line-height:1.55}
+#hud.portrait #mission.radio:not(.distress){width:calc(100% - 2 * var(--side));padding-left:154px;min-height:157px}
+.portrait .radio #tutorial{width:143px}
+.portrait .radio #missionHead{font-size:18px;height:44px}
+.portrait .radio #missionText{font-size:19px;line-height:1.55}
+.portrait .radio #missionTitle{font-size:16px}
+.portrait .radio #objective{min-height:109px}
+#hud.portrait #mission.distress{width:calc(50% - 20px);padding:2px 12px 0}
+.portrait .distress #missionHead{padding-left:57px;font-size:14px;height:52px}
+.portrait .distress .signalMeter,.portrait .distress #foldArrow{display:none}
+.portrait .distress #tutorial{width:53px;height:55px}
+.portrait .distress #missionText{font-size:16px;line-height:1.45}
+.portrait .distress #objective{gap:6px;padding-top:6px}
+#hud.portrait #mission.radio:has(#objective[hidden]),#hud.short #mission.radio:has(#objective[hidden]){width:269px;min-height:0;padding-left:12px}
+
+/* A single, click-through focus rectangle on the chosen card or map target. */
+#focusTarget{position:absolute;pointer-events:none;z-index:7;transform:translate(-50%,-50%);color:#ffdb7d;border:1px solid #ffda7db3;box-shadow:0 0 0 240vmax #01081230,0 0 20px #ffc74925,inset 0 0 15px #fcad2822;border-radius:5px}
+#focusTarget.onMap{color:#85fff2;border-color:#83fff779;box-shadow:0 0 0 240vmax #01091233,0 0 23px #1df4ee47,inset 0 0 25px #15ffdc27}
+#focusTarget>i{position:absolute;width:18px;height:18px;border:3px solid currentColor;border-bottom:0;border-right:0;border-radius:5px 0 0;filter:drop-shadow(0 0 4px currentColor);animation:focusShine 2.3s ease-in-out infinite}
+#focusTarget>i:nth-of-type(1){left:-2px;top:-2px}
+#focusTarget>i:nth-of-type(2){top:-2px;right:-2px;transform:rotate(90deg)}
+#focusTarget>i:nth-of-type(3){bottom:-2px;right:-2px;transform:rotate(180deg)}
+#focusTarget>i:nth-of-type(4){left:-2px;bottom:-2px;transform:rotate(270deg)}
+#focusTarget>span{position:absolute;bottom:calc(100% + 20px);transform:translateX(-50%);padding:6px 13px;background:#071828f7;border:1px solid currentColor;box-shadow:0 4px 9px #0005;border-radius:4px;white-space:nowrap;font:600 14px var(--cn);letter-spacing:1px;animation:guidePoint 1.9s ease-in-out infinite}
+#focusTarget>span:after{content:"";width:13px;height:13px;position:absolute;bottom:-13px;left:calc(50% - 6.5px);clip-path:polygon(0 0,100% 0,50% 70%);background:currentColor}
+#focusTarget.below>span{bottom:auto;top:calc(100% + 20px)}
+#focusTarget.below>span:after{top:-13px;transform:rotate(180deg)}
+@keyframes guidePoint{0%,100%{transform:translate(-50%,1px)}50%{transform:translate(-50%,-3px)}}
+@keyframes focusShine{0%,100%{opacity:1}50%{opacity:.6}}
+#hud.reduced :is(.officer .eyes,.signalMeter i,#focusTarget>span,#focusTarget>i){animation:none}
+.portrait #focusTarget>span{font-size:16px}
 .intro .tool.locked:not(:hover) img{opacity:.46;filter:saturate(.52)}
 .intro .tool.locked strong{color:#9eb4c4}
-.intro .tool.recommended{border-color:#5ff0ff;box-shadow:0 0 12px #28e8f933,inset 0 0 17px #25c5e02b}
-.short #tutorial{top:calc(var(--nav) + 14px)}
-.narrow #tutorial{width:241px}
-.portrait #tutorial{width:calc(50% - 20px);top:calc(var(--nav) + 13px);padding:10px 13px}
-.portrait .introLine{margin:5px 0}
+.intro .tool.recommended{border-color:#ffdb7d;box-shadow:0 0 12px #fff02833,inset 0 0 17px #ffc5252b}
+
 
 /* Timed refits and permanent specializations. */
+#inspect.machine{display:flex;flex-direction:column;overflow:hidden;width:310px;max-height:calc(100% - var(--nav) - 390px)}
 #inspect.tower{width:310px;max-height:calc(100% - var(--nav) - 390px)}
 #inspect .towerBody{padding:11px 13px 12px}
 #inspect.tower .panelHead{min-height:43px}
-.towerBody .status.work,.towerBody .overlapWarning{color:#ffcb72}
+.status.work,.status .overlapWarning{color:#ffcb72}
 #hud .info{max-width:460px;white-space:normal}
 #hud.narrow .info{max-width:400px}
 #hud.portrait #notifications{width:calc(100% - 76px);text-align:center}
-.gunStats .dataRow{min-height:25px}
+.gunStats .dataRow{min-height:23px}
 .gunStats em{color:#73f3c7;font-style:normal}
-.skillSlots{display:flex;gap:5px;margin:10px 0}
+.skillSlots{display:flex;gap:5px;margin:7px 0}
 .skillSlots :is(button,span){letter-spacing:.05px;text-align:center;flex:1;white-space:nowrap;background:#91bcda0b;border:1px solid #728ba839;color:#809aad;padding:5px 1px;font:500 11px var(--cn);border-radius:3px}
 .skillSlots .current,.skillSlots .equipped{color:var(--mark);border-color:color-mix(in srgb,var(--mark) 36%,transparent);background:color-mix(in srgb,var(--mark) 9%,transparent)}
 .skillSlots .equipped{font-size:12px}
 .skillSlots .equipped:hover{border-color:var(--mark)}
-.pickLabel{display:flex;align-items:center;justify-content:space-between;font:500 14px var(--cn);color:#ffd28d;margin:12px 0 8px}
+.pickLabel{display:flex;align-items:center;justify-content:space-between;font:500 14px var(--cn);color:#ffd28d;margin:7px 0 6px}
 .pickLabel small{color:#a8c3d4;font:400 12px var(--cn)}
-#skillOptions{display:flex;flex-direction:column;gap:7px;margin:0 0 9px}
+#skillOptions{display:flex;flex-direction:column;gap:7px;margin:0}
 #skillOptions button{width:100%;min-height:81px;gap:7px;align-items:center;justify-content:flex-start;padding:8px 7px 8px 2px;text-align:left;border-radius:5px;border:1px solid color-mix(in srgb,var(--mod) 42%,transparent);background:linear-gradient(112deg,color-mix(in srgb,var(--mod) 15%,#0a1926),#0b1b29 84%)}
 #skillOptions button:hover{border-color:var(--mod);box-shadow:inset 0 0 21px color-mix(in srgb,var(--mod) 16%,transparent)}
 #skillOptions img{width:79px;flex:none;filter:drop-shadow(0 3px 3px #0009)}
@@ -579,37 +637,75 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 #skillOptions b{font:650 15px var(--cn);color:var(--mod);letter-spacing:.8px}
 #skillOptions small{font:400 12px/1.5 var(--cn);color:#d1e3ef}
 #skillOptions .ico{width:14px;flex:none;color:var(--mod);margin-left:auto}
-.towerBody #upgrade{height:41px;white-space:nowrap;letter-spacing:.3px;font-size:14px;gap:7px;margin:6px 0 9px}
-.towerBody #upgrade>span:not(.price){font-size:12px;color:#ffce8e}
-.towerBody #upgrade.unaffordable .price{color:#ff9779}
+.machineActions #upgrade{height:41px;white-space:nowrap;letter-spacing:.3px;font-size:14px;gap:7px;margin:0 0 8px}
+.machineActions #upgrade>span:not(.price){font-size:12px;color:#ffce8e}
+.machineActions #upgrade.unaffordable .price{color:#ff9779}
 #upgradeProgress{display:flex;align-items:center;flex-wrap:wrap;margin:6px 0 10px;padding:7px 10px 2px;border:1px solid #ffbd5f66;background:#f9ad4212;border-radius:4px;color:#ffcf89;font-size:13px}
 #upgradeProgress b{font:600 13px var(--cn)}
 #upgradeProgress span{margin-left:auto;color:#fff0d9}
 #upgradeProgress .progress{width:100%;background:#51423a}
 #upgradeProgress .progress i{background:linear-gradient(90deg,#f89140,#ffda83);transition:width .13s linear}
 .master{display:flex;gap:8px;align-items:center;color:#84ffdc;font:600 13px var(--cn);margin:10px 0}
-#pending{position:absolute;z-index:7;top:calc(var(--nav) + 17px);left:50%;transform:translateX(-50%);font:600 13px var(--cn);height:36px;color:#ffdd97;background:#202026f2;border:1px solid #ffc076b8;padding:0 13px;border-radius:4px;box-shadow:0 4px 12px #0006;white-space:nowrap}
-#pending:hover{background:#41352b}
-#pending:not([hidden])~#notifications{top:calc(var(--nav) + 62px)}
+
 #inspect.tower.choosing{width:346px;max-height:calc(100% - var(--nav) - 388px);top:calc(var(--nav) + 182px)}
 #inspect.tower.choosing :is(.gunStats,.priorities){display:none}
 #hud:has(#inspect.choosing:not([hidden])) #utilities{visibility:hidden}
-.short #inspect.tower,.narrow #inspect.tower{top:calc(var(--nav) + 9px);max-height:calc(100% - var(--nav) - 26px)}
-.portrait #inspect.tower{width:315px;max-height:calc(100% - var(--nav) - 295px)}
-.narrow #pending{top:calc(var(--nav) + 165px)}
-.narrow #pending:not([hidden])~#notifications{top:calc(var(--nav) + 209px)}
-
+.short #inspect.machine,.narrow #inspect.machine,.short #inspect.tower.choosing,.narrow #inspect.tower.choosing{top:calc(var(--nav) + 9px);max-height:calc(100% - var(--nav) - 26px)}
+.portrait #inspect.machine,.portrait #inspect.tower.choosing{width:315px;max-height:calc(100% - var(--nav) - 295px)}
 
 /* Keep the wave clock in view beside an open inspector on small screens. */
 #hud:is(.narrow,.short):has(#inspect:not([hidden])) #mission{visibility:hidden}
-#hud:is(.narrow,.short):has(#inspect:not([hidden])) :is(#threat,#tutorial){left:var(--side);right:auto}
-#hud.portrait:has(#inspect:not([hidden])) :is(#threat,#tutorial){width:calc(100% - 355px);min-width:185px;max-width:253px;padding:9px 11px}
+#hud:is(.narrow,.short):has(#inspect:not([hidden])) #threat{left:var(--side);right:auto}
+#hud.portrait:has(#inspect:not([hidden])) #threat{width:calc(100% - 355px);min-width:185px;max-width:253px;padding:9px 11px}
 #hud.portrait:has(#inspect:not([hidden])) .waveIcon{display:none}
 #hud.portrait:has(#inspect:not([hidden])) #foe{font-size:12px;letter-spacing:0}
 #hud.portrait:has(#inspect:not([hidden])) #foe .ico{display:none}
 #hud.portrait:has(#inspect:not([hidden])) #startWave{font-size:13px;letter-spacing:.5px}
 #hud.portrait:has(#inspect:not([hidden])) #notifications{top:auto;bottom:324px;max-width:92%}
 #hud.portrait.dockHidden:has(#inspect:not([hidden])) #notifications{bottom:183px}
-#hud.portrait:has(#inspect:not([hidden])) :is(#pending,#pauseNote){left:var(--side);transform:none;font-size:12px}
+#hud.portrait:has(#inspect:not([hidden])) #pauseNote{left:var(--side);transform:none;font-size:12px}
 #hud.portrait:has(#inspect:not([hidden])) #streak{top:calc(var(--nav) + 221px)}
-#hud.portrait:has(#inspect:not([hidden])) .introLine{gap:2px}
+
+
+/* Keep actions reachable while the data, recipes or skill choices scroll. */
+#inspect.machine>.panelHead,.machineActions{flex:none}
+#inspect.machine>.body{overflow-y:auto;overflow-x:hidden;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#48758e transparent;padding:11px 14px}
+.machineActions{padding:10px 13px 12px;border-top:1px solid #89dcff3b;background:linear-gradient(165deg,#122d3f,#091825);box-shadow:0 -4px 17px #0003;z-index:1}
+.machineActions :is(#upgrade,#upgradeProgress,.master){margin:0 0 8px}
+.machineActions #upgradeProgress .progress{margin:6px 0}
+.towerBody .priorities{margin-top:6px}
+.towerBody .status{margin-bottom:6px}
+.machineActions .bActions{margin:0}
+.machineActions .master{justify-content:center}
+.machineActions #upgrade{justify-content:space-between;padding:0 11px}
+.machineActions #upgrade .price{margin-left:auto}
+.machineActions #upgrade .stockArt{width:22px;height:22px}
+#hud.portrait #inspect.machine{max-height:calc(100% - var(--nav) - 408px)}
+#hud.portrait.dockHidden #inspect.machine{max-height:calc(100% - var(--nav) - 182px)}
+#hud:is(.short,.narrow):has(#inspect.machine:not([hidden])) #utilities{visibility:hidden}
+#hud:not(.portrait):is(.short,.narrow) #inspect.machine{max-height:calc(100% - var(--nav) - 214px)}
+#hud:not(.portrait):is(.short,.narrow).dockHidden #inspect.machine{max-height:calc(100% - var(--nav) - 72px)}
+#hud.short #inspect.machine>.panelHead{min-height:38px;padding-block:2px}
+.short .machineActions{padding:7px 10px 8px}
+.short .machineActions :is(#upgrade,#upgradeProgress,.master){margin-bottom:5px}
+.short .machineActions :is(#upgrade,.bActions button){height:34px}
+#hud.short:not(.portrait) #inspect.choosing :is(.status,.skillSlots){display:none}
+#hud.short:not(.portrait) #inspect.choosing #skillOptions{margin:0;gap:5px}
+#hud.short:not(.portrait) #skillOptions button{min-height:65px;padding-block:4px}
+#hud.short:not(.portrait) #skillOptions img{width:65px}
+.portrait .machineActions :is(#upgrade,.bActions button){height:47px;font-size:16px}
+.portrait .machineActions #upgrade>span:not(.price){font-size:14px}
+
+/* Icons float independently of the click target and of the camera transform. */
+.machineSignal{position:absolute;display:flex;align-items:center;justify-content:center;transform:translate(-50%,-50%);pointer-events:none;z-index:2}
+.machineSignal .signal{display:grid;place-items:center;width:.83em;height:1.04em;font:inherit;overflow:visible;flex:none}
+.machineSignal svg{width:1em;height:1em;overflow:visible;animation:signalBob 2.65s ease-in-out infinite;filter:drop-shadow(0 2px 2px #010610e6) drop-shadow(0 0 4px var(--aura))}
+.machineSignal .choice{--aura:#33ff857d;z-index:1}
+.machineSignal .choice:hover{--aura:#46ffaa}
+#hud .machineSignal .choice:disabled{pointer-events:none;opacity:1}
+.machineSignal .fault{--aura:#ff261c8a}
+.machineSignal .idle{--aura:#ffcc247d}
+.machineSignal .idle svg{animation:signalBob 3.1s ease-in-out infinite,signalBlink 2.4s ease-in-out infinite}
+@keyframes signalBob{0%,100%{transform:translateY(-.08em)}50%{transform:translateY(.085em)}}
+@keyframes signalBlink{0%,100%{opacity:1}50%{opacity:.4}}
+.reduced .machineSignal .signal svg,.paused .machineSignal .signal svg{animation:none}
