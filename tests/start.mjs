@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict'
+import {Game} from '../src/game/sim.js'
+import {idOf,HOME,TICK} from '../src/game/data.js'
+import {pipePath} from '../src/game/pipes.js'
+
+export const gold=idOf(5,-2),furnace=idOf(3,-2)
+export function onboard(g=new Game(),f=furnace) {
+  assert.equal(g.build(gold,'mine'),null)
+  assert.equal(g.build(f,'foundry'),null)
+  for(const path of [pipePath(gold,f),pipePath(f,HOME)])assert.equal(g.layPipe(path).error,null)
+  for(let i=0;i<30/TICK&&g.phase==='tutorial';i++)g.step()
+  assert.equal(g.phase,'prep')
+  return g
+}
+
+// Leave the two starter ports unconnected for tests that measure isolated
+// networks, exact salvo costs or income independent of the smelter.
+export function isolated(){
+  const g=onboard()
+  for(const path of [pipePath(gold,furnace),pipePath(furnace,HOME)])g.layPipe(path,true)
+  g.drain()
+  return g
+}

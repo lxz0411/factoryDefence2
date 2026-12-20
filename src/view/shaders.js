@@ -365,12 +365,11 @@ export class PostFX {
     this.h.uniforms.axis.value.set(1.2/x,0)
     this.v.uniforms.axis.value.set(0,1.2/y)
   }
-  render(scene,camera,afterSurface) {
+  render(scene,camera) {
     const r=this.renderer
     this.grade.uniforms.view.value.set(camera.right-camera.left,camera.top-camera.bottom,camera.far-camera.near)
     r.setRenderTarget(this.main)
     r.render(scene,camera)
-    afterSurface?.()
     this.quad.material=this.h
     r.setRenderTarget(this.a)
     r.render(this.quad,this.camera)

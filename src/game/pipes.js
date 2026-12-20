@@ -31,6 +31,18 @@ export function pipePath(a,b,vertical=false){
   return path
 }
 
+// Prefer the usable elbow which reuses the most installed segments, including
+// when retracing a pipe backwards. R always switches to the other elbow.
+export function gesturePath(g,a,b,flip=false,erase=false){
+  const x=pipePath(a,b),z=pipePath(a,b,true)
+  const rank=path=>{
+    const plan=planPipe(g,path,erase)
+    return (plan.error?TOTAL:0)+plan.price
+  }
+  const preferZ=rank(z)<rank(x)
+  return preferZ!==flip?z:x
+}
+
 export function planPipe(g,path,erase=false){
   const changes=new Set()
   const fail=error=>({error,price:0,changes:[],path,erase})
@@ -38,6 +50,7 @@ export function planPipe(g,path,erase=false){
   if(!path?.length)return fail('请选择管线起点')
   for(const [k,i] of path.entries()){
     if(!isTile(i)||!g.seen[i])return fail('管线只能铺在已探索区域')
+    if(!erase&&k>0&&k<path.length-1&&CORE.includes(i))return fail('核心是运输终点，请换拐角或分段绕行')
     if(!k)continue
     const j=path[k-1]
     if(!NEAR[j].includes(i))return fail('请沿相邻格铺设管线')
@@ -45,7 +58,7 @@ export function planPipe(g,path,erase=false){
     const e=edge(i,j)
     if(g.pipes.has(e)===erase)changes.add(e)
   }
-  const price=changes.size*PIPE_COST*(erase?-1:1)
+  const price=changes.size?changes.size*PIPE_COST*(erase?-1:1):0
   const error=price>g.stock.metal?'合金不足，还需要 '+Math.ceil(price-g.stock.metal):null
   return {price,changes:[...changes],error,path,erase}
 }

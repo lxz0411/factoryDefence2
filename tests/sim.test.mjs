@@ -1,3 +1,4 @@
+import {isolated} from './start.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game,objective} from '../src/game/sim.js'
@@ -37,7 +38,7 @@ test('opening a corridor through random outer terrain never erases an authored s
   }
 })
 test('ore arrives via underground pipes, factory consumes raw inputs, boosts near matching mine and halts at capacity',()=>{
-  const g=new Game()
+  const g=isolated()
   const a=build(g,'ammo',-3,2)
   wire(g,a.i,HOME)
   tick(g,10)
@@ -61,7 +62,7 @@ test('ore arrives via underground pipes, factory consumes raw inputs, boosts nea
 })
 test('all guns need their own processed resource, and have a non-zero cooldown',()=>{
   for(const type of ['gun','arc','mortar','rail']){
-    const g=new Game()
+    const g=isolated()
     const b=build(g,type,-2,0)
     g.startWave()
     tick(g,8)
@@ -78,7 +79,7 @@ test('all guns need their own processed resource, and have a non-zero cooldown',
   }
 })
 test('first chain can see off first wave, consumes 36 rounds and awards alloy',()=>{
-  const g=new Game()
+  const g=isolated()
   first(g)
   tick(g,10)
   const before=g.stock.metal
@@ -92,7 +93,7 @@ test('first chain can see off first wave, consumes 36 rounds and awards alloy',(
   assert.equal(g.stock.metal,before+12*BUGS.crawler.reward+72)
 })
 test('fog, rare ore bonus and beacon coverage prevent free remote mining',()=>{
-  const g=new Game()
+  const g=isolated()
   assert.match(g.build(idOf(-9,-2),'mine'),/迷雾/)
   const tower=build(g,'beacon',-7,0)
   assert.ok(g.known.has(NESTS[0].i))
@@ -113,7 +114,7 @@ test('fog, rare ore bonus and beacon coverage prevent free remote mining',()=>{
   assert.equal(g.seen[b.i],0)
 })
 test('building a maze recalculates paths, closure and building on an enemy are blocked',()=>{
-  const g=new Game()
+  const g=isolated()
   const start=g.routes()[0].length
   for(let z=-3;z<=3;z++) build(g,'wall',-3,z)
   assert.ok(g.routes()[0].length>start)
@@ -128,7 +129,7 @@ test('building a maze recalculates paths, closure and building on an enemy are b
   assert.match(g.build(e.from,'wall'),/经过/)
 })
 test('continuous simulation remains deterministic across saves, including packets and retry checkpoint',()=>{
-  const g=new Game()
+  const g=isolated()
   first(g)
   g.startWave()
   tick(g,9.1)
@@ -143,7 +144,7 @@ test('continuous simulation remains deterministic across saves, including packet
   assert.equal(retry.guns.length,1)
 })
 test('unprotected core takes real damage and can fall, ending simulation',()=>{
-  const g=new Game()
+  const g=isolated()
   g.startWave()
   while(g.phase==='combat')g.step()
   assert.equal(g.hp,580)
@@ -156,7 +157,7 @@ test('unprotected core takes real damage and can fall, ending simulation',()=>{
   assert.equal(g.time,t)
 })
 test('opening tasks respect players who build a power line before ballistic weapons',()=>{
-  const g=new Game()
+  const g=isolated()
   build(g,'mine',4,1)
   build(g,'power',3,2)
   wire(g,idOf(4,1),idOf(3,2),HOME)
@@ -168,7 +169,7 @@ test('opening tasks respect players who build a power line before ballistic weap
 })
 
 test('installed pipes persist when a processor is removed or paused, but cannot deliver to a bare port',()=>{
-  const g=new Game()
+  const g=isolated()
   const mine=build(g,'mine',-4,3)
   const ammo=build(g,'ammo',-3,3)
   assert.equal(mine.route.length,0)
@@ -189,7 +190,7 @@ test('installed pipes persist when a processor is removed or paused, but cannot 
   assert.equal(mine.route.at(-1),ammo.i)
 })
 test('a disconnected pair of beacons cannot support each other after removing a relay',()=>{
-  const g=new Game()
+  const g=isolated()
   const first=build(g,'beacon',-7,0)
   build(g,'beacon',-10,-1)
   build(g,'beacon',-10,-2)
@@ -197,7 +198,7 @@ test('a disconnected pair of beacons cannot support each other after removing a 
   assert.ok(g.buildings.has(first.i))
 })
 test('a player who dismantles the last titanium mine can recover from zero alloy',()=>{
-  const g=new Game()
+  const g=isolated()
   g.sell(idOf(5,-2))
   g.stock.metal=0
   tick(g,60)
@@ -205,7 +206,7 @@ test('a player who dismantles the last titanium mine can recover from zero alloy
   build(g,'mine',5,-2)
 })
 test('a finale brings a dense four-way swarm and escorted queens before the tail',()=>{
-  const g=new Game()
+  const g=isolated()
   const s=g.save()
   s.wave=14
   const end=Game.from(s)
@@ -217,7 +218,7 @@ test('a finale brings a dense four-way swarm and escorted queens before the tail
 })
 
 test('an L turn and its alternate corner match construction without changing the live board',()=>{
-  const g=new Game()
+  const g=isolated()
   const m=build(g,'mine',-4,3),f=build(g,'ammo',-3,2)
   const saved=g.save(),path=pipePath(m.i,f.i)
   const preview=g.previewPipe(path)
@@ -235,7 +236,7 @@ test('an L turn and its alternate corner match construction without changing the
   assert.ok(g.supply().ammo.output>0)
 })
 test('sustainable output excludes unpowered production and accounts for ore rates, pauses and upgrades',()=>{
-  const g=new Game()
+  const g=isolated()
   const p=build(g,'power',3,2)
   const gun=build(g,'gun',-2,0)
   const arc=build(g,'arc',2,0)
@@ -260,7 +261,7 @@ test('sustainable output excludes unpowered production and accounts for ore rate
 })
 
 test('drawing a wall previews its entire detour, skips occupied tiles, and commits in one revision',()=>{
-  const g=new Game()
+  const g=isolated()
   const path=Array.from({length:7},(_,j)=>idOf(-3,j-3))
   const held=g.save(),rev=g.revision
   const plan=g.wallPlan([...path,path[0],HOME])
@@ -276,7 +277,7 @@ test('drawing a wall previews its entire detour, skips occupied tiles, and commi
   assert.equal(g.stock.metal,held.stock.metal-plan.price)
 })
 test('wall placement revalidates routes, moving enemies and available alloy at release',()=>{
-  const g=new Game()
+  const g=isolated()
   const around=CORE.flatMap(i=>NEAR[i]).filter(i=>!CORE.includes(i))
   const plan=g.wallPlan(around)
   assert.equal(plan.skipped.length,1)
@@ -298,7 +299,7 @@ test('wall placement revalidates routes, moving enemies and available alloy at r
 })
 
 test('target policies select visible threats and persist with each turret',()=>{
-  const g=new Game()
+  const g=isolated()
   const b=build(g,'gun',-2,1)
   const enemy=(x,z,hp,speed)=>({x,z,hp,speed,from:idOf(x,z),to:idOf(x+1,z),progress:0})
   const first=enemy(-2,0,100,1.25)
@@ -325,7 +326,7 @@ test('target policies select visible threats and persist with each turret',()=>{
   assert.equal(target(),first)
 })
 test('a streak expires on quiet stretches and never crosses wave boundaries',()=>{
-  const g=new Game()
+  const g=isolated()
   first(g)
   tick(g,10)
   g.startWave()

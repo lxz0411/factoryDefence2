@@ -4,13 +4,15 @@ import {World} from './view/world.js'
 import {HUD,byId} from './hud.js'
 import {Sound} from './audio.js'
 import {moveOnMap} from './radar.js'
-import {pipePath} from './game/pipes.js'
+import {gesturePath,processor} from './game/pipes.js'
 
-const KEY='ashen-orbit:campaign-v4'
+import {SKILLS,choicesFor} from './game/skills.js'
+
+const KEY='ashen-orbit:campaign-v5'
 const OPTIONS='ashen-orbit:preferences'
 const read=(name)=>{try{return JSON.parse(localStorage.getItem(name))}catch{return null}}
 const defaultPrefs=()=>({
-  quality:'auto',labels:true,paths:true,grid:true,sound:true,music:25,sfx:56,folded:false,
+  quality:'auto',labels:true,paths:true,grid:true,sound:true,music:25,sfx:56,folded:false,dockHidden:false,
   reduced:window.matchMedia('(prefers-reduced-motion: reduce)').matches
 })
 
@@ -19,11 +21,12 @@ export class Application {
     this.storage=true
     this.prefs={...defaultPrefs(),...read(OPTIONS)}
     this.savePrefs()
-    const save=read(KEY)??read('ashen-orbit:campaign-v3')
+    const save=read(KEY)??read('ashen-orbit:campaign-v4')??read('ashen-orbit:campaign-v3')
     this.game=new Game()
     if(save){
       try{this.game=Game.from(save)}catch{this.invalidSave=true}
     }
+    if(this.game.phase==='tutorial'&&save?.version!==5)this.prefs.folded=false
     this.canvas=byId('world')
     this.world=new World(this.canvas,this.game,this.prefs)
     this.sound=new Sound(this.prefs)
@@ -52,7 +55,7 @@ export class Application {
     this.events()
     if(this.game.ended)this.dialog('result')
     if(this.invalidSave)this.hud.notify('旧存档无法读取，已新建远征。','warn',4600)
-    else if(save?.version===3)this.hud.notify('旧存档已升级　·　补发 60 合金，请按 P 接通管线','info',7200)
+    else if(save?.version===3&&this.game.phase!=='tutorial')this.hud.notify('旧存档已升级　·　补发 60 合金，请按 P 接通管线','info',7200)
     if(!this.storage)this.hud.notify('本地存储不可用，本次进度不会保存。','warn',5000)
     this.frame(this.last)
   }
@@ -159,7 +162,7 @@ export class Application {
       return
     }
     const before=g.violet
-    const result=g.layPipe(pipePath(a,b,this.vertical),this.erasing)
+    const result=g.layPipe(gesturePath(g,a,b,this.vertical,this.erasing),this.erasing)
     if(result.error)return this.warn(result.error)
     const count=result.changes.length
     if(!count){
@@ -167,9 +170,11 @@ export class Application {
       return this.hud.notify(this.erasing?'这里没有可拆的管线':'管段已铺设，无需重复施工')
     }
     const station=g.buildings.get(b)
+    const unserved=[g.buildings.get(a),station].find(b=>b?.type==='mine'&&!b.routes.length)
     // Continue a mine → processor → reactor gesture at the input port.
     this.pipeAnchor=!this.erasing&&station?.fed&&!station.route.length?b:null
-    if(!before&&g.violet)this.hud.notify('紫晶回路接通　·　能量塔伤害提升 25%','success')
+    if(!this.erasing&&unserved&&(CORE.includes(a)||CORE.includes(b)))this.hud.notify('核心只收成品，请把矿机接到'+TYPES[processor[unserved.output]].name,'warn',3000)
+    else if(!before&&g.violet)this.hud.notify('紫晶回路接通　·　能量塔伤害提升 25%','success')
     else if(this.pipeAnchor!=null)this.hud.notify('原料已接通　·　再点核心铺设回传管','success',2050)
     else this.hud.notify((this.erasing?'拆除 ':'铺设 ')+count+' 段管线　'+(this.erasing?'+':'−')+Math.abs(result.price)+' 合金','success',1450)
     this.save()
@@ -177,7 +182,11 @@ export class Application {
   }
   setTool(t) {
     if(this.paused)return this.warn('请先继续游戏')
-    if(t==='pipe')return this.enterDeck()
+    if(t==='pipe')return this.command('pipeLayer')
+    if(this.game.phase==='tutorial'&&t!=='sell'&&t!==objective(this.game).tool){
+      this.warn('先完成合金产线教学　·　'+objective(this.game).title)
+      return
+    }
     this.watch=false
     const prev=this.tool
     this.cancel()
@@ -231,6 +240,7 @@ export class Application {
   }
   activateWave(){
     if(this.paused)return this.warn('请先继续游戏')
+    if(this.game.phase==='tutorial')return this.warn('首批合金运抵核心后，才能提前迎敌')
     if(!this.game.startWave())return
     this.paused=false
     this.acc=0
@@ -244,7 +254,23 @@ export class Application {
     for(const e of list){
       this.sound.play(e)
       switch(e.kind){
-        case 'upgrade':this.hud.notify('升级完成　Lv.'+e.level,'success');break
+        case 'detected':
+          if(this.underground&&!this.drag)this.exitDeck()
+          this.prefs.folded=false
+          this.hud.notify('首批合金已入库　·　侦测到西侧敌袭，'+e.seconds+' 秒后抵达','warn',6100)
+          this.save()
+          this.hud.update(true)
+          break
+        case 'construction':
+          this.hud.notify('开始升级　·　停机 '+e.duration+' 秒','info',1250)
+          break
+        case 'upgrade':
+          this.hud.notify((TYPES[this.game.buildings.get(e.i)?.type]?.name||'设施')+' 已升至 Lv.'+e.level+(e.choice?'　·　可选择特化':''),'success',e.choice?2900:1450)
+          this.save()
+          break
+        case 'specialize':
+          this.hud.notify('已装配　·　'+SKILLS[e.id].name,'success',1750)
+          break
         case 'discover':this.hud.notify('发现'+e.nest.dir+'部虫巢 '+e.nest.code+'　·　第 '+e.nest.start+' 波激活','warn',4100);break
         case 'collect':this.hud.notify('回收补给　+75 合金　+30 弹药','success');break
         case 'warning':
@@ -278,10 +304,10 @@ export class Application {
     if(this.paused)return false
     const msg=this.game.build(i,type)
     if(msg){if(!silent)this.warn(msg);return false}
-    if(!keep&&type!=='wall')this.cancel()
+    if((!keep||this.game.phase==='tutorial')&&type!=='wall')this.cancel()
     if(type==='beacon')this.hud.notify('视野塔上线　·　已扩展探索范围','success')
     if(type==='mine'&&this.game.wave===0&&this.game.terrain[i]==='iron')this.hud.notify('采矿机就位　·　在附近建造弹药厂','success')
-    if(TYPES[type].input)this.hud.notify('按 P 铺管　·　矿机 → '+TYPES[type].name+' → 核心','success',3200)
+    if(TYPES[type].input&&this.game.phase!=='tutorial')this.hud.notify('按 P 铺管　·　矿机 → '+TYPES[type].name+' → 核心','success',2500)
     this.toastPreview()
     return true
   }
@@ -321,7 +347,7 @@ export class Application {
   pick(x,y){
     const w=this.world,g=this.game
     const tile=w.tileAt(x,y)
-    if(this.underground)return tile
+    if(this.underground)return w.pipeAt(x,y,g)
     if(this.tool&&this.tool!=='mine'&&this.tool!=='sell')return tile
     if(this.tool==='mine'&&ORES[g.terrain[tile]]&&g.seen[tile]&&!g.buildings.has(tile))return tile
     if(this.drag?.line&&this.tool==='sell'&&g.buildings.get(tile)?.type==='wall')return tile
@@ -333,7 +359,7 @@ export class Application {
     if(this.underground){
       this.hover=i
       const from=this.pipeAnchor??this.drag?.pipeStart
-      this.preview=from!=null&&i!=null&&i!==from?g.previewPipe(pipePath(from,i,this.vertical),this.erasing):null
+      this.preview=from!=null&&i!=null&&i!==from?g.previewPipe(gesturePath(g,from,i,this.vertical,this.erasing),this.erasing):null
       return
     }
     const path=this.drag?.wallPath
@@ -481,7 +507,7 @@ export class Application {
   async command(id){
     const g=this.game,w=this.world,h=this.hud,i=this.selected
     this.lastMotion=performance.now()
-    if(this.paused&&['upgrade','placeMine','recycle','switchB','repair','startWave','pipeDraw','pipeBend','pipeRemove'].includes(id))return this.warn('请先继续游戏')
+    if(this.paused&&['upgrade','placeMine','recycle','switchB','repair','startWave','pipeBend','pipeRemove'].includes(id))return this.warn('请先继续游戏')
     switch(id){
       case 'pitch':
         w.orbit(0,(w.pitch>1.14?.56:w.pitch<.76?.936:1.362)-w.pitch)
@@ -519,13 +545,23 @@ export class Application {
         break
       case 'pipeBend':this.vertical=!this.vertical;break
       case 'pipeCancel':this.cancelPipe();break
-      case 'pipeDraw':
       case 'pipeRemove':
         this.erasing=id==='pipeRemove'&&!this.erasing
+        this.vertical=false
         this.pipeAnchor=null
         this.drag=null
         break
       case 'startWave':this.activateWave();break
+      case 'dockToggle':this.togglePref('dockHidden');break
+      case 'pending':{
+        const b=g.guns.find(b=>choicesFor(b).length)
+        if(b){
+          this.select(b.i)
+          const pt=w.project(X(b.i),1,Z(b.i))
+          if(pt.x>w.width-h.scale*360||pt.x<0||pt.y<90*h.scale||pt.y>w.height-217*h.scale)w.panTo(X(b.i),Z(b.i))
+        }
+        break
+      }
       case 'missionHead':this.togglePref('folded');break
       case 'objective':{
         if(this.training){this.endPractice();break}
@@ -534,11 +570,12 @@ export class Application {
           this.enterDeck(goal.from)
           break
         }
+        if(this.underground){this.exitDeck();break}
         if(goal.tool){
           this.cancel()
           this.setTool(goal.tool)
           if(goal.ore){
-            const o=w.sources.find(s=>s.type===goal.ore)
+            const o=w.recommendedOre(goal.ore)
             if(o&&!w.onScreen(X(o.i),Z(o.i)))w.panTo(X(o.i),Z(o.i))
           }
         }else if(!g.wave)w.center()
@@ -565,7 +602,7 @@ export class Application {
       case 'repair':this.action(()=>g.repair());break
       case 'activeTool':this.cancel();break
       case 'newGame':this.dialog('new');break
-      case 'confirmNew':this.prefs.folded=false;this.savePrefs();this.replace(new Game(1+Math.floor(Math.random()*1e7)));break
+      case 'confirmNew':this.prefs.folded=false;this.prefs.dockHidden=false;this.savePrefs();this.replace(new Game(1+Math.floor(Math.random()*1e7)));break
       case 'retry':{
         if(!g.checkpoint)return
         const retry=Game.from(g.checkpoint)
@@ -594,6 +631,11 @@ export class Application {
     this.sound.click()
     this.hud.dismissTip()
     if(b.dataset.tool)this.setTool(b.dataset.tool)
+    else if(b.dataset.info){
+      const skill=SKILLS[b.dataset.info]
+      this.hud.notify(skill.name+'　·　'+skill.desc,'info',4000)
+    }
+    else if(b.dataset.skill)this.action(()=>this.game.chooseSkill(this.selected,b.dataset.skill))
     else if(b.dataset.priority)this.action(()=>this.game.setPriority(this.selected,b.dataset.priority))
     else if(b.dataset.stock) {
       const open=this.panel!=='inventory'
@@ -628,7 +670,7 @@ export class Application {
       return
     }
     if(e.repeat)return
-    const action={Space:'pause',Enter:'startWave',NumpadEnter:'startWave',KeyT:'speed',KeyV:'paths',KeyG:'pauseGrid',KeyM:'sound',KeyF:'home',KeyH:'help',KeyU:'upgrade',KeyC:'cinema',KeyP:'pipeLayer',KeyR:this.underground?'pipeBend':'pitch',KeyB:'overview',KeyX:this.underground?'pipeRemove':null}[k]
+    const action={Space:'pause',Enter:'startWave',NumpadEnter:'startWave',KeyT:'speed',KeyV:'paths',KeyG:'pauseGrid',KeyM:'sound',KeyF:'home',KeyH:'help',KeyU:'upgrade',KeyJ:'dockToggle',KeyC:'cinema',KeyP:'pipeLayer',KeyR:this.underground?'pipeBend':'pitch',KeyB:'overview',KeyX:this.underground?'pipeRemove':null}[k]
     if(action){e.preventDefault();this.command(action)}
     else if(/^(Digit|Numpad)[0-9]$/.test(k))this.setTool(ORDER[(+k.at(-1)+9)%10])
     else if(k==='KeyX')this.setTool('sell')
@@ -727,6 +769,7 @@ export class Application {
         underground:this.underground?{anchor:this.pipeAnchor??this.drag?.pipeStart,hover:this.hover,preview:this.preview,erasing:this.erasing}:null,
         grid:this.underground||(!this.watch&&this.prefs.grid),showPaths:!this.watch&&!this.underground&&this.prefs.paths,uiDelta:dt,
         logistics:this.panel==='inventory',
+        guideTile:!this.watch&&!this.underground&&g.phase==='tutorial'?objective(g).at:null,
         hintOre:this.watch||this.prefs.folded||this.underground?null:objective(g).ore
       })
       this.hud.update()

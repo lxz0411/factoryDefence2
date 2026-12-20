@@ -1,14 +1,15 @@
 import * as T from 'three'
-import {X,Z,idOf,R,SIZE,HOME,inside,random,clamp,ORES,BUGS,TYPES,ORDER} from '../game/data.js'
+import {X,Z,idOf,R,SIZE,HOME,CORE,inside,random,clamp,ORES,BUGS,TYPES,ORDER} from '../game/data.js'
 import {TAU,PI,meshKit,P} from './kit.js'
 import {reactor,plasma,gyro,drone} from './core.js'
+import {ownerOf,moduleArt,gradeBand,scaffold,previewKeys} from './specializations.js'
 import {units,upgradeRing} from './buildings.js'
 import {ridge,deposit,cache,nest,wreck,waste} from './environment.js'
 import {carapace,claws} from './swarm.js'
 import {geologyTexture,fieldTexture} from './textures.js'
 import {solidVS,solidFS,groundVS,groundFS,PostFX,StaticPass} from './shaders.js'
 import {FX} from './fx.js'
-import {Subsurface} from './transport.js'
+import {Subsurface,pipeArt,PIPE_PLANE} from './transport.js'
 import {FogVolume} from './fog.js'
 
 const dummy=new T.Object3D()
@@ -193,6 +194,15 @@ export class World{
         this.dynamic.set('leg'+s+key,new Batch(this.scene,legs,this.solid,860))
       }
     }
+    for(const id of Object.keys(ownerOf)){
+      const part=this.geo('mod-'+id,g=>moduleArt(g,id))
+      this.dynamic.set('mod-'+id,new Batch(this.scene,part,this.solid,256,true))
+    }
+    this.dynamic.set('scaffold',new Batch(this.scene,this.geo('scaffold',scaffold),this.solid,256))
+    for(let j=2;j<=TYPES.arc.maxLevel;j++){
+      const band=this.geo('grade'+j,g=>gradeBand(g,j))
+      this.dynamic.set('grade'+j,new Batch(this.scene,band,this.solid,580))
+    }
     this.wallPlan=new Batch(this.scene,this.unitArt.wall.base,this.ghost,SIZE*SIZE)
     for(const lv of [2,3]){
       const ring=new Batch(this.scene,this.geo('level'+lv,g=>upgradeRing(g,lv)),this.solid,580)
@@ -202,8 +212,8 @@ export class World{
   }
   createThumbs(){
     const r=this.renderer
-    const W=240,H=180,cols=6
-    const items=[...ORDER,...Object.keys(ORES),...Object.keys(BUGS)]
+    const W=224,H=168,cols=9
+    const items=[...ORDER,'pipe',...Object.keys(ORES),...Object.keys(BUGS),...previewKeys]
     const rows=Math.ceil(items.length/cols)
     r.setSize(W*cols,H*rows,false)
     r.setClearColor(0x000000,0)
@@ -213,16 +223,26 @@ export class World{
     const cam=new T.OrthographicCamera(-1,1,1,-1,.1,30)
     const thumbnails={}
     for(const [index,key] of items.entries()){
-      const art=this.unitArt[key]
+      const parts=key.split('-')
+      const type=ownerOf[parts[0]]||key
+      const art=this.unitArt[type]
       if(art){
         scene.add(new T.Mesh(art.base,this.solid))
         if(art.top){
           const top=new T.Mesh(art.top,this.solid)
-          top.position.set(...units[key].offset)
-          if(TYPES[key].resource)top.rotation.y=.34
+          top.position.set(...units[type].offset)
+          if(TYPES[type].resource)top.rotation.y=.34
           if(key==='beacon')top.rotation.y=.15
           scene.add(top)
+          if(type!==key)for(const id of parts){
+            const module=new T.Mesh(this.geometry.get('mod-'+id),this.solid)
+            module.position.copy(top.position)
+            module.rotation.copy(top.rotation)
+            scene.add(module)
+          }
         }
+      }else if(key==='pipe'){
+        scene.add(new T.Mesh(this.geo('pipe',pipeArt),this.solid))
       }else if(ORES[key]){
         scene.add(new T.Mesh(this.geo('deposit'+key,g=>deposit(g,key,178123)),this.solid))
       }else{
@@ -338,10 +358,28 @@ export class World{
     const u=(px-this.width*.5)/this.scale,v=(py-this.height*.5)/this.scale/Math.sin(this.pitch)
     return {x:this.focusX+this.right.x*u-this.right.z*v,z:this.focusZ+this.right.z*u+this.right.x*v}
   }
-  tileAt(px,py) {
-    const p=this.unproject(px,py)
+  tileAt(px,py,height=0) {
+    const p=this.unproject(px,py+height*this.up.y*this.scale)
     const x=Math.round(p.x),z=Math.round(p.z)
     return inside(x,z)?idOf(x,z):null
+  }
+  pipeAt(px,py,g){
+    const lower=this.tileAt(px,py,PIPE_PLANE),upper=this.tileAt(px,py)
+    // Resolve ports at both elevations and in between. A cap projected onto
+    // a neighbouring lower cell can still be acquired in a grazing view.
+    const isPort=i=>i===HOME||TYPES[g.buildings.get(i)?.type]?.group===0||
+      (CORE.includes(i)&&g.junctions?.has(i))
+    const face=this.tileAt(px,py,PIPE_PLANE*.5)
+    let best=.405*.405,hit
+    for(const i of [lower,upper,face]){
+      if(!isPort(i))continue
+      const p=this.project(X(i),0,Z(i))
+      const x=(px-p.x)/this.scale,y=(py-p.y)/this.scale,h=-PIPE_PLANE*this.up.y
+      const d=x*x+Math.min(y*y,(y-h)**2)
+      const score=Math.abs(x)<.185&&y>0&&y<h?Math.min(d,x*x+.026):d
+      if(score<best){best=score;hit=i}
+    }
+    return hit??lower
   }
   // Ray-test the same meshes used on screen. Instanced equipment keeps a
   // parallel table of cell indices, so tilted views can hit roofs and barrels.
@@ -355,6 +393,16 @@ export class World{
     const i=data?.cell??data?.cells?.[hit.instanceId]??null
     this.lastPick={x:px,y:py,i,t:this.t}
     return i
+  }
+  recommendedOre(type){
+    let best=null,d=Infinity
+    for(const s of this.sources){
+      if(s.type!==type)continue
+      const x=X(s.i),z=Z(s.i)
+      const score=x*x+z*z+(this.onScreen(x,z)?0:SIZE*SIZE)
+      if(score<d){d=score;best=s}
+    }
+    return best
   }
   onScreen(x,z,margin=0) {
     const p=this.project(x,0,z),m=this.scale*margin
@@ -485,7 +533,11 @@ export class World{
       }
       const key=b.type==='mine'&&g.terrain[b.i]!=='titanium'?'mine-'+g.terrain[b.i]:b.type
       this.dynamic.get(key).selectable(b.i,x,0,z)
-      if(b.level>1)this.dynamic.get('level'+b.level).add(x,0,z)
+      if(b.upgrade)this.dynamic.get('scaffold').add(x,0,z)
+      if(b.level>1){
+        const grade=TYPES[b.type].resource?'grade'+b.level:'level'+b.level
+        this.dynamic.get(grade).add(x,0,z)
+      }
       if(!spec.top)continue
       let yaw=0,pitch=0
       let last=this.yaws.get(b.i)??(spec.speed?0:b.yaw)
@@ -507,7 +559,10 @@ export class World{
         recoil.age+=dt*5.83
         if(recoil.age>=1)this.kick.delete(b.i)
       }
-      this.dynamic.get(key+'-top').selectable(b.i,x+u-Math.sin(yaw)*offset,v*k-offset*.302,z+w-Math.cos(yaw)*offset,yaw,k,pitch)
+      const growth=TYPES[b.type].resource?1+(b.level-1)*.0075:1
+      const head=[b.i,x+u-Math.sin(yaw)*offset,v*k-offset*.302,z+w-Math.cos(yaw)*offset,yaw,k*growth,pitch]
+      this.dynamic.get(key+'-top').selectable(...head)
+      for(const id of b.skills||[])this.dynamic.get('mod-'+id)?.selectable(...head)
     }
     const lod=this.software||!this.midMode?57:34
     for(const e of g.enemies){
@@ -570,15 +625,12 @@ export class World{
     this.shadowDirty=false
     this.staticPass.bind(this.software||!this.midMode,r,this.scene,this.camera)
     this.fog.render(this,game)
-    let afterSurface
+    let scene=this.scene
     if(ui.underground){
       this.subsurface??=new Subsurface(this,Batch)
-      afterSurface=()=>this.subsurface.render(this,game,ui.underground)
+      scene=this.subsurface.prepare(this,game,ui.underground)
     }
-    if(this.hqMode)this.post.render(this.scene,this.camera,afterSurface)
-    else{
-      r.render(this.scene,this.camera)
-      afterSurface?.()
-    }
+    if(this.hqMode)this.post.render(scene,this.camera)
+    else r.render(scene,this.camera)
   }
 }

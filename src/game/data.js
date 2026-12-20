@@ -1,3 +1,4 @@
+import {has,TIERS} from './skills.js'
 // Simulation units are tiles and seconds. All authored locations use the reactor as origin.
 export const R = 18
 export const SIZE = R * 2 + 1
@@ -54,10 +55,10 @@ export const TYPES = {
   mine: {name:'采矿机', group:0, cost:40, color:'#ffc15d', desc:'放在矿脉上。按 P 铺设地下管线，把矿石送入对应的工厂。', detail:'矿石 → 对应工厂'},
   ammo: {name:'弹药厂', group:0, cost:55, color:'#ff995c', desc:'每 2 秒将 2 赤铁矿制成 12 发弹药。接通矿机和核心，原料管线 ≤ 3 段加速 25%。', detail:'赤铁矿 → 弹药', input:'iron', output:'ammo', amount:12},
   power:{name:'发电站', group:0, cost:55, color:'#69edec', desc:'每 2 秒将 2 蓝晶矿转化为 20 电能。接通矿机和核心，原料管线 ≤ 3 段加速 25%。', detail:'蓝晶矿 → 电能', input:'crystal', output:'power', amount:20},
-  gun:{name:'机枪塔',group:1,cost:60,color:'#ffbe6a',desc:'三连发，点杀高速单位。每发消耗 1 弹药，连射后短暂冷却。',detail:'连射 · 实弹',range:3.65,damage:16,cycle:0.86,resource:'ammo',consume:1},
-  mortar:{name:'榴弹炮',group:1,cost:95,color:'#ff8456',desc:'抛射高爆弹，轰击半径 1.65 格内所有目标。每次消耗 5 弹药。',detail:'范围爆破 · 实弹',range:5.4,damage:64,cycle:1.85,resource:'ammo',consume:5},
-  arc:{name:'电弧塔',group:1,cost:85,color:'#52eafa',desc:'电弧连锁最多 5 个目标，减速 42% 持续 1.3 秒。每次消耗 6 电能。',detail:'连锁减速 · 电能',range:3.4,damage:25,cycle:1.1,resource:'power',consume:6},
-  rail:{name:'磁轨炮',group:1,cost:125,color:'#cf9dff',desc:'锁定高血量目标，贯穿直线上的敌人，无视护甲。每次消耗 12 电能。',detail:'直线穿透 · 电能',range:6.4,damage:154,cycle:2.05,resource:'power',consume:12},
+  gun:{name:'机枪塔',group:1,maxLevel:TIERS.at(-1),cost:60,color:'#ffbe6a',desc:'三连发，点杀高速单位。每发消耗 1 弹药，连射后短暂冷却。',detail:'连射 · 实弹',range:3.65,damage:16,cycle:0.86,resource:'ammo',consume:1},
+  mortar:{name:'榴弹炮',group:1,maxLevel:TIERS.at(-1),cost:95,color:'#ff8456',desc:'抛射高爆弹，轰击半径 1.65 格内所有目标。每次消耗 5 弹药。',detail:'范围爆破 · 实弹',range:5.4,damage:64,cycle:1.85,resource:'ammo',consume:5},
+  arc:{name:'电弧塔',group:1,maxLevel:TIERS.at(-1),cost:85,color:'#52eafa',desc:'单体放电，每次消耗 6 电能。5 级可选择范围减速或三目标连锁。',detail:'单体放电 · 电能',range:3.4,damage:52,cycle:1.1,resource:'power',consume:6},
+  rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'锁定高血量目标，贯穿直线上的敌人，无视护甲。每次消耗 12 电能。',detail:'直线穿透 · 电能',range:6.4,damage:154,cycle:2.05,resource:'power',consume:12},
   wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。拆除全额返还。',detail:'改变进攻路线',maxLevel:1},
   beacon:{name:'视野塔',group:2,cost:40,color:'#77f1bd',desc:'驱散附近 6.5 格的迷雾，发现矿藏、补给箱和虫巢。可接力扩展。',detail:'探索战争迷雾',range:6.5},
   foundry:{name:'合金炉',group:0,cost:50,color:'#ffcc65',desc:'每 2 秒将 2 钛金矿熔炼成 3 合金。接通矿机和核心，原料管线 ≤ 3 段加速 25%。',detail:'钛金矿 → 合金',input:'titanium',output:'metal',amount:3}
@@ -72,10 +73,17 @@ export const PRIORITIES={
 }
 export const CHAIN_TIME=.85
 export const LEVELS = [1,1.72,2.65]
-export const levelCost = b => Math.ceil(TYPES[b.type].cost * (b.level===1 ? 0.85 : 1.3)/5)*5
-export const radius = (type,lv=1) => (TYPES[type]?.range || 0)+(lv-1)*(type==='beacon'?1.75:0.45)
-export const rangeOf = b => radius(b.type,b.level)
-export const fireRate = b => TYPES[b.type].cycle * (1-0.08*(b.level-1))
+export function levelCost(b){
+  const t=TYPES[b.type]
+  const factor=t.resource ? .15+.025*(b.level-1) : b.level===1 ? .85 : 1.3
+  return Math.ceil(t.cost*factor/5)*5
+}
+export const radius = (type,lv=1) => TYPES[type]?.range ? TYPES[type].range+(lv-1)*(type==='beacon'?1.75:.095) : 0
+export const rangeOf = b => radius(b.type,b.level)+(has(b,'reach')?1.6:has(b,'optic')?2:0)
+export function fireRate(b){
+  const reload=has(b,'rotor') ? .62 : has(b,'charger') ? .68 : 1
+  return TYPES[b.type].cycle*reload/(1+.036*(b.level-1))
+}
 export const WEAPONS = {
   pulse:{name:'轨道打击',damage:350,radius:2.7,cost:40,cooldown:17}
 }
@@ -121,5 +129,5 @@ export function wavePlan(wave) {
     mix[type]=(mix[type]||0)+1
   }
   const stage=Math.min(wave,TARGET_WAVE)
-  return {wave,list,mix,sources,span,count,hpFactor: 1+(stage-1)*.091+Math.max(0,stage-4)**2*.012+endless*.42}
+  return {wave,list,mix,sources,span,count,hpFactor: 1+(stage-1)*.108+Math.max(0,stage-4)**2*.033+endless*.82}
 }

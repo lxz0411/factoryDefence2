@@ -134,7 +134,7 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 #worldNotes{position:absolute;inset:0;z-index:1;overflow:hidden}
 #worldNotes .pin{position:absolute;transform:translate(-50%,-100%);font:500 12px/1.2 var(--cn);padding:4px 8px;display:flex;align-items:center;gap:5px;color:#f3f8f9;background:#081622d9;border:1px solid #7696a650;border-radius:3px;box-shadow:0 2px 5px #02050845;white-space:nowrap}
 .pin:before{content:"";height:6px;width:6px;transform:rotate(45deg);background:var(--pin);box-shadow:0 0 5px var(--pin)}
-.pin:after{position:absolute;content:"";height:9px;width:1px;top:100%;left:50%;background:var(--pin)}
+.pin:after{position:absolute;content:"";height:var(--lead,9px);width:1px;top:100%;left:calc(50% + var(--lead-x,0px));background:linear-gradient(var(--pin),color-mix(in srgb,var(--pin) 60%,transparent))}
 #worldNotes .pin.warn{color:#ffb580;font-weight:600;background:#311d1af0;border-color:#ff9d6e91}
 .mobHP{position:absolute;width:29px;height:4px;background:#2c1217e6;transform:translate(-50%,-100%);border:1px solid #29182099}
 .mobHP i{height:100%;display:block;background:#ff5440}
@@ -247,6 +247,7 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .bActions button{flex:1;font-weight:500}
 #recycle:hover{color:var(--red);border-color:#e07862;background:#352329}
 #tooltip,#pointerTip{position:absolute;z-index:12;padding:8px 12px;border-radius:4px;background:#091521f7;border:1px solid #628eaa80;box-shadow:0 8px 16px #0005;font:400 13px/1.47 var(--cn);max-width:290px;white-space:nowrap}
+#tooltip{white-space:normal;width:max-content}
 #tooltip.detail{padding:15px 17px;white-space:normal;width:280px}
 #tooltip h3{font:600 16px var(--cn);color:#edf8ff;display:flex;align-items:center;gap:9px;letter-spacing:1px}
 #tooltip h3 .stockArt{width:22px;height:22px}
@@ -313,6 +314,11 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .oreAtlas small{color:#b3ccdd;font:400 12px var(--cn)}
 .guideItem{display:flex;align-items:center;gap:17px;padding:14px 0;border-bottom:1px solid #739eb729}
 .guideItem:last-child{border-bottom:none}
+.upgradeGuide{color:#c4d9e8;background:#557f9814;border-left:2px solid #527f98;padding:0 15px;margin-bottom:6px}
+.upgradeGuide summary{font:500 13px var(--cn);color:var(--cyan);padding:10px 0;cursor:pointer}
+.upgradeGuide h4{font:600 13px var(--cn);letter-spacing:1px;margin:9px 0 0;color:var(--orange)}
+.upgradeGuide .guideItem{padding:8px 0}
+.upgradeGuide img{height:61px}
 .guideItem img{flex:none;width:73px;object-fit:contain}
 .guideItem>.ico{width:35px;height:35px;color:var(--cyan);margin:0 16px 0 17px}
 .guideItem em{color:var(--cyan);font:500 23px var(--font);margin:0 23px}
@@ -328,7 +334,7 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .resultStats{display:flex;justify-content:space-around;padding:18px 0;margin:22px 0;background:#05121e88;border-block:1px solid #56819661}
 .resultStats span{font-size:12px;color:#a5c0d5;display:flex;align-items:center;flex-direction:column;gap:7px}
 .resultStats strong{font-size:25px;color:white}
-.compact{--side:14px!important;--tile:70px!important;--nav:65px!important}
+.compact{--side:14px!important;--nav:65px!important}
 .compact .logo{min-width:165px;gap:6px}
 .compact .logo h1{font-size:20px;letter-spacing:2px}
 .compact .logo small{letter-spacing:2px}
@@ -374,11 +380,11 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .narrow .logo{min-width:142px}
 .narrow .logo h1{font-size:18px}
 .narrow .logo small{letter-spacing:1.6px;font-size:9px}
-.narrow #utilities{width:411px;display:flex;flex-direction:row;bottom:190px}
+.narrow #utilities{width:318px;display:flex;flex-direction:row;bottom:208px}
 .narrow #utilities #orbital{width:149px;flex:none;height:68px}
 .narrow #sideTools{width:100%}
 .narrow #sideTools button{height:68px}
-.narrow #radarShell{bottom:191px;width:140px;height:140px}
+.narrow #radarShell{bottom:208px;width:140px;height:140px}
 .narrow #home,.narrow #cinema{bottom:1px;width:31px;height:31px}
 .narrow #sector{display:none}
 .narrow #inspect{top:calc(var(--nav) + 12px);max-height:calc(100% - 352px)}
@@ -389,7 +395,7 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .narrow #speed{width:53px}
 .narrow #tools{gap:9px}
 .narrow .groupHead{height:30px}
-.narrow .tool{height:99px;--tile:69px}
+.narrow .tool{height:99px}
 .narrow .art{height:53px}
 .narrow #notifications{top:calc(var(--nav) + 162px)}
 .narrow #pauseNote{top:calc(var(--nav) + 160px)}
@@ -423,18 +429,19 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .portrait #startWave .ico:last-child{display:none}
 .portrait #inspect{width:290px;max-height:calc(100% - 513px);z-index:10}
 .portrait #dockArea{width:calc(100% - 20px)}
-.portrait #tools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;padding:8px}
+.portrait #tools{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:5px;padding:8px}
 .portrait .cards,.portrait .group{display:contents}
 .portrait .groupHead,.portrait .group+.group:after,.portrait .tool kbd,.portrait #utilities kbd{display:none}
-.portrait .tool{width:auto;height:104px;gap:1px;padding-bottom:6px}
+.portrait .group-0 .tool{grid-column:span 6}
+.portrait .tool{grid-column:span 5;width:auto;height:104px;gap:1px;padding-bottom:6px}
 .portrait .tool .art{height:55px}
 .portrait .tool strong{font-size:15px}
 .portrait .tool .cost{font-size:14px}
 .portrait .tool.active,.portrait .tool:hover{transform:none}
 .portrait #keyGuide{height:35px;visibility:hidden}
-.portrait #utilities,.portrait #radarShell{bottom:278px}
+.portrait #utilities,.portrait #radarShell{bottom:316px}
 .portrait #radarShell{width:137px;height:137px}
-.portrait #utilities{width:414px}
+.portrait #utilities{width:318px}
 .portrait #activeTool{font-size:15px;height:35px}
 .portrait #worldNotes .pin{font-size:13px}
 .portrait .shortcuts{grid-template-columns:1fr}
@@ -482,22 +489,14 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 #hud:has(#objective[hidden]) #streak{top:calc(var(--nav) + 73px)}
 .portrait #streak{top:calc(var(--nav) + 162px)}
 
-/* Underground construction has its own view, controls and selection targets. */
-#utilities #pipeLayer{gap:9px;height:40px;flex:none;border-color:#6edff276;color:#9aefff;background:linear-gradient(150deg,#123f4df7,#0d2533f7)}
-#pipeLayer b{font:600 14px var(--cn);letter-spacing:1px}
-#utilities #pipeLayer:is(:hover,.recommended){color:#ddffff;border-color:#67efff;box-shadow:0 0 14px #36d9ff47,inset 0 0 18px #2acff632}
-#pipeLayer.recommended:before{content:"";position:absolute;left:10px;width:6px;height:6px;transform:rotate(45deg);background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
-.compact #utilities #pipeLayer{height:36px}
-.narrow #utilities #pipeLayer{width:98px;height:68px;flex-direction:column;gap:5px}
-#hud.underground :is(#keyGuide,#pipeLayer,#orbital,#sell,#paths){visibility:hidden}
-#hud.underground #utilities :is(#pipeLayer,#orbital,#sell,#paths){display:none}
-#hud:not(.underground) :is(#surface,#pipeDraw,#pipeBend,#pipeRemove){display:none}
-#utilities #surface{height:40px;font-weight:600;flex:none;color:#91e9ff;border-color:#68cfef82}
-#utilities #pipeDraw{height:62px}
-#pipeDraw>.ico{width:33px;height:33px;margin-right:4px}
-#pipeDraw span{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-#pipeDraw small{font-size:12px;color:#a6cede}
-#utilities #pipeDraw.active{background:linear-gradient(150deg,#165668,#112a40);color:#8ef5ff;box-shadow:inset 0 0 20px #238cea2b}
+/* The deck is a construction mode, selected in the production group. */
+#hud.underground #keyGuide{visibility:hidden}
+#hud.underground #utilities :is(#orbital,#sell,#paths){display:none}
+#hud:not(.underground) :is(#surface,#pipeBend,#pipeRemove){display:none}
+#pipeLayer strong{font-size:13px;letter-spacing:.5px}
+#pipeLayer .cost{font-family:var(--cn);font-size:12px}
+#surface{font-weight:600;color:#9df7ff}
+.narrow.underground #utilities{width:194px}
 #utilities #pipeRemove.active{background:#421f19;color:#fb9774;border-color:#ff987c}
 #pipeBend.vertical .ico{transform:scale(-1,1) rotate(-90deg)}
 #pipeCancel{position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap;height:32px;padding:0 14px;gap:14px;color:#9defff;background:#071726f0;font:500 13px var(--cn);z-index:6}
@@ -505,12 +504,112 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 #pipeCost{color:#ffcc87}
 #pipeHint.invalid{color:var(--red)}
 #connect{color:var(--cyan);border-color:#54dfff63}
-.compact #utilities #surface{height:36px}
-.compact #utilities #pipeDraw{height:56px}
 .short #pipeCancel{height:27px}
 .tiny #pipeCancel{bottom:9px;height:22px}
-.narrow #utilities #surface{width:98px;height:68px;flex-direction:column}
-.narrow #utilities #pipeDraw{width:149px;height:68px;flex:none}
 .portrait #pipeCancel{height:35px;font-size:15px}
 .underground #tools{background:linear-gradient(180deg,#0a1c2bc9,#07131ef5)}
-.underground .tool:not(:hover){opacity:.77}
+.underground .tool:not(:hover,.active){opacity:.73}
+
+
+/* The handle stays just above the viewport edge when the tray slides out. */
+#dockArea{transition:transform .25s cubic-bezier(.22,.75,.21,1)}
+.dockHandle{position:absolute;bottom:100%;display:flex;gap:5px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.dockHandle button{gap:7px;height:29px;padding:0 14px;color:#c6e0ee;background:linear-gradient(#193548ef,#0d202ff0);border:1px solid #6bb4d566;border-bottom:0;border-radius:6px 6px 0 0;font:500 12px var(--cn);letter-spacing:.6px;backdrop-filter:blur(12px)}
+.dockHandle button:hover{background:#1b465b;color:white;border-color:#84e6ff99}
+.dockHandle .ico{width:16px;height:16px;color:var(--cyan)}
+.dockHandle kbd{font:500 11px var(--font);color:#8dbed3;border:1px solid #86c6e330;border-radius:3px;padding:1px 3px}
+#hud.dockHidden #dockArea{transform:translate(-50%,100%);bottom:0}
+#hud.dockHidden #tools,#hud.dockHidden #keyGuide{pointer-events:none}
+.dockHidden .dockHandle button{height:36px;font-size:14px;border-color:#65c9ec99}
+#hud.dockHidden :is(#activeTool,#pipeCancel){bottom:43px;border-radius:4px;border:1px solid #6dcfff5e}
+.narrow :is(#utilities,#radarShell){transition:bottom .25s ease-out}
+.narrow.dockHidden :is(#utilities,#radarShell){bottom:93px}
+.narrow.dockHidden #inspect{max-height:calc(100% - var(--nav) - 190px)}
+.portrait .dockHandle button{height:40px;font-size:15px;padding:0 18px}
+.portrait .dockHandle kbd{display:none}
+.portrait #pipeLayer strong{font-size:15px}
+.portrait #pipeLayer .cost{font-size:14px}
+.short .dockHandle button{height:25px}
+.reduced #dockArea,.reduced :is(#utilities,#radarShell){transition:none}
+@media(prefers-reduced-motion:reduce){#dockArea,.narrow :is(#utilities,#radarShell){transition:none}}
+
+/* Live onboarding */
+#tutorial{top:calc(var(--nav) + 22px);right:var(--side);width:254px;padding:12px 16px 11px}
+.tutorialTitle{display:flex;align-items:center;gap:9px;font:650 16px var(--cn);letter-spacing:1px}
+.tutorialTitle>.ico{color:var(--orange);width:20px;height:20px}
+.tutorialTitle small{color:#82ecff;border:1px solid #5ce1fd42;background:#60cbe51a;padding:3px 7px;font:500 12px var(--cn);margin-left:auto;border-radius:3px}
+.introLine{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:8px 0 9px}
+.introLine img,.introLine .stockArt{width:47px;height:35px;object-fit:contain}
+.introLine .stockArt{padding:3px}
+.introLine span{display:flex;flex-flow:column;align-items:center;gap:3px;color:#c1d3df;font:500 12px var(--cn)}
+.introLine i{display:flex;padding-bottom:13px;color:#527084}
+.introLine .built{color:#7cffcd}
+.introLine .built img,.introLine .built .stockArt{filter:drop-shadow(0 0 6px #25ecb978)}
+#tutorialState{font:500 12px var(--cn);text-align:center;letter-spacing:.45px;border-top:1px solid #8fc1df33;color:#ffcc84;padding-top:8px}
+.intro .tool.locked:not(:hover) img{opacity:.46;filter:saturate(.52)}
+.intro .tool.locked strong{color:#9eb4c4}
+.intro .tool.recommended{border-color:#5ff0ff;box-shadow:0 0 12px #28e8f933,inset 0 0 17px #25c5e02b}
+.short #tutorial{top:calc(var(--nav) + 14px)}
+.narrow #tutorial{width:241px}
+.portrait #tutorial{width:calc(50% - 20px);top:calc(var(--nav) + 13px);padding:10px 13px}
+.portrait .introLine{margin:5px 0}
+
+/* Timed refits and permanent specializations. */
+#inspect.tower{width:310px;max-height:calc(100% - var(--nav) - 390px)}
+#inspect .towerBody{padding:11px 13px 12px}
+#inspect.tower .panelHead{min-height:43px}
+.towerBody .status.work,.towerBody .overlapWarning{color:#ffcb72}
+#hud .info{max-width:460px;white-space:normal}
+#hud.narrow .info{max-width:400px}
+#hud.portrait #notifications{width:calc(100% - 76px);text-align:center}
+.gunStats .dataRow{min-height:25px}
+.gunStats em{color:#73f3c7;font-style:normal}
+.skillSlots{display:flex;gap:5px;margin:10px 0}
+.skillSlots :is(button,span){letter-spacing:.05px;text-align:center;flex:1;white-space:nowrap;background:#91bcda0b;border:1px solid #728ba839;color:#809aad;padding:5px 1px;font:500 11px var(--cn);border-radius:3px}
+.skillSlots .current,.skillSlots .equipped{color:var(--mark);border-color:color-mix(in srgb,var(--mark) 36%,transparent);background:color-mix(in srgb,var(--mark) 9%,transparent)}
+.skillSlots .equipped{font-size:12px}
+.skillSlots .equipped:hover{border-color:var(--mark)}
+.pickLabel{display:flex;align-items:center;justify-content:space-between;font:500 14px var(--cn);color:#ffd28d;margin:12px 0 8px}
+.pickLabel small{color:#a8c3d4;font:400 12px var(--cn)}
+#skillOptions{display:flex;flex-direction:column;gap:7px;margin:0 0 9px}
+#skillOptions button{width:100%;min-height:81px;gap:7px;align-items:center;justify-content:flex-start;padding:8px 7px 8px 2px;text-align:left;border-radius:5px;border:1px solid color-mix(in srgb,var(--mod) 42%,transparent);background:linear-gradient(112deg,color-mix(in srgb,var(--mod) 15%,#0a1926),#0b1b29 84%)}
+#skillOptions button:hover{border-color:var(--mod);box-shadow:inset 0 0 21px color-mix(in srgb,var(--mod) 16%,transparent)}
+#skillOptions img{width:79px;flex:none;filter:drop-shadow(0 3px 3px #0009)}
+#skillOptions span{display:flex;flex-direction:column;gap:3px}
+#skillOptions b{font:650 15px var(--cn);color:var(--mod);letter-spacing:.8px}
+#skillOptions small{font:400 12px/1.5 var(--cn);color:#d1e3ef}
+#skillOptions .ico{width:14px;flex:none;color:var(--mod);margin-left:auto}
+.towerBody #upgrade{height:41px;white-space:nowrap;letter-spacing:.3px;font-size:14px;gap:7px;margin:6px 0 9px}
+.towerBody #upgrade>span:not(.price){font-size:12px;color:#ffce8e}
+.towerBody #upgrade.unaffordable .price{color:#ff9779}
+#upgradeProgress{display:flex;align-items:center;flex-wrap:wrap;margin:6px 0 10px;padding:7px 10px 2px;border:1px solid #ffbd5f66;background:#f9ad4212;border-radius:4px;color:#ffcf89;font-size:13px}
+#upgradeProgress b{font:600 13px var(--cn)}
+#upgradeProgress span{margin-left:auto;color:#fff0d9}
+#upgradeProgress .progress{width:100%;background:#51423a}
+#upgradeProgress .progress i{background:linear-gradient(90deg,#f89140,#ffda83);transition:width .13s linear}
+.master{display:flex;gap:8px;align-items:center;color:#84ffdc;font:600 13px var(--cn);margin:10px 0}
+#pending{position:absolute;z-index:7;top:calc(var(--nav) + 17px);left:50%;transform:translateX(-50%);font:600 13px var(--cn);height:36px;color:#ffdd97;background:#202026f2;border:1px solid #ffc076b8;padding:0 13px;border-radius:4px;box-shadow:0 4px 12px #0006;white-space:nowrap}
+#pending:hover{background:#41352b}
+#pending:not([hidden])~#notifications{top:calc(var(--nav) + 62px)}
+#inspect.tower.choosing{width:346px;max-height:calc(100% - var(--nav) - 388px);top:calc(var(--nav) + 182px)}
+#inspect.tower.choosing :is(.gunStats,.priorities){display:none}
+#hud:has(#inspect.choosing:not([hidden])) #utilities{visibility:hidden}
+.short #inspect.tower,.narrow #inspect.tower{top:calc(var(--nav) + 9px);max-height:calc(100% - var(--nav) - 26px)}
+.portrait #inspect.tower{width:315px;max-height:calc(100% - var(--nav) - 295px)}
+.narrow #pending{top:calc(var(--nav) + 165px)}
+.narrow #pending:not([hidden])~#notifications{top:calc(var(--nav) + 209px)}
+
+
+/* Keep the wave clock in view beside an open inspector on small screens. */
+#hud:is(.narrow,.short):has(#inspect:not([hidden])) #mission{visibility:hidden}
+#hud:is(.narrow,.short):has(#inspect:not([hidden])) :is(#threat,#tutorial){left:var(--side);right:auto}
+#hud.portrait:has(#inspect:not([hidden])) :is(#threat,#tutorial){width:calc(100% - 355px);min-width:185px;max-width:253px;padding:9px 11px}
+#hud.portrait:has(#inspect:not([hidden])) .waveIcon{display:none}
+#hud.portrait:has(#inspect:not([hidden])) #foe{font-size:12px;letter-spacing:0}
+#hud.portrait:has(#inspect:not([hidden])) #foe .ico{display:none}
+#hud.portrait:has(#inspect:not([hidden])) #startWave{font-size:13px;letter-spacing:.5px}
+#hud.portrait:has(#inspect:not([hidden])) #notifications{top:auto;bottom:324px;max-width:92%}
+#hud.portrait.dockHidden:has(#inspect:not([hidden])) #notifications{bottom:183px}
+#hud.portrait:has(#inspect:not([hidden])) :is(#pending,#pauseNote){left:var(--side);transform:none;font-size:12px}
+#hud.portrait:has(#inspect:not([hidden])) #streak{top:calc(var(--nav) + 221px)}
+#hud.portrait:has(#inspect:not([hidden])) .introLine{gap:2px}

@@ -1,6 +1,8 @@
+import {isolated} from './start.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game,objective} from '../src/game/sim.js'
+import {gesturePath,pipePath} from '../src/game/pipes.js'
 import {idOf as at,CORE,HOME,TICK,X,Z} from '../src/game/data.js'
 
 const tick=(g,s)=>{for(let i=0;i<Math.round(s/TICK);i++)g.step()}
@@ -15,7 +17,7 @@ const input=[mine,corner,plant],output=[plant,at(-2,2),at(-2,1),port]
 function pair(g){return [build(g,mine,'mine'),build(g,plant,'ammo')]}
 
 test('the first assault is automatic, resumes on the same tick and can be advanced once',()=>{
-  const g=new Game()
+  const g=isolated()
   assert.equal(g.nextIn,90)
   tick(g,89)
   const h=Game.from(g.save())
@@ -34,7 +36,7 @@ test('the first assault is automatic, resumes on the same tick and can be advanc
 })
 
 test('sparser basin and outskirts leave open deployment room without moving the resource sites',()=>{
-  const g=new Game()
+  const g=isolated()
   const open=g.terrain.flatMap((t,i)=>!t&&!CORE.includes(i)?[i]:[])
   assert.ok(open.filter(i=>g.seen[i]).length>=146)
   assert.ok(open.length>=1090)
@@ -45,7 +47,7 @@ test('sparser basin and outskirts leave open deployment room without moving the 
 })
 
 test('two paid stages are required and raw ore can never be banked in the core',()=>{
-  const g=new Game()
+  const g=isolated()
   const [m,f]=pair(g)
   const money=g.stock.metal
   tick(g,6)
@@ -74,7 +76,7 @@ test('two paid stages are required and raw ore can never be banked in the core',
 })
 
 test('pipe edits are atomic, bidirectional, billed once and independent of terrain and movement',()=>{
-  const g=new Game()
+  const g=isolated()
   const path=[at(-7,1),at(-6,1),at(-5,1),at(-4,1),at(-3,1)]
   build(g,at(-5,1),'wall')
   const field=Array.from(g.field),money=g.stock.metal
@@ -99,7 +101,7 @@ test('pipe edits are atomic, bidirectional, billed once and independent of terra
 })
 
 test('cutting a live return drops only that cargo and a load restores all local reservations',()=>{
-  const g=new Game()
+  const g=isolated()
   pair(g)
   link(g,...input,...output.slice(1))
   for(let i=0;i<300&&!g.transit.ammo;i++)g.step()
@@ -119,7 +121,7 @@ test('cutting a live return drops only that cargo and a load restores all local 
 })
 
 test('a factory with no raw feed cannot borrow another factory’s buffer, even through the reactor',()=>{
-  const g=new Game()
+  const g=isolated()
   const [,f]=pair(g)
   const other=build(g,at(2,1),'ammo')
   link(g,...input,...output.slice(1))
@@ -131,10 +133,12 @@ test('a factory with no raw feed cannot borrow another factory’s buffer, even 
   assert.equal(g.status(other),'starved')
 })
 
-test('the free titanium equipment only earns alloy through a smelter and a return',()=>{
+test('a player-built titanium line only earns alloy through a smelter and a return',()=>{
   const g=new Game()
-  assert.equal(g.count('foundry'),1)
+  assert.equal(g.count('foundry'),0)
   const a=at(5,-2),b=at(3,-2)
+  build(g,a,'mine')
+  build(g,b,'foundry')
   link(g,a,at(4,-2),b)
   const money=g.stock.metal
   tick(g,10)
@@ -149,7 +153,7 @@ test('the free titanium equipment only earns alloy through a smelter and a retur
 })
 
 test('migration keeps guns and ammunition, grants one retrofit period, and does not invent pipes',()=>{
-  const g=new Game()
+  const g=isolated()
   pair(g)
   build(g,at(-2,1),'gun')
   const legacy=g.save()
@@ -182,7 +186,7 @@ test('migration keeps guns and ammunition, grants one retrofit period, and does 
 })
 
 test('a shared line balances a fast supplier across two local plants without duplicating ore',()=>{
-  const g=new Game()
+  const g=isolated()
   const [supplier,first]=pair(g)
   const second=build(g,at(-2,3),'ammo')
   link(g,...input,...output.slice(1))
@@ -201,7 +205,7 @@ test('a shared line balances a fast supplier across two local plants without dup
 })
 
 test('a gun fires the last stored rounds after a cut then stays silent until supplies arrive',()=>{
-  const g=new Game()
+  const g=isolated()
   pair(g)
   const gun=build(g,at(-2,1),'gun')
   link(g,...input,...output.slice(1))
@@ -220,7 +224,7 @@ test('a gun fires the last stored rounds after a cut then stays silent until sup
   assert.ok(g.stock.ammo>0||gun.done>rounds)
 })
 test('pipe work under moving enemies never rebuilds or shortens the surface field',()=>{
-  const g=new Game()
+  const g=isolated()
   g.startWave()
   tick(g,7)
   const e=g.enemies.find(e=>g.visible(e)&&g.seen[e.to]&&!CORE.includes(e.to))
@@ -232,4 +236,28 @@ test('pipe work under moving enemies never rebuilds or shortens the surface fiel
   assert.ok(!g.layPipe([e.to,e.from],true).error)
   assert.equal(g.field,field)
   assert.deepEqual(g.routes(),path)
+})
+test('reverse demolition follows existing elbows and leaves the other branch intact',()=>{
+  const g=isolated()
+  const diagonal=pipePath(mine,plant)
+  link(g,...diagonal)
+  const reverse=gesturePath(g,plant,mine,false,true)
+  assert.deepEqual(reverse,diagonal.toReversed())
+  assert.equal(g.previewPipe(reverse,true).price,-2)
+  assert.equal(g.previewPipe(gesturePath(g,plant,mine,true,true),true).price,0)
+  link(g,corner,at(-2,3))
+  g.layPipe(reverse,true)
+  assert.equal(g.pipes.size,1)
+})
+test('a stroke cannot silently split into two networks through the core',()=>{
+  const g=isolated()
+  const a=at(-3,0),b=at(2,3)
+  const bad=pipePath(a,b)
+  assert.match(g.layPipe(bad).error,/核心/)
+  assert.equal(g.pipes.size,0)
+  const safe=gesturePath(g,a,b)
+  assert.ok(safe.every(i=>!CORE.includes(i)))
+  assert.equal(g.previewPipe(safe).error,null)
+  assert.deepEqual(gesturePath(g,a,b,true),bad)
+  assert.equal(g.layPipe(safe).price,8)
 })

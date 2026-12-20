@@ -253,7 +253,18 @@ export class FX{
     for(const b of g.buildings.values()){
       const x=X(b.i),z=Z(b.i)
       if(!w.onScreen(x,z,2))continue
-      const active=!b.off && (TYPES[b.type].group!==0||g.status(b)==='running')
+      const active=!b.off&&!b.upgrade && (TYPES[b.type].group!==0||g.status(b)==='running')
+      if(b.upgrade){
+        const done=1-b.upgrade.remaining/b.upgrade.duration
+        const u=w.reduced?.6:(t*.89)%1
+        light.ring(x,.283+u*.87,z,.51,.028,0xffce6f,.89,32)
+        light.flat(x,.114,z,1.123,1.123,0xffbc46,.158)
+        for(const sign of [-1,1]){
+          const a=sign*PI*.5+done*TAU*3
+          const px=x+Math.cos(a)*.401,pz=z+Math.sin(a)*.401
+          light.glow(px,.31+u*.857,pz,.462,0xffc056,.95)
+        }
+      }
       if(b.type==='ammo'&&active){
         for(let j=0;j<9;j++){
           const f=(t*.69+j*.219)%1
@@ -297,6 +308,10 @@ export class FX{
     }
     for(const p of g.shells){
       const f=clamp(1-p.remaining/p.duration,0,1)
+      if(p.delayed){
+        light.ring(p.tx,.064,p.tz,p.r*(1-f),.035,0xff9645,.8,24)
+        continue
+      }
       const at=u=>[p.x+(p.tx-p.x)*u,.933*(1-u)+1.42*Math.sin(u*PI)+.192,p.z+(p.tz-p.z)*u]
       const a=at(f)
       light.line(at(Math.max(0,f-.183)),a,.064,0xff9634,.865)
@@ -306,7 +321,7 @@ export class FX{
   orders(g,w,t,ui){
     const {under,light}=this
     const {tool,hover,selected,preview,showPaths}=ui
-    if(showPaths&&!g.ended&&!ui.logistics)paintInvasion(this,w,g,t,preview)
+    if(g.phase!=='tutorial'&&showPaths&&!g.ended&&!ui.logistics)paintInvasion(this,w,g,t,preview)
     const picked=hover!==null && hover!==undefined && g.seen[hover] && !g.ended
     const check=(i,col,h,r=.49)=>{
       const x=X(i),z=Z(i)
@@ -316,11 +331,18 @@ export class FX{
         light.line(a,[x+dx*r,h,z+dz*r*.47],.041,col)
       }
     }
-    if(ui.hintOre && !tool&&selected===null) {
-      const target=w.sources.find(o=>o.type===ui.hintOre)
+    if(ui.guideTile!=null&&selected===null){
+      const i=ui.guideTile,x=X(i),z=Z(i)
+      const mining=g.terrain[i]==='titanium'
+      const col=mining?0xffc139:0x54fbe8
+      check(i,col,.147,(mining?.675:.509)+wave(t*3)*.081)
+      light.ring(x,.083,z,(mining?.622:.429)+wave(t*3)*.069,.029,col,.926,40)
+      light.flat(x,.052,z,1.004,1.004,col,.164)
+    }else if(ui.hintOre && !tool&&selected===null) {
+      const target=w.recommendedOre(ui.hintOre)
       if(target) check(target.i,0xffc276,.155,.68+wave(t*3)*.06)
     }
-    if(tool==='mine')for(const {i,type} of w.sources) if(ORES[type]) check(i,0x6df9cf,.184,.663)
+    if(tool==='mine')for(const {i,type} of w.sources) if(g.phase!=='tutorial'&&ORES[type]) check(i,0x6df9cf,.184,.663)
     if(preview?.skipped){
       for(const i of preview.skipped){
         if(!g.seen[i])continue
@@ -388,8 +410,9 @@ export class FX{
       if(e.kind==='shot'){
         const c=tintForShot[e.type]
         const a=Math.atan2(e.tx-x,e.tz-z)
-        const L=e.type==='gun'?.642:e.type==='rail'?.82:e.type==='arc'?0:.356
-        const y=e.type==='gun'?.708:e.type==='rail'?.866:1.075
+        const size=1+((e.level||1)-1)*.0075
+        const L=(e.type==='gun'?.642:e.type==='rail'?.82:e.type==='arc'?0:.356)*size
+        const y=.52+(e.type==='gun'?.188:e.type==='rail'?.346:.555)*size
         let start=[x+Math.sin(a)*L,y,z+Math.cos(a)*L]
         const end=[e.tx,.224,e.tz]
         const flash=fade*fade
@@ -399,6 +422,12 @@ export class FX{
         light.flat(start[0],.074,start[2],lens*1.61,lens*1.61,c,flash*.81,1)
         if(e.type==='mortar')haze.sprite(start[0]+f*.29,start[1]+.38*f,start[2],.61+f,.59+f,0xb4a093,fade*.64,2,a)
         if(e.type==='arc'){
+          if(e.frost)light.ring(e.tx,.139,e.tz,e.frost*Math.sqrt(f),.094*fade,0x6efbff,.96*fade,44)
+          if(e.twin){
+            const twin=[e.twin[0],.197,e.twin[1]]
+            light.line([x+.161,1.427,z],twin,.142,0xd773ff,fade*.611)
+            light.line([x+.161,1.427,z],twin,.038,0xffd9ff,fade)
+          }
           for(const [ex,ez] of e.chain){
             let last=start
             for(let k=1;k<=6;k++){
@@ -417,7 +446,15 @@ export class FX{
           }
         }else if(e.type!=='mortar'){
           const rail=e.type==='rail'
-          light.line(start,end,rail?.228:.073,c,fade*.477)
+          if(e.bounce)light.line(end,[e.bounce[0],.188,e.bounce[1]],.041,0x6affd6,fade)
+          if(e.fork){
+            for(const s of [-1,1]){
+              const off=([x,y,z])=>[x+s*e.fork[0],y,z+s*e.fork[1]]
+              light.line(start,off(start),.037,0x93cdff,fade*.7)
+              light.line(off(start),off(end),.097,0x83d3ff,fade)
+            }
+          }
+          light.line(start,end,rail?(e.wide?.354:.228):.073,c,fade*.477)
           light.line(start,end,rail?.045:.024,rail?0xffd8ff:0xffed91,fade*1.58)
           if(rail){
             light.line([start[0],.059,start[2]],[end[0],.059,end[2]],.32,c,flash*.265)
@@ -433,7 +470,7 @@ export class FX{
       }else if(e.kind==='blast'||e.kind==='kill'||e.kind==='hitCore'){
         const big=e.kind!=='kill'||e.type==='queen'
         const radius=e.r||((big?1.44:.441))
-        const c=e.orbital?0x42caff:0xff892d
+        const c=e.orbital||e.plasma||e.slow?0x42caff:0xff892d
         if(e.orbital){
           for(let s=1;s<=3;s++)light.line([x,0,z],[x,16,z],s*.546*fade,c,fade*.81)
         }

@@ -1,17 +1,19 @@
 import {
-  TYPES,STOCK,ORES,MAX_HP,TICK,TARGET_WAVE,LEVELS,NESTS,BUGS,CORE,HOME,WEAPONS,TOTAL,
+  TYPES,STOCK,ORES,MAX_HP,TICK,TARGET_WAVE,NESTS,BUGS,CORE,HOME,WEAPONS,TOTAL,
   X,Z,levelCost,rangeOf,fireRate,wavePlan,clamp,idOf,dist2,PRIORITIES,CHAIN_TIME,FIRST_PREP,PREP
 } from './data.js'
 import {terrainFor,visionFor,flowField,nextTile,approach} from './map.js'
 
 import {planPipe,rebuildPipes,shipment,productionRates,PIPE_SPEED,storage,rawKeys,validEdge,processor} from './pipes.js'
 
+import {has,upgradeTime,damageScale,burstSize,blastRadius,choicesFor} from './skills.js'
+
 const starter=idOf(5,-2),smelter=idOf(3,-2)
-const newBuilding=(i,type)=>({i,type,level:1,spent:TYPES[type].cost,progress:0,cd:0,burst:0,done:0,kills:0,off:false,yaw:0})
+const newBuilding=(i,type)=>({i,type,level:1,spent:TYPES[type].cost,progress:0,cd:0,burst:0,done:0,kills:0,off:false,yaw:0,...(TYPES[type].resource?{skills:[]}:null)})
 const newStock=()=>({metal:0,iron:0,crystal:0,titanium:0,ammo:0,power:0})
 const distance=(x,z,e)=>(x-e.x)**2+(z-e.z)**2
 const clone=obj=>JSON.parse(JSON.stringify(obj))
-const SAVE_VERSION=4
+const SAVE_VERSION=5
 
 export class Game {
   constructor(seed=712) {
@@ -20,16 +22,15 @@ export class Game {
     this.time=0
     this.wave=0
     this.hp=MAX_HP
-    this.phase='prep'
+    this.phase='tutorial'
     this.endless=false
     this.kills=0
     this.chain=0
     this.lastKill=-1
     this.bestStreak=0
     this.waveStreak=0
-    this.stock={...newStock(),metal:320}
-    this.buildings=new Map([[starter,newBuilding(starter,'mine')]])
-    this.buildings.set(smelter,newBuilding(smelter,'foundry'))
+    this.stock={...newStock(),metal:415}
+    this.buildings=new Map()
     this.pipes=new Set()
     this.enemies=[]
     this.shells=[]
@@ -46,7 +47,7 @@ export class Game {
     this.events=[]
     this.revision=0
     this.visionRevision=0
-    this.nextIn=FIRST_PREP
+    this.nextIn=null
     this.plan=wavePlan(1)
     this.updateWorld(true)
     this.checkpoint=null
@@ -59,10 +60,10 @@ export class Game {
   emit(kind,more={}) { this.events.push({kind,...more}) }
   drain(){ const list=this.events; this.events=[]; return list }
   count(type){let n=0; for(const b of this.buildings.values()) if(b.type===type) n++; return n}
-  routes(field=this.field){return this.plan.sources.map(n=>approach(n.i,field))}
+  routes(field=this.field){return this.phase==='tutorial'?[]:this.plan.sources.map(n=>approach(n.i,field))}
   damageOf(b) {
     const t=TYPES[b.type]
-    return Math.round(t.damage*LEVELS[b.level-1]*(t.resource==='power'&&this.violet?1.25:1))
+    return Math.round(t.damage*damageScale(b)*(t.resource==='power'&&this.violet?1.25:1))
   }
   capacity(){
     const bank={metal:450,iron:0,crystal:0,titanium:0,ammo:36,power:60}
@@ -120,8 +121,8 @@ export class Game {
     productionRates(this,rates)
     const interval=n=>Math.ceil((n-1e-8)/TICK)*TICK
     for(const b of this.guns){
-      if(b.off)continue
-      const t=TYPES[b.type],burst=b.type==='gun'?3:1
+      if(b.off||b.upgrade)continue
+      const t=TYPES[b.type],burst=burstSize(b)
       rates[t.resource].usage+=t.consume*burst/(interval(fireRate(b))+(burst-1)*interval(.095))
     }
     return rates
@@ -134,6 +135,11 @@ export class Game {
     if(!this.seen[i]) return {error:'战争迷雾中，请先部署视野塔'}
     if(CORE.includes(i)||buildings.has(i)) return {error:'该地块已有建筑'}
     const terrain=this.terrain[i]
+    if(this.phase==='tutorial'){
+      const mine=type==='mine'&&terrain==='titanium'&&!this.count('mine')
+      const furnace=type==='foundry'&&this.count('mine')&&!this.count('foundry')
+      if(!mine&&!furnace)return {error:'教学中，请先完成首条合金产线'}
+    }
     if(type==='mine'&&!ORES[terrain]) return {error:'采矿机只能放在矿脉上'}
     if(type!=='mine'&&terrain) return {error:ORES[terrain]?'这里是矿脉，请使用采矿机':terrain==='cache'?'先回收补给箱':'地形不可建造'}
     if(available<t.cost) return {error:'合金不足，还需要 '+Math.ceil(t.cost-available)}
@@ -194,7 +200,7 @@ export class Game {
     this.emit('build',{i,type})
     return null
   }
-  refund(b){return b.type==='wall'?b.spent:Math.ceil(b.spent*.8)}
+  refund(b){return this.phase==='tutorial'||b.type==='wall'?b.spent:Math.ceil(b.spent*.8)}
   sell(i) {
     const b=this.buildings.get(i)
     if(!b||this.ended) return '此处没有可拆除的建筑'
@@ -211,19 +217,50 @@ export class Game {
   upgrade(i) {
     const b=this.buildings.get(i)
     if(!b||this.ended) return '无法升级'
+    if(this.phase==='tutorial')return '完成合金教学后即可升级'
+    if(b.upgrade)return '正在升级，请稍候'
+    if(choicesFor(b).length)return '请先选择一项特化能力'
     if(b.level>=(TYPES[b.type].maxLevel||3)) return '已达到最高等级'
     const cost=levelCost(b)
     if(this.stock.metal<cost) return '升级需要 '+cost+' 合金'
     this.stock.metal-=cost
     b.spent+=cost
+    const duration=upgradeTime(b)
+    if(duration){
+      b.upgrade={remaining:duration,duration}
+      b.burst=0
+      this.revision++
+      this.emit('construction',{i,duration})
+      return null
+    }
     b.level++
     this.updateWorld(b.type==='beacon')
     this.emit('upgrade',{i,level:b.level})
     return null
   }
+  chooseSkill(i,id) {
+    const b=this.buildings.get(i)
+    if(this.ended||!choicesFor(b).includes(id))return '该特化能力不可用'
+    b.skills.push(id)
+    this.revision++
+    this.emit('specialize',{i,id})
+    return null
+  }
+  advanceGuns(dt){
+    for(const b of this.guns){
+      b.cd=Math.max(0,b.cd-dt)
+      if(!b.upgrade)continue
+      b.upgrade.remaining-=dt
+      if(b.upgrade.remaining>1e-7)continue
+      delete b.upgrade
+      b.level++
+      this.revision++
+      this.emit('upgrade',{i:b.i,level:b.level,choice:!!choicesFor(b).length})
+    }
+  }
   toggle(i) {
     const b=this.buildings.get(i)
-    if(!b||b.type==='wall'||b.type==='beacon'||this.ended) return
+    if(!b||b.type==='wall'||b.type==='beacon'||this.ended||b.upgrade||this.phase==='tutorial') return
     b.off=!b.off
     this.updateWorld()
   }
@@ -234,7 +271,7 @@ export class Game {
     return null
   }
   collect(i) {
-    if(!this.seen[i]||this.terrain[i]!=='cache'||this.ended) return false
+    if(!this.seen[i]||this.terrain[i]!=='cache'||this.ended||this.phase==='tutorial') return false
     this.terrain[i]=null
     this.collected.push(i)
     this.stock.metal+=75
@@ -254,6 +291,7 @@ export class Game {
   // Status is shared by the UI and the simulation. Committed ore stays committed while a
   // processor is running. Completed packets travel along a snapshot of the route.
   status(b){
+    if(b.upgrade)return 'upgrading'
     if(b.off) return 'off'
     const t=TYPES[b.type]
     if(t.group===0){
@@ -285,6 +323,12 @@ export class Game {
           target.buffer+=p.n
         }
         this.stock[p.key]+=p.n
+        if(p.key==='metal'&&this.phase==='tutorial'){
+          this.phase='prep'
+          this.nextIn=FIRST_PREP
+          this.revision++
+          this.emit('detected',{seconds:FIRST_PREP})
+        }
         this.packets.splice(k,1)
       }
     }
@@ -378,12 +422,13 @@ export class Game {
       this.emit('kill',{x:e.x,z:e.z,type:e.type})
     }
   }
-  blast(x,z,r,dmg,b,orbital=false) {
+  blast(x,z,r,dmg,b,orbital=false,ignore=false,slow=0) {
     for(const e of this.enemies){
       if(!this.visible(e)||distance(x,z,e)>r*r) continue
-      this.hit(e,dmg,b,orbital)
+      this.hit(e,dmg,b,orbital||ignore)
+      if(slow)e.slow=Math.max(e.slow,slow)
     }
-    this.emit('blast',{x,z,r,orbital})
+    this.emit('blast',{x,z,r,orbital,slow,plasma:b?.type==='arc'})
   }
   strike(i) {
     const w=WEAPONS.pulse
@@ -405,7 +450,7 @@ export class Game {
       if(policy==='strong')value=e.hp
       if(policy==='swift')value=e.speed
       if(policy==='pack'){
-        const d=b.type==='arc'?2.15:1.65
+        const d=b.type==='arc'?2.15:blastRadius(b)
         for(const other of this.enemies){
           if(this.visible(other)&&distance(e.x,e.z,other)<=d*d)value++
         }
@@ -417,62 +462,106 @@ export class Game {
     }
     return target
   }
+  nearest(enemy,r,exclude){
+    let closest=null,d2=r*r
+    for(const other of this.enemies){
+      if(!this.visible(other)||exclude.includes(other))continue
+      const d=distance(enemy.x,enemy.z,other)
+      if(d<=d2){d2=d;closest=other}
+    }
+    return closest
+  }
   fire(b,e,x,z) {
     const t=TYPES[b.type]
+    if(b.off||b.upgrade||b.cd>0||this.stock[t.resource]<t.consume)return
     const dmg=this.damageOf(b)
     this.stock[t.resource]-=t.consume
     b.done++
     b.cd=fireRate(b)
     b.yaw=Math.atan2(e.x-x,e.z-z)
-    const shot={type:b.type,i:b.i,x,z,tx:e.x,tz:e.z}
+    const shot={type:b.type,i:b.i,x,z,tx:e.x,tz:e.z,level:b.level}
     switch(b.type) {
-      case 'gun':
-        this.hit(e,dmg,b)
-        b.burst=(b.burst+1)%3
-        if(b.burst>0) b.cd=.095
+      case 'gun':{
+        const piercing=has(b,'pierce')
+        this.hit(e,has(b,'execute')&&e.hp<=e.max*.5?dmg*3:dmg,b,piercing)
+        if(has(b,'ricochet')){
+          const other=this.nearest(e,2,[e])
+          if(other){
+            this.hit(other,dmg*.75,b,piercing)
+            shot.bounce=[other.x,other.z]
+          }
+        }
+        if(has(b,'grenade'))this.blast(e.x,e.z,1.25,dmg*.45,b,false,piercing)
+        b.burst=(b.burst+1)%burstSize(b)
+        if(b.burst>0)b.cd=.095
         break
+      }
       case 'mortar':{
         const duration=.38
         const v=Math.min(1-e.progress,e.speed*(e.slow>0?.58:1)*duration)
         shot.tx+=v*(X(e.to)-X(e.from))
         shot.tz+=v*(Z(e.to)-Z(e.from))
-        this.shells.push({...shot,remaining:duration,duration,dmg})
+        // Capture the payload at launch, including upgrades and aim, even
+        // if the launcher changes level or is removed while it is in flight.
+        this.shells.push({...shot,remaining:duration,duration,dmg,r:blastRadius(b),
+          slow:has(b,'stasis')?2:0,echo:has(b,'echo'),cluster:has(b,'cluster'),ignore:has(b,'siege')})
         break
       }
       case 'arc':{
-        const chain=[]
-        shot.chain=[]
-        let current=e
-        while(current&&chain.length<4+b.level){
-          chain.push(current)
-          shot.chain.push([current.x,current.z])
-          this.hit(current,dmg,b)
-          current.slow=1.3
-          let nearest=null,d2=2.15**2
-          for(const other of this.enemies){
-            if(!this.visible(other)||chain.includes(other)) continue
-            const d=distance(current.x,current.z,other)
-            if(d<d2){d2=d;nearest=other}
+        const chain=[e]
+        shot.chain=[[e.x,e.z]]
+        this.hit(e,dmg,b)
+        if(has(b,'frost')){
+          for(const other of this.enemies)if(this.visible(other)&&distance(e.x,e.z,other)<=2.1**2)
+            other.slow=Math.max(other.slow,1.6)
+          shot.frost=2.1
+        }else if(has(b,'chain')){
+          while(chain.length<3){
+            const next=this.nearest(chain.at(-1),2.15,chain)
+            if(!next)break
+            chain.push(next)
+            shot.chain.push([next.x,next.z])
+            this.hit(next,dmg,b)
           }
-          current=nearest
+        }
+        if(has(b,'nova'))this.blast(e.x,e.z,2,dmg*.85,b)
+        if(has(b,'twin')){
+          const other=this.nearest(e,3,[e])||e
+          shot.twin=[other.x,other.z]
+          this.hit(other,dmg*2,b)
         }
         break
       }
       case 'rail':{
         const dx=Math.sin(b.yaw),dz=Math.cos(b.yaw)
-        const len=rangeOf(b)+.65
+        const len=rangeOf(b)+.65,half=has(b,'wide')?.9:.49
         shot.tx=x+dx*len
         shot.tz=z+dz*len
+        shot.wide=has(b,'wide')
+        if(has(b,'fork'))shot.fork=[dz*1.06,-dx*1.06]
         for(const other of this.enemies){
           if(!this.visible(other))continue
-          const px=other.x-x,pz=other.z-z, along=px*dx+pz*dz
-          if(along<0||along>len||Math.abs(px*dz-pz*dx)>.49) continue
-          this.hit(other,dmg,b,true)
+          const px=other.x-x,pz=other.z-z,along=px*dx+pz*dz
+          if(along<0||along>len)continue
+          const offset=Math.abs(px*dz-pz*dx)
+          const weight=offset<=half ? 1 : shot.fork&&Math.abs(offset-1.06)<=half ? .7 : 0
+          if(weight)this.hit(other,dmg*weight*(has(b,'hunter')&&BUGS[other.type].armor?2:1),b,true)
         }
+        if(has(b,'impact'))this.blast(e.x,e.z,2.3,dmg*1.15,b,false,true)
         break
       }
     }
     this.emit('shot',shot)
+  }
+  detonate(s){
+    const b=this.buildings.get(s.i)
+    const owner=b?.type==='mortar'?b:null
+    this.blast(s.tx,s.tz,s.r??1.65,s.dmg,owner,false,s.ignore,s.slow)
+    if(s.echo)this.shells.push({...s,remaining:.45,duration:.45,delayed:true,echo:false,cluster:false,dmg:s.dmg*.6})
+    if(s.cluster){
+      const angle=Math.atan2(s.tx-s.x,s.tz-s.z)
+      for(const sign of [-1,1])this.blast(s.tx+sign*Math.cos(angle)*1.25,s.tz-sign*Math.sin(angle)*1.25,1.55,s.dmg*.65,owner,false,s.ignore,s.slow)
+    }
   }
 
   combat(dt) {
@@ -482,12 +571,12 @@ export class Game {
       const s=this.shells[k]
       s.remaining-=dt
       if(s.remaining<=0){
-        this.blast(s.tx,s.tz,1.65,s.dmg,this.buildings.get(s.i))
+        this.detonate(s)
         this.shells.splice(k,1)
       }
     }
     for(const b of this.guns) {
-      if(b.off||b.cd>0) continue
+      if(b.off||b.upgrade||b.cd>0) continue
       const t=TYPES[b.type]
       if(this.stock[t.resource]<t.consume) continue
       const x=X(b.i),z=Z(b.i)
@@ -512,11 +601,12 @@ export class Game {
   step(dt=TICK) {
     if(this.ended) return
     this.time+=dt
+    const wasPreparing=this.phase==='prep'
     this.factory(dt)
     this.strikeCD=Math.max(0,this.strikeCD-dt)
-    for(const b of this.guns) b.cd=Math.max(0,b.cd-dt)
+    this.advanceGuns(dt)
     if(this.phase==='combat') this.combat(dt)
-    else if(this.phase==='prep'){
+    else if(wasPreparing&&this.phase==='prep'){
       const before=this.nextIn
       this.nextIn-=dt
       if(this.nextIn<=1e-7)this.startWave()
@@ -539,9 +629,14 @@ export class Game {
     return clone(state)
   }
   static from(data) {
-    if(!data||![3,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
+    if(!data||![3,4,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
     const s=clone(data)
     const g=new Game(s.seed)
+    // Restore genuine campaigns; an untouched legacy start gets the new onboarding.
+    if(s.version<5&&!s.wave&&s.phase==='prep'&&!s.pipes?.length&&!s.collected.length&&
+       s.buildings.length===2&&s.buildings.every(b=>b.level===1&&!b.off&&!b.done&&
+         (b.type==='mine'&&b.i===starter||b.type==='foundry'&&b.i===smelter)))return g
+    for(const b of s.buildings)if(TYPES[b.type].resource)b.skills??=[]
     for(const k of Object.keys(s))if(k in g&&!['buildings','known','pipes'].includes(k))g[k]=s[k]
     g.buildings=new Map(s.buildings.map(b=>[b.i,b]))
     g.known=new Set(s.known)
@@ -590,7 +685,18 @@ export function pipelineGoal(g,raw,num){
   }
   return {num:num+2,title:'铺设地下管线',text:'点此进入地下层，将矿机接到'+name,tool:'pipe',from,to}
 }
+export function tutorialGoal(g){
+  const m=g.plants.find(b=>b.type==='mine')
+  const f=g.plants.find(b=>b.type==='foundry')
+  if(!m)return {num:1,title:'开采钛金矿',text:'把采矿机放在右侧金色矿脉上',tool:'mine',ore:'titanium',at:starter}
+  if(!f)return {num:2,title:'建造合金炉',text:'在矿机和核心之间建一座合金炉',tool:'foundry',at:smelter}
+  if(!f.fed)return {num:3,title:'铺设原料管线',text:'选地下管线，依次点采矿机和合金炉',tool:'pipe',from:m.i,to:f.i}
+  if(!f.route.length)return {num:4,title:'将合金运回核心',text:'继续铺管，依次点合金炉和核心基地',tool:'pipe',from:f.i,to:HOME}
+  const text=g.transit.metal?'合金正在运回核心，交付后启动防御系统':f.loaded||f.buffer?'合金炉正在冶炼，等待首批合金出炉':g.transit.titanium?'钛金矿正在运入合金炉':'矿机已启动，正在采集第一批钛金矿'
+  return {num:5,title:'等待首批合金',text,tool:null}
+}
 export function objective(g){
+  if(g.phase==='tutorial')return tutorialGoal(g)
   const bullets=g.guns.some(b=>TYPES[b.type].resource==='ammo')
   const energy=g.guns.some(b=>TYPES[b.type].resource==='power')
   const power=pipelineGoal(g,'crystal',1),ammo=pipelineGoal(g,'iron',1)

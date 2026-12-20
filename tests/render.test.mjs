@@ -115,3 +115,51 @@ test('red sweep turns with the lane, advances in world units and never bridges h
   assert.ok(traceHead(run,.31,0)>traceHead(run,.11,0))
   assert.ok(traceHead(run,1.18,0)<traceHead(run,.97,0))
 })
+
+import {moduleArt,ownerOf,gradeBand,scaffold,loadoutKeys,previewKeys} from '../src/view/specializations.js'
+import {BRANCHES,SKILLS} from '../src/game/skills.js'
+import {pipeArt,PIPE_PLANE} from '../src/view/transport.js'
+test('24 specialization models have distinct physical silhouettes on their own turret',()=>{
+  check(scaffold)
+  for(let i=2;i<=15;i++)check(g=>gradeBand(g,i))
+  assert.equal(new Set(loadoutKeys).size,56)
+  for(const id of Object.keys(SKILLS))assert.ok(previewKeys.includes(id))
+  for(const key of loadoutKeys)assert.ok(previewKeys.includes(key))
+  for(const key of loadoutKeys){
+    const parts=key.split('-')
+    const tiers=BRANCHES[ownerOf[parts[0]]]
+    parts.forEach((id,j)=>assert.ok(tiers[j].includes(id)))
+  }
+  assert.equal(Object.keys(ownerOf).length,24)
+  for(const [type,pairs] of Object.entries(BRANCHES)){
+    for(const pair of pairs){
+      const meshes=pair.map(id=>{
+        assert.equal(ownerOf[id],type)
+        assert.ok(SKILLS[id].desc)
+        check(g=>moduleArt(g,id))
+        return meshKit(g=>moduleArt(g,id)).attributes.position.array
+      })
+      assert.notDeepEqual(meshes[0],meshes[1])
+    }
+  }
+})
+test('the buried grid can be picked at depth, and both ends of a lift are clickable',()=>{
+  check(pipeArt)
+  assert.ok(PIPE_PLANE<-.75)
+  const w=Object.create(World.prototype)
+  Object.assign(w,{width:1320,height:780,right:new Vector3(),up:new Vector3(),eye:new Vector3(),
+    camera:new OrthographicCamera(-1,1,1,-1,.1,150),staticPass:{}})
+  const port=idOf(-3,2),g={buildings:new Map([[port,{type:'foundry'}]])}
+  w.center()
+  for(const pitch of [.485,.625,.93,1.36]){
+    for(const yaw of [-3.1,-1.931,-.142,.532,1.61,2.24,3.13]){
+      w.yaw=yaw;w.pitch=pitch;w.cameraUpdate()
+      const top=w.project(-3,0,2),low=w.project(-3,PIPE_PLANE,2)
+      assert.ok(low.y>top.y+5)
+      assert.equal(w.pipeAt(top.x,top.y,g),port)
+      assert.equal(w.pipeAt(low.x,low.y,g),port)
+      const plain=w.project(3,PIPE_PLANE,2)
+      assert.equal(w.pipeAt(plain.x,plain.y,g),idOf(3,2))
+    }
+  }
+})

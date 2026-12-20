@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/game/sim.js'
+import {BRANCHES} from '../src/game/skills.js'
 import {TARGET_WAVE,MAX_HP,DEFENSE,WEAPONS,idOf,TICK} from '../src/game/data.js'
 
 test('ordinary play can produce the training base and repel all fifteen waves',async()=>{
@@ -16,6 +17,8 @@ test('ordinary play can produce the training base and repel all fifteen waves',a
   assert.equal(g.known.size,4)
   assert.ok(DEFENSE.every(k=>g.count(k)>0))
   assert.ok(g.count('wall')>10)
+  assert.ok(g.guns.some(b=>b.level===15))
+  for(const b of g.guns)assert.equal(b.skills.length,Math.floor(b.level/5))
   const previous=g.kills
   g.startWave()
   let peak=0,attacks=0
@@ -89,4 +92,22 @@ test('long runs keep finite supplies, bounded packets, portable checkpoints, and
   assert.ok(retry.hp>0)
   assert.ok(retry.startWave())
   assert.equal(retry.plan.count,g.plan.count)
+})
+
+
+test('swarm scaling rewards upgrades without making one branch mandatory',async()=>{
+  const {simulateCampaign}=await import('../tools/campaign.mjs')
+  const {snapshot}=simulateCampaign()
+  for(const strategy of ['starter','left','right','mixed']){
+    const g=Game.from(snapshot)
+    for(const [j,b] of g.guns.entries()){
+      if(strategy==='starter')b.level=1
+      const side=strategy==='mixed'?j%2:strategy==='right'?1:0
+      b.skills=BRANCHES[b.type].slice(0,Math.floor(b.level/5)).map(pair=>pair[side])
+    }
+    g.startWave()
+    for(let i=0;i<90/TICK&&g.phase==='combat';i++){g.step();g.drain()}
+    assert.equal(g.phase,strategy==='starter'?'defeat':'victory')
+    if(strategy!=='starter')assert.equal(g.hp,MAX_HP)
+  }
 })

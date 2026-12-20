@@ -111,6 +111,7 @@ export class Sound {
         if(this.allow('death',.097))this.hiss(560,120,.21,.198)
         break
       case 'build':
+      case 'construction':
       case 'upgrade':
       case 'repair':
         if(!this.allow('built',.08))return
@@ -128,12 +129,14 @@ export class Sound {
         this.tone(611,594,.096,.212,'sine')
         this.tone(611,594,.096,.212,'sine',.212)
         break
+      case 'detected':
       case 'start':
         for(let j=0;j<2;j++){
           this.tone(181,162,.194,.683,'triangle',.413*j)
           this.tone(274,242,.073,.594,'sine',.413*j)
         }
         break
+      case 'specialize':
       case 'clear':
       case 'collect':
       case 'discover':
