@@ -47,11 +47,10 @@ def run(page):
         return page.evaluate('''()=>[probe.game.stock.metal,probe.game.pipes.size,
             probe.game.count("wall"),probe.game.wave,probe.underground]''')
 
-    # The first paid line is the unlock, including the actual return trip.
-    expect(page.locator('#tutorial')).to_be_visible()
-    expect(page.locator('#threat')).to_be_hidden()
-    key('Enter')
-    assert page.evaluate('()=>probe.game.nextIn===null && !probe.game.buildings.size')
+    page.locator('#menuCampaign').click()
+    expect(page.locator('#mission')).to_be_hidden()
+    expect(page.locator('#threat')).to_be_visible()
+    assert page.evaluate('()=>probe.game.nextIn>80 && !probe.game.buildings.size')
     key('1')
     tap(5,-2)
     key('0')
@@ -62,12 +61,10 @@ def run(page):
     tap(3,-2)
     tap(0,0)
     assert status()[1]==5, status()
-    page.wait_for_function('()=>probe.game.phase==="prep" && !probe.underground')
-    assert page.evaluate('()=>probe.game.nextIn===null && probe.game.guns.length===0')
-    expect(page.locator('#missionText')).to_contain_text('侦测到西侧敌袭')
-    page.locator('#guideSkip').click()
+    page.wait_for_function('()=>probe.game.stock.metal>320')
+    key('p')
     page.wait_for_function('()=>!probe.pipeCamera.transition')
-    assert page.evaluate('()=>probe.game.nextIn>87 && probe.game.guns.length===0')
+    assert page.evaluate('()=>probe.game.nextIn<90 && probe.game.guns.length===0')
     # Recover pipe segments so the following tests can count the cost of
     # an independent network without any more inflow of alloy.
     key('p')
@@ -79,7 +76,7 @@ def run(page):
     page.wait_for_function('()=>!probe.pipeCamera.transition')
     budget=status()[0]
     assert status()[1]==0, status()
-    print('PASS first delivery, untimed alarm and skip to ordinary wave clock',flush=True)
+    print('PASS paid first delivery and running campaign clock',flush=True)
 
     # Draw a physical obstruction. A buried elbow will run directly below it.
     key('8')
@@ -92,9 +89,9 @@ def run(page):
     assert status()[:3] == [budget-100,0,1], status()
     initial_path=page.evaluate('()=>probe.game.routes()')
     pointer.move(595,380)
-    pointer.down(button='middle')
+    pointer.down()
     pointer.move(642,285,steps=4)
-    pointer.up(button='middle')
+    pointer.up()
     pointer.wheel(0,115)
     page.wait_for_timeout(270)
     before=camera()
@@ -115,9 +112,11 @@ def run(page):
     page.screenshot(path=str(ROOT / '.checks' / 'angle-under.png'))
     # Free orbit, zoom and shift-pan inside the deck must not start pipe orders.
     pointer.move(650,380)
-    pointer.down(button='middle')
+    page.keyboard.down('Alt')
+    pointer.down()
     pointer.move(706,306,steps=5)
-    pointer.up(button='middle')
+    pointer.up()
+    page.keyboard.up('Alt')
     pointer.wheel(0,105)
     page.keyboard.down('Shift')
     pointer.down()

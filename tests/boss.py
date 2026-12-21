@@ -35,10 +35,9 @@ def run(t):
             }
             return [covered,Math.round(meter.top-prev.bottom),meter.width]
         }''')
-    wait('probe.game.teaching')
+    wait('probe.inMenu')
     expect(loc('#bossBar')).to_be_hidden()
-    press('h')
-    loc('#practice').click()
+    loc('#menuDrill').click()
     wait('probe.game.wave===15 && probe.training')
     expect(loc('#strikeInfo>span')).to_have_text(['100','100'])
     planned=read('()=>probe.game.plan.list.filter(e=>e.type==="boss")')
@@ -116,9 +115,9 @@ def run(t):
     expect(loc('#modal h2')).to_contain_text('演练成功',timeout=65000)
     expect(loc('#modal')).to_contain_text('640')
     loc('#returnGame').click()
-    wait('probe.game.teaching && !probe.training')
+    wait('probe.inMenu && !probe.training')
     assert not errors,errors
-    print('PASS live boss damage, pause lock, twin orbital costs, final victory and return to campaign',flush=True)
+    print('PASS live boss damage, pause lock, twin orbital costs, final victory and return to title',flush=True)
 
 if __name__=='__main__':
     with sync_playwright() as pw:

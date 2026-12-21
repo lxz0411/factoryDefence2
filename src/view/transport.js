@@ -223,7 +223,7 @@ export class Subsurface {
       portAt(b.i,b.off||b.upgrade?P.iron:color)
     }
     for(const i of cells)this.bed.add(X(i),depth,Z(i))
-    this.goal=objective(g)
+    this.goal=g.teaching?objective(g):{}
     for(const b of this.fixed)b.end()
   }
   animate(w,g,ui){
@@ -267,7 +267,7 @@ export class Subsurface {
     }
     const source=g.buildings.get(anchor)
     const highlight=i=>mark(i,0x3dffb7,(i===HOME?3.07:1.1)+Math.sin(t*4)*.056)
-    if(!erasing&&g.phase!=='tutorial'){
+    if(!erasing){
       if(source?.type==='mine'){
         for(const b of g.plants)if(!b.off&&b.type===processor[source.output])highlight(b.i)
       }else if(TYPES[source?.type]?.input)highlight(HOME)

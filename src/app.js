@@ -1,4 +1,6 @@
 import {Game,objective} from './game/sim.js'
+import {titleWorld,frameTitle} from './title.js'
+import {GATE,POSTS} from './game/academy.js'
 import {ORDER,STOCK,ORES,CORE,HOME,R,TYPES,X,Z,TICK,clamp,inside,idOf} from './game/data.js'
 import {World} from './view/world.js'
 import {PipeCamera} from './view/pipe-camera.js'
@@ -10,6 +12,7 @@ import {gesturePath,processor} from './game/pipes.js'
 import {SKILLS,choicesFor} from './game/skills.js'
 
 const KEY='ashen-orbit:campaign-v5'
+const ACADEMY_KEY='ashen-orbit:north-pass-v1'
 const OPTIONS='ashen-orbit:preferences'
 const read=(name)=>{try{return JSON.parse(localStorage.getItem(name))}catch{return null}}
 const defaultPrefs=()=>({
@@ -23,17 +26,20 @@ export class Application {
     this.prefs={...defaultPrefs(),...read(OPTIONS)}
     this.savePrefs()
     const save=read(KEY)??read('ashen-orbit:campaign-v4')??read('ashen-orbit:campaign-v3')
-    this.game=new Game()
-    if(save){
-      try{this.game=Game.from(save)}catch{this.invalidSave=true}
-    }
-    if(this.game.teaching&&(!save||save.version<7))this.prefs.folded=false
+    this.campaign=null
+    this.academySave=null
+    this.inMenu=true
+    if(save)try{this.campaign=Game.from(save)}catch{this.invalidSave=true}
+    const academy=read(ACADEMY_KEY)
+    if(academy?.mode==='academy')try{this.academySave=Game.from(academy)}catch{this.invalidCourse=true}
+    this.vista=titleWorld()
+    this.game=this.vista
     this.canvas=byId('world')
     this.world=new World(this.canvas,this.game,this.prefs)
     this.pipeCamera=new PipeCamera(this.world)
     this.sound=new Sound(this.prefs)
     this.speed=1
-    this.paused=!!save&&this.game.phase==='combat'
+    this.paused=false
     this.modal=null
     this.training=null
     this.selected=null
@@ -55,58 +61,91 @@ export class Application {
     this.underground=false
     this.pipeAnchor=null
     this.events()
-    if(this.game.ended)this.dialog('result')
-    if(this.invalidSave)this.hud.notify('旧存档无法读取，已新建远征。','warn',4600)
-    else if(save?.version===3&&this.game.phase!=='tutorial')this.hud.notify('旧存档已升级　·　补发 60 合金，请按 P 接通管线','info',7200)
+    frameTitle(this.world)
+    this.hud.update(true)
+    if(this.invalidSave)this.hud.notify('本地战役无法读取，请先检查浏览器站点数据。','warn',4600)
+    if(this.invalidCourse)this.hud.notify('教学存档无法读取，可以重新进入北境隘口。','warn',4600)
     if(!this.storage)this.hud.notify('本地存储不可用，本次进度不会保存。','warn',5000)
     this.frame(this.last)
   }
 
   savePrefs(){
-    try{localStorage.setItem(OPTIONS,JSON.stringify(this.training?{...this.prefs,folded:this.training.folded,dockHidden:this.training.dockHidden}:this.prefs))}
+    try{localStorage.setItem(OPTIONS,JSON.stringify({...this.prefs,...(this.training?{folded:this.training.folded,dockHidden:this.training.dockHidden}:null),...this.coursePrefs}))}
     catch{this.storage=false}
   }
   save(){
-    if(!this.storage||this.training)return
+    if(this.inMenu||this.training)return
+    if(this.game.teaching)this.academySave=this.game
+    else this.campaign=this.game
+    if(!this.storage)return
     try{
-      localStorage.setItem(KEY,JSON.stringify(this.game.save()))
+      localStorage.setItem(this.game.teaching?ACADEMY_KEY:KEY,JSON.stringify(this.game.save()))
       this.lastSave=performance.now()
     }catch{
       this.storage=false
       this.hud.notify('存档写入失败，请检查本地存储。','warn',4000)
     }
   }
-  replace(game) {
+  replace(game,{menu=false,resume=false}={}){
+    this.cancel()
+    this.pipeCamera.reset()
     this.watch=false
+    this.inMenu=menu
     this.game=game
-    this.paused=false
+    this.paused=resume&&game.phase==='combat'
     this.acc=0
     this.speed=1
     this.last=performance.now()
-    this.cancel()
-    this.dialog(null)
+    this.lastMotion=this.last
+    this.cameraAdjusted=false
     this.world.reset(game)
-    this.pipeCamera.reset()
-    this.world.center()
+    this.hud.panelKey=null
+    this.hud.cue=null
+    if(menu)frameTitle(this.world)
+    else if(game.teaching)this.world.passView(this.hud.scale)
+    else this.world.center()
     byId('notifications').replaceChildren()
+    this.dialog(!menu&&game.ended?'result':null)
     this.save()
-    this.hud.update(true)
   }
-  startPractice(guide=false){
-    const w=this.world
-    if(!this.training) {
-      this.save()
-      this.training={game:this.game,paused:this.paused,speed:this.speed,folded:this.prefs.folded,
-        dockHidden:this.prefs.dockHidden,zoom:w.zoom,yaw:w.yaw,pitch:w.pitch,x:w.focusX,z:w.focusZ}
+  restoreDock(){
+    if(!this.coursePrefs)return
+    Object.assign(this.prefs,this.coursePrefs)
+    this.coursePrefs=null
+  }
+  openMenu(){
+    this.save()
+    if(this.training){
+      this.prefs.folded=this.training.folded
+      this.prefs.dockHidden=this.training.dockHidden
+      this.training=null
     }
-    this.training.guide=guide
-    this.training.kills=guide?0:__DRILL__.kills
+    this.restoreDock()
+    this.replace(this.vista,{menu:true})
+  }
+  playCampaign(fresh=false){
+    this.save()
+    this.restoreDock()
+    const campaign=fresh?new Game(1+Math.floor(Math.random()*1e7)):this.campaign||new Game()
+    this.replace(campaign,{resume:!fresh})
+  }
+  playAcademy(restart=false){
+    this.save()
+    this.coursePrefs??={folded:this.prefs.folded,dockHidden:this.prefs.dockHidden,paths:this.prefs.paths}
     this.prefs.folded=false
-    if(guide){
-      this.prefs.dockHidden=false
-      this.replace(new Game())
-      return
+    this.prefs.dockHidden=false
+    this.prefs.paths=true
+    const resume=!restart&&this.academySave&&this.academySave.lesson!=='complete'
+    this.replace(resume?this.academySave:Game.academy(),{resume})
+  }
+  startPractice(){
+    const w=this.world
+    if(!this.training){
+      this.save()
+      this.training={game:this.game,menu:this.inMenu,paused:this.paused,speed:this.speed,folded:this.prefs.folded,
+        dockHidden:this.prefs.dockHidden,zoom:w.zoom,yaw:w.yaw,pitch:w.pitch,x:w.focusX,z:w.focusZ,kills:__DRILL__.kills}
     }
+    this.prefs.folded=false
     this.replace(Game.from(__DRILL__))
     w.overview(this.hud.scale)
     this.activateWave()
@@ -118,7 +157,8 @@ export class Application {
     this.training=null
     this.prefs.folded=s.folded
     this.prefs.dockHidden=s.dockHidden
-    this.replace(s.game)
+    this.replace(s.game,{menu:s.menu})
+    if(s.menu)return
     this.paused=s.paused
     this.speed=s.speed
     const w=this.world
@@ -136,6 +176,7 @@ export class Application {
     this.canvas.classList.remove('building')
   }
   enterDeck(anchor=null){
+    if(this.game.teaching&&objective(this.game).tool!=='pipe')return
     this.watch=false
     this.cancel()
     this.underground=true
@@ -169,6 +210,11 @@ export class Application {
   editPipe(a,b){
     const g=this.game
     if(a==null||b==null||!g.seen[a]||!g.seen[b])return this.warn('请在已探索区域选择管线端点')
+    if(g.teaching){
+      const goal=objective(g)
+      if(goal.tool!=='pipe')return
+      if(a===b&&a!==goal.from&&a!==goal.to&&!(goal.to===HOME&&CORE.includes(a)))return this.warn('请先点选高亮的接口')
+    }
     if(a===b){
       this.pipeAnchor=this.pipeAnchor===a?null:a
       return
@@ -244,7 +290,7 @@ export class Application {
   }
   closeDialog(){
     if(this.modal==='result')return
-    if(this.modal==='new')return this.dialog(this.game.ended?'result':'settings')
+    if(this.modal==='new'&&!this.inMenu)return this.dialog(this.game.ended?'result':'settings')
     this.dialog(null)
   }
   warn(msg) {
@@ -267,7 +313,7 @@ export class Application {
     for(const e of list){
       this.sound.play(e)
       switch(e.kind){
-        case 'detected':
+        case 'order':
           this.cancel()
           this.prefs.folded=false
           this.hud.dismissTip()
@@ -278,12 +324,7 @@ export class Application {
           this.hud.notify('开始升级　·　停机 '+e.duration+' 秒','info',1250)
           break
         case 'upgrade':
-          if(this.game.lesson==='debrief'){
-            this.cancel()
-            this.prefs.folded=false
-            this.save()
-            break
-          }
+          if(this.game.teaching){this.save();break}
           this.hud.notify((e.i===HOME?'核心基地':TYPES[this.game.buildings.get(e.i)?.type]?.name||'设施')+(e.automatic?' 击杀晋升 Lv.':' 已升至 Lv.')+e.level,'success',1450)
           this.save()
           break
@@ -291,16 +332,9 @@ export class Application {
           this.hud.notify('已装配　·　'+SKILLS[e.id].name,'success',1750)
           break
         case 'discover':
-          if(this.game.lesson==='found'){
-            this.prefs.folded=false
-            break
-          }
+          if(this.game.teaching)break
           this.hud.notify('发现'+e.nest.dir+'部虫巢 '+e.nest.code+'　·　第 '+e.nest.start+' 波激活','warn',4100);break
         case 'collect':
-          if(this.game.lesson==='matrix'){
-            this.prefs.folded=false
-            break
-          }
           this.hud.notify('矩阵核心 +1　合金 +75　弹药 +30','success',3200);break
         case 'warning':
           this.hud.notify('距第 '+this.game.plan.wave+' 波入侵还有 10 秒','warn',2200)
@@ -318,11 +352,7 @@ export class Application {
           else this.hud.notify('第 '+e.wave+' 波虫群来袭','warn',1700)
           break
         case 'clear':
-          if(this.game.lesson==='thanks'){
-            this.cancel()
-            this.prefs.folded=false
-            this.hud.update(true)
-          }
+          if(this.game.teaching){this.save();break}
           this.hud.notify('第 '+e.wave+' 波'+(e.clean?'完美防守':'已击退')+'　+'+e.reward+' 合金','success',3300)
           this.save()
           if(this.game.ended)this.dialog('result')
@@ -350,8 +380,6 @@ export class Application {
       return true
     }
     if(type==='beacon')this.hud.notify('视野塔上线　·　已扩展探索范围','success')
-    if(type==='mine'&&this.game.wave===0&&this.game.terrain[i]==='iron')this.hud.notify('采矿机就位　·　在附近建造弹药厂','success')
-    if(TYPES[type].input)this.hud.notify('按 P 铺管　·　矿机 → '+TYPES[type].name+' → 核心','success',2500)
     this.toastPreview()
     return true
   }
@@ -382,7 +410,11 @@ export class Application {
       this.hud.notify('在亮区边缘放置视野塔来探索此处')
       return
     }
-    if(g.lesson==='found'&&i===objective(g).at){this.command('guideAdvance');return}
+    if(g.lesson==='located'&&i===GATE.i)return this.command('guideAdvance')
+    if(g.teaching&&!(i===POSTS.gun&&['estimate','upgrade','elite'].includes(g.lesson))){
+      if(this.selected!=null)this.cancel()
+      return
+    }
     if(g.collect(i)){this.cancel();this.toastPreview();this.save();return}
     if(CORE.includes(i))i=HOME
     if(i===this.selected)this.cancel()
@@ -390,6 +422,11 @@ export class Application {
   }
   pick(x,y){
     const w=this.world,g=this.game
+    // The highlighted object can project over a different tile at low
+    // elevation. Resolve taps inside its visible cutout before ray casting.
+    const focus=this.hud.mapFocus
+    if(g.teaching&&focus&&!this.watch&&Math.abs(x-focus.x)<=focus.halfWidth&&Math.abs(y-focus.y)<=focus.halfHeight)
+      return focus.target
     const tile=w.tileAt(x,y)
     if(this.underground)return w.pipeAt(x,y,g)
     if(this.tool&&this.tool!=='mine'&&this.tool!=='sell')return tile
@@ -446,7 +483,7 @@ export class Application {
   }
 
   pointerDown(e){
-    if(this.modal||this.game.ended)return
+    if(this.inMenu||this.modal||this.game.ended)return
     this.lastMotion=performance.now()
     e.preventDefault()
     this.canvas.setPointerCapture(e.pointerId)
@@ -462,12 +499,15 @@ export class Application {
     }
     this.refreshHover(true)
     const i=this.hover
-    const orbit=e.button===1||e.button===0&&e.altKey
-    const pan=e.button===0&&e.shiftKey&&(this.underground||this.tool==='wall'||this.tool==='sell')
-    const primary=e.button===0&&!orbit&&!pan
+    // A primary click selects; a primary drag orbits except when the
+    // selected tool owns the stroke. Middle drag always pans.
+    const alt=e.button===0&&e.altKey
+    const pan=e.button===1||e.button===0&&e.shiftKey&&(this.underground||this.tool==='wall'||this.tool==='sell')
+    const primary=e.button===0&&!alt&&!pan
     const wall=primary&&this.tool==='wall'
     const removal=primary&&this.tool==='sell'&&this.game.buildings.get(i)?.type==='wall'
-    this.drag={id:e.pointerId,button:e.button,x:p.x,y:p.y,px:p.x,py:p.y,i,moved:false,line:wall||removal,orbit,pan}
+    const orbit=alt||primary&&!p.touch&&!this.underground&&!wall&&!removal
+    this.drag={id:e.pointerId,button:e.button,x:p.x,y:p.y,px:p.x,py:p.y,i,moved:false,line:wall||removal,orbit,primary}
     if(this.underground&&primary)this.drag.pipeStart=this.pipeAnchor??i
     else if(wall){
       this.drag.wallPath=i==null?[]:[i]
@@ -480,6 +520,7 @@ export class Application {
     const p={x:e.clientX,y:e.clientY,touch:e.pointerType==='touch'}
     if(this.pointers.has(e.pointerId))this.pointers.set(e.pointerId,p)
     if(this.pinch&&this.pointers.size>=2) {
+      this.cameraAdjusted=true
       this.pipeCamera.interact('pan')
       const [a,b]=[...this.pointers.values()]
       const d=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),x=(a.x+b.x)/2,y=(a.y+b.y)/2
@@ -500,6 +541,7 @@ export class Application {
           this.drawWall(d.i,i)
           d.i=i
         }else if(d.button!==2){
+          this.cameraAdjusted=true
           this.cameraDrag=true
           this.canvas.classList.add('drag')
           this.pipeCamera.interact(d.orbit&&d.py!==p.y?'tilt':'pan')
@@ -522,14 +564,16 @@ export class Application {
     if(this.underground){
       if(!aborted&&!this.modal){
         if(d.button===2&&!d.moved)this.cancelPipe()
-        else if(d.pipeStart!=null)this.editPipe(d.pipeStart,this.pick(e.clientX,e.clientY))
+        else if(d.pipeStart!=null)this.editPipe(d.pipeStart,d.moved?this.pick(e.clientX,e.clientY):d.i)
       }
     }else if(d.wallPath){
       if(!aborted&&!this.modal&&this.tool==='wall'){
         const plan=this.game.layWalls(d.wallPath)
         if(!plan.filled.length&&plan.reason)this.warn(plan.reason)
-        else if(plan.skipped.length)this.hud.notify('已跳过 '+plan.skipped.length+' 格　·　'+plan.reason,'warn')
-        else if(plan.detour)this.hud.notify('进攻路线延长 '+plan.detour+' 格','success',1600)
+        else if(!this.game.teaching){
+          if(plan.skipped.length)this.hud.notify('已跳过 '+plan.skipped.length+' 格　·　'+plan.reason,'warn')
+          else if(plan.detour)this.hud.notify('进攻路线延长 '+plan.detour+' 格','success',1600)
+        }
         this.handleEvents()
         this.save()
       }
@@ -537,7 +581,7 @@ export class Application {
     else if(!aborted&&!d.moved&&!this.modal){
       if(this.watch)this.lastMotion=performance.now()
       else if(d.button===2)this.cancel()
-      else if(d.button===0&&!d.orbit&&!d.pan)this.selectTile(this.pick(e.clientX,e.clientY),e.shiftKey)
+      else if(d.primary)this.selectTile(d.i,e.shiftKey)
     }
     if(e.pointerType==='touch'||e.clientX<0||e.clientY<0)this.pointer=null
     this.refreshHover(true)
@@ -556,8 +600,19 @@ export class Application {
   async command(id){
     const g=this.game,w=this.world,h=this.hud,i=this.selected
     this.lastMotion=performance.now()
-    if(['home','overview','topView','pitch'].includes(id))this.pipeCamera.interact()
+    if(['home','overview','topView','pitch'].includes(id)){
+      this.pipeCamera.interact()
+      this.cameraAdjusted=id!=='home'
+    }
     switch(id){
+      case 'menuAcademy':this.playAcademy();break
+      case 'menuCampaign':this.playCampaign();break
+      case 'menuDrill':this.startPractice();break
+      case 'menuNew':this.dialog('new');break
+      case 'returnTitle':this.openMenu();break
+      case 'titleSettings':this.dialog('settings');break
+      case 'titleSound':this.togglePref('sound');break
+      case 'titleHelp':this.dialog('manual');break
       case 'topView':w.toggleTopView();break
       case 'pitch':
         w.orbit(0,(w.pitch>1.14?.56:w.pitch<.76?.936:1.362)-w.pitch)
@@ -573,15 +628,14 @@ export class Application {
         break
       case 'watchSpeed':
       case 'speed':this.speed=this.speed%3+1;break
-      case 'home':w.center();break
-      case 'overview':w.overview(h.scale);break
+      case 'home':g.teaching?w.passView(h.scale):w.center();break
+      case 'overview':g.teaching?w.passView(h.scale):w.overview(h.scale);break
       case 'settings':this.dialog('settings');break
       case 'help':this.dialog('manual');break
       case 'sound':this.togglePref('sound');break
       case 'paths':this.togglePref('paths');break
       case 'pauseGrid':this.togglePref('grid');break
       case 'surface':this.exitDeck();break
-      case 'connect':
       case 'pipeLayer':
         if(this.underground)this.exitDeck()
         else this.enterDeck(g.plants.some(b=>b.i===i)?i:null)
@@ -589,6 +643,7 @@ export class Application {
       case 'pipeBend':this.vertical=!this.vertical;break
       case 'pipeCancel':this.cancelPipe();break
       case 'pipeRemove':
+        if(g.teaching)break
         this.erasing=id==='pipeRemove'&&!this.erasing
         this.vertical=false
         this.pipeAnchor=null
@@ -597,51 +652,24 @@ export class Application {
       case 'startWave':this.activateWave();break
       case 'dockToggle':this.togglePref('dockHidden');break
       case 'guideAdvance':{
-        if(!h.cue?.advance)return
-        if(g.lesson==='debrief'&&this.training?.guide){this.endPractice();return}
+        if(!g.teaching||!h.cue?.advance)break
+        if(g.lesson==='complete'){this.playCampaign();break}
+        if(this.paused&&['ready','detour','last'].includes(g.lesson))return this.warn('请先继续游戏')
         this.cancel()
         g.advanceGuide()
         this.save()
         break
       }
-      case 'guideSkip':
-        this.cancel()
-        g.skipGuide()
-        this.save()
+      case 'guideSkip':this.openMenu();break
+      case 'missionHead':if(!g.teaching)this.togglePref('folded');break
+      case 'objective':
+        if(this.training)this.endPractice()
         break
-      case 'guideLocate':{
-        this.pipeCamera.interact('pan')
-        h.locateGuide()
-        break
-      }
-      case 'missionHead':this.togglePref('folded');break
-      case 'objective':{
-        if(this.training&&!this.training.guide){this.endPractice();break}
-        if(h.cue?.advance)return this.command('guideAdvance')
-        if(g.lesson==='matrix'&&this.selected!==HOME){this.select(HOME);break}
-        if(g.teaching&&typeof h.cue?.target==='number')break
-        const goal=objective(g)
-        if(goal.tool==='pipe'){
-          this.enterDeck(goal.from)
-          break
-        }
-        if(this.underground){this.exitDeck();break}
-        if(goal.tool){
-          this.cancel()
-          this.setTool(goal.tool)
-          if(goal.ore&&!g.teaching){
-            const o=w.recommendedOre(goal.ore)
-            if(o&&!w.onScreen(X(o.i),Z(o.i)))w.panTo(X(o.i),Z(o.i))
-          }
-        }else if(g.teaching)break
-        else if(!g.wave)w.center()
-        else this.dialog('manual',2)
-        break
-      }
       case 'coreAccess':
       case 'openCore':
-      case 'reactorTag':this.select(HOME);break
+      case 'reactorTag':if(!g.teaching)this.select(HOME);break
       case 'foe':{
+        if(g.teaching)break
         const open=this.panel!=='wave'
         this.cancel()
         this.panel=open?'wave':null
@@ -660,7 +688,10 @@ export class Application {
       case 'repair':this.action(()=>g.repair());break
       case 'activeTool':this.cancel();break
       case 'newGame':this.dialog('new');break
-      case 'confirmNew':this.prefs.folded=false;this.prefs.dockHidden=false;this.savePrefs();this.replace(new Game(1+Math.floor(Math.random()*1e7)));break
+      case 'confirmNew':
+        if(g.teaching)this.playAcademy(true)
+        else this.playCampaign(true)
+        break
       case 'retry':{
         if(!g.checkpoint)return
         const retry=Game.from(g.checkpoint)
@@ -670,8 +701,6 @@ export class Application {
       }
       case 'endless':g.continueEndless();this.dialog(null);this.save();break
       case 'practice':this.startPractice();break
-      case 'replay':this.startPractice(true);break
-      case 'guideReturn':
       case 'returnGame':this.endPractice();break
       case 'fullscreen':
         try{
@@ -702,6 +731,7 @@ export class Application {
     else if(b.dataset.skill)this.action(()=>this.game.chooseSkill(this.selected,b.dataset.skill))
     else if(b.dataset.priority)this.action(()=>this.game.setPriority(this.selected,b.dataset.priority))
     else if(b.dataset.stock) {
+      if(this.game.teaching)return
       const open=this.panel!=='inventory'
       this.cancel()
       this.panel=open?'inventory':null
@@ -712,6 +742,15 @@ export class Application {
   }
   keyDown(e){
     if(e.ctrlKey||e.altKey||e.metaKey)return
+    if(this.inMenu&&!this.modal){
+      if(e.target instanceof HTMLButtonElement)return
+      if(e.repeat)return
+      if(e.code==='Enter'){e.preventDefault();byId(byId('titleScreen').classList.contains('campaignFirst')?'menuCampaign':'menuAcademy').click()}
+      else if(e.code==='KeyH')this.dialog('manual')
+      else if(e.code==='KeyM')this.togglePref('sound')
+      else if(e.code==='Escape')this.dialog('settings')
+      return
+    }
     if(e.code==='Escape'){
       e.preventDefault()
       if(this.modal)this.closeDialog()
@@ -755,7 +794,8 @@ export class Application {
     c.addEventListener('pointerleave',()=>{if(!this.drag){this.pointer=null;this.refreshHover(true)}})
     c.addEventListener('wheel',e=>{
       e.preventDefault()
-      if(this.modal)return
+      if(this.modal||this.inMenu)return
+      this.cameraAdjusted=true
       this.pipeCamera.interact('zoom')
       this.world.zoomBy(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?24:1),-340,340)*.00124),e.clientX,e.clientY)
       this.refreshHover(true)
@@ -773,11 +813,19 @@ export class Application {
       this.world.shadowDirty=true
       this.last=performance.now()
     })
-    window.addEventListener('pointerdown',()=>this.sound.unlock(),{capture:true})
+    window.addEventListener('pointerdown',e=>{
+      this.sound.unlock()
+      this.boardPointer=e.target===c
+    },{capture:true})
     window.addEventListener('keydown',e=>{this.sound.unlock();this.keyDown(e)})
     window.addEventListener('keyup',e=>this.keys.delete(e.code))
     window.addEventListener('blur',()=>this.keys.clear())
-    window.addEventListener('resize',()=>{this.world.resize();h.resize();h.update(true)})
+    window.addEventListener('resize',()=>{
+      this.world.resize();h.resize()
+      if(this.inMenu)frameTitle(this.world)
+      else if(this.game.teaching&&!this.cameraAdjusted&&!this.underground&&!this.pipeCamera.transition)this.world.passView(h.scale)
+      h.update(true)
+    })
     window.addEventListener('pagehide',()=>this.save())
     document.addEventListener('visibilitychange',()=>{
       this.last=performance.now()
@@ -787,6 +835,9 @@ export class Application {
       if(document.hidden)this.save()
     })
     root.addEventListener('click',e=>{
+      // A tap selects the structure at pointer-up. Some touch browsers
+      // then dispatch a compatibility click to the newly opened panel.
+      if(this.boardPointer&&e.detail)return
       if(e.target===byId('modal'))this.closeDialog()
       else this.button(e)
     })
@@ -813,6 +864,7 @@ export class Application {
   }
   moveCamera(dt){
     if(!this.keys.size||this.modal)return
+    this.cameraAdjusted=true
     this.pipeCamera.interact('pan')
     const held=(a,b)=>Number(this.keys.has(a)||this.keys.has(b))
     const pan=dt*674
@@ -822,7 +874,14 @@ export class Application {
   frame(now) {
     const dt=clamp((now-this.last)*.001,0,.32)
     this.last=now
-    if(!document.hidden&&!this.contextLost){
+    if(!document.hidden&&!this.contextLost&&this.inMenu){
+      if(!this.menuFrame||now-this.menuFrame>=(this.world.software?65:30)){
+        const delta=Math.min(.08,(now-(this.menuFrame||now))/1000)
+        this.menuFrame=now
+        this.sound.update(false,!!this.modal)
+        this.world.render(this.vista,this.prefs.reduced?0:delta*.64,{grid:false,showPaths:false,uiDelta:0,selected:null,hover:null,tool:null,preview:null})
+      }
+    }else if(!document.hidden&&!this.contextLost){
       const g=this.game
       const frozen=!!this.modal||this.paused
       if(!this.modal&&(!this.drag||this.cameraDrag))this.pipeCamera.update(dt)
@@ -841,8 +900,7 @@ export class Application {
         underground:this.underground?{anchor:this.pipeAnchor??this.drag?.pipeStart,hover:this.hover,preview:this.preview,erasing:this.erasing}:null,
         grid:this.underground||(!this.watch&&this.prefs.grid),showPaths:!this.watch&&!this.underground&&this.prefs.paths,uiDelta:dt,
         logistics:this.panel==='inventory',
-        guideTile:guided?.tool===this.tool?guided?.at:null,
-        hintOre:this.watch||g.teaching||this.prefs.folded||this.underground?null:this.hud.hintOre
+        guideTile:guided?.tool===this.tool?guided?.at:null
       })
       this.hud.update()
     }

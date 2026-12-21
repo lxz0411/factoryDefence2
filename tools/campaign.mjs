@@ -36,14 +36,14 @@ const plumbing={
 function supply(g){
   for(const i of g.terrain.keys()) if(g.terrain[i]==='cache'&&g.seen[i])g.collect(i)
 }
-function tutorial(g){
+function firstLine(g){
   const a=idOf(5,-2),f=idOf(3,-2)
   for(const error of [g.build(a,'mine'),g.build(f,'foundry'),g.layPipe(pipePath(a,f)).error,g.layPipe(pipePath(f,HOME)).error]){
     if(error)throw Error(error)
   }
-  for(let j=0;j<30/TICK&&g.phase==='tutorial';j++)g.step()
-  if(g.phase!=='prep')throw Error('No alloy arrived at the core')
-  g.skipGuide()
+  const before=g.stock.metal
+  for(let j=0;j<30/TICK&&g.stock.metal===before;j++)g.step()
+  if(g.stock.metal===before)throw Error('No alloy arrived at the core')
 }
 // Spend prep time on the towers covering the busiest turns. Later stages
 // reserve alloy for the next expansion, even if another refit could fit.
@@ -82,7 +82,7 @@ function refit(g,seconds){
 export function simulateCampaign(onPrepared){
   const game=new Game()
   const history=[]
-  tutorial(game)
+  firstLine(game)
   for(const orders of stages){
     for(const order of orders){
       const [type,x,z,level=1]=order.split(' ')

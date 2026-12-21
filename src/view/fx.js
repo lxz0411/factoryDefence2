@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {paintInvasion} from './invasion.js'
+import {PASS} from '../game/academy.js'
 import {PI,TAU} from './kit.js'
 import {towerSteps} from '../game/skills.js'
 import {X,Z,HOME,random,clamp,ORES,TYPES,BUGS,rangeOf,WEAPONS} from '../game/data.js'
@@ -169,6 +170,7 @@ export class FX{
       layer.reset(right,up)
     }
     this.baseFX(time,game,world)
+    if(game.teaching)this.passPerimeter(world)
     this.orders(game,world,time,ui)
     this.particles(time,world,game)
     this.effects(world,dt,ui.uiDelta??dt)
@@ -176,6 +178,26 @@ export class FX{
     light.end()
     haze.end()
     this.trail.end()
+  }
+  passPerimeter(w){
+    // Mark the northern edge without marking any undiscovered terrain.
+    const hud=this.trail
+    const n=PASS.top-.5,s=PASS.bottom+.5,l=PASS.left-.5,r=PASS.right+.5
+    const cyan=0x4ecbea,red=0xff5244,h=.065
+    const px=clamp(1.1/w.scale,.017,.075)
+    const line=(x,z,x2,z2,color,alpha,k=1)=>hud.line([x,h,z],[x2,h,z2],k*px,color,alpha)
+    for(const z of [n,s]){
+      const c=z===n?red:cyan
+      line(l,z,r,z,c,.45)
+      for(const x of [l,r]){
+        line(x,z,x+(x===l?.6:-.6),z,c,.9,2)
+        line(x,z,x,z+(z===n?.65:-.65),c,.9,2)
+      }
+    }
+    for(const x of [l,r]){
+      line(x,n,x,s,cyan,.32)
+      for(let j=1;j<s-n;j++)line(x,j+n,x+(x<0?-1:1)*(j%4?.08:.17),j+n,cyan,.6)
+    }
   }
   baseFX(t,g,w) {
     const {under,light,haze}=this
@@ -332,7 +354,7 @@ export class FX{
   orders(g,w,t,ui){
     const {under,light}=this
     const {tool,hover,selected,preview,showPaths}=ui
-    if(g.phase!=='tutorial'&&showPaths&&!g.ended&&!ui.logistics)paintInvasion(this,w,g,t,preview)
+    if(showPaths&&!g.ended&&!ui.logistics)paintInvasion(this,w,g,t,preview)
     const picked=hover!==null && hover!==undefined && g.seen[hover] && !g.ended
     const check=(i,col,h,r=.49)=>{
       const x=X(i),z=Z(i)
@@ -349,11 +371,8 @@ export class FX{
       check(i,col,.147,(mining?.675:.509)+wave(t*3)*.081)
       light.ring(x,.083,z,(mining?.622:.429)+wave(t*3)*.069,.029,col,.926,40)
       light.flat(x,.052,z,1.004,1.004,col,.164)
-    }else if(ui.hintOre && !tool&&selected===null) {
-      const target=w.recommendedOre(ui.hintOre)
-      if(target) check(target.i,0xffc276,.155,.68+wave(t*3)*.06)
     }
-    if(tool==='mine')for(const {i,type} of w.sources) if(g.phase!=='tutorial'&&ORES[type]) check(i,0x6df9cf,.184,.663)
+    if(tool==='mine'&&!g.teaching)for(const {i,type} of w.sources)if(ORES[type])check(i,0x6df9cf,.184,.663)
     if(preview?.skipped){
       for(const i of preview.skipped){
         if(!g.seen[i])continue

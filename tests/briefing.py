@@ -1,156 +1,167 @@
-"""Complete the guided mission from the actual UI, including touch and reloads."""
+"""Exercise title controls, independent saves and a mid-lesson reload in the offline game."""
 from pathlib import Path
-from playwright.sync_api import sync_playwright, expect
-import os, sys
+import os
+from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
 if os.name=='nt':
     os.environ.setdefault('PLAYWRIGHT_BROWSERS_PATH',str(Path.home()/'AppData/Local/ms-playwright'))
 
-def run(b,width,height,release=False):
-    touch=width<1000
-    page=b.new_page(viewport={'width':width,'height':height},is_mobile=touch,has_touch=True)
+def run(page):
     errors=[]
     page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-    page.set_default_timeout(30000)
+    page.set_default_timeout(35000)
+    page.goto((ROOT/'index.html').as_uri())
     loc=page.locator
-    spot=loc('#focusTarget')
-    mission=loc('#mission')
-    def shot(name):
-        if not touch:page.mouse.move(1,1)
-        page.screenshot(path=str(ROOT/'.checks'/f'lesson-{width}-{name}.png'))
-    def button(name):
-        if touch:loc('#'+name).tap()
-        else:loc('#'+name).click()
-    def locate():
-        page.wait_for_function('()=>!document.querySelector("#focusTarget").hidden||!document.querySelector("#guideLocate").hidden')
-        if loc('#guideLocate').is_visible():
-            button('guideLocate')
-        expect(spot).to_be_visible()
-    def visit(target):
-        if isinstance(target,int):locate()
-        expect(spot).to_have_attribute('data-target',str(target),timeout=12000)
-        expect(spot).to_be_visible()
-        expect(loc('#arrival')).to_be_hidden()
-        assert '倒计时' not in mission.inner_text()
-        point=spot.evaluate("""el=>{
-            const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2
-            const hit=document.elementFromPoint(x,y)
-            return [x,y,hit.closest('button')?.id||hit.id]
-        }""")
-        assert point[2]==('world' if isinstance(target,int) else target),(target,point)
-        if touch:page.touchscreen.tap(*point[:2])
-        else:page.mouse.click(*point[:2])
-        if target=='pipeLayer':expect(loc('#topView')).to_have_attribute('aria-pressed','true')
-    def cell(x,z):
-        visit(684+x+37*z)
-    def advance():
-        expect(loc('#guideAdvance')).to_be_visible()
-        button('guideAdvance')
-    try:
-        page.goto((ROOT/('index.html' if release else '.checks/playtest.html')).as_uri())
-        expect(loc('#guideSkip')).to_be_visible()
-        mr=mission.bounding_box()
-        assert mr['y']+mr['height']>.56*height and mr['y']+mr['height']<height,mr
-        if release:assert page.evaluate('typeof window.probe')=='undefined'
-        shot('hello')
-        visit('card-mine')
-        cell(5,-2)
-        visit('card-foundry')
-        cell(3,-2)
-        visit('pipeLayer')
-        cell(5,-2)
-        cell(3,-2)
-        cell(0,0)
-        expect(loc('#missionText')).to_contain_text('西侧敌袭',timeout=25000)
-        page.wait_for_timeout(550)
+    key=page.keyboard.press
+    click=lambda id:loc('#'+id).click()
+    def bank(course=False):
+        slot='ashen-orbit:'+('north-pass-v1' if course else 'campaign-v5')
+        return page.evaluate('key=>JSON.parse(localStorage.getItem(key))',slot)
+    def menu():
+        expect(loc('#titleScreen')).to_be_visible()
+        expect(loc('#mission')).to_be_hidden()
         expect(loc('#threat')).to_be_hidden()
-        shot('alarm')
-        if not touch:
-            page.keyboard.press('Enter')
-            expect(loc('#waveProgress')).to_be_hidden()
-        visit('card-gun')
-        cell(-2,1)
-        expect(loc('#missionText')).to_contain_text('弹药')
-        shot('empty')
-        visit('card-mine')
-        cell(-4,3)
-        visit('card-ammo')
-        cell(-3,3)
-        visit('pipeLayer')
-        cell(-4,3)
-        cell(-3,3)
-        shot('ammo')
-        cell(0,0)
-        expect(loc('#phase')).to_have_text('交战中',timeout=25000)
-        expect(loc('#wave')).to_have_text('01')
-        button('speed')
-        button('speed')
-        expect(loc('#missionText')).to_contain_text('多亏',timeout=45000)
-        expect(loc('#health')).to_have_text('1000 / 1000')
-        shot('thanks')
-        print('PASS',width,'paid lines, real first raid, full health and debrief',flush=True)
-        button('speed')
-        advance()
-        visit('card-beacon')
-        cell(-7,0)
-        expect(loc('#missionText')).to_contain_text('巢穴')
-        if loc('#guideLocate').is_visible():shot('locate')
-        locate()
-        expect(spot).to_have_attribute('data-target','671')
-        shot('nest')
-        if not touch:
-            page.reload()
-            expect(loc('#guideLocate')).to_be_visible()
-            locate()
-            expect(spot).to_have_attribute('data-target','671')
-        advance()
-        locate()
-        if not touch:
-            # A stray shortcut must not swallow the subsequent salvage tap.
-            page.keyboard.press('x')
-            expect(loc('#sell')).to_be_disabled()
-        shot('cache')
-        cell(-7,-4)
-        expect(loc('#amount-matrix')).to_have_text('1')
-        cell(0,0)
-        expect(loc('#upgrade.ready')).to_be_visible()
-        assert page.evaluate("""()=>{
-            const a=document.querySelector('#mission').getBoundingClientRect()
-            const b=document.querySelector('#inspect').getBoundingClientRect()
-            return b.bottom<=a.top||a.right<=b.left
-        }"""), 'Upgrade panel obscures the dialogue'
-        shot('upgrade')
-        visit('upgrade')
-        expect(loc('#amount-matrix')).to_have_text('0')
-        expect(loc('#coreLevel')).to_have_text('Lv.2')
-        expect(loc('#missionText')).to_contain_text('停产或停火')
-        shot('handoff')
-        advance()
-        expect(loc('#arrival')).to_be_visible()
-        expect(loc('#wave')).to_have_text('02')
-        expect(loc('#sell')).to_be_enabled()
-        expect(spot).to_be_hidden()
-        button('topView')
-        expect(loc('#topView')).to_have_attribute('aria-pressed','true')
-        shot('overhead')
-        button('topView')
-        expect(loc('#topView')).to_have_attribute('aria-pressed','false')
-        assert not errors,errors
-        print('PASS',width,'nest, cache, matrix, core, normal wave 2 clock, overhead controls',flush=True)
-    except Exception:
-        shot('error')
-        print('FAIL',width,mission.inner_text(),spot.get_attribute('data-target'),errors,flush=True)
-        if not release:print(page.evaluate('()=>[probe.game.lesson,probe.game.stock,probe.tool,probe.hover,probe.selected,probe.underground,probe.pipeAnchor]'),flush=True)
-        raise
-    finally:
-        page.close()
+        expect(loc('#tools')).to_be_hidden()
+        expect(loc('#titleScreen h1')).to_have_text('烬星防线')
+        assert page.evaluate('typeof window.probe')=='undefined'
+    def follow(target):
+        spot=loc('#focusTarget')
+        expect(spot).to_have_attribute('data-target',str(target))
+        expect(spot).to_be_visible()
+        x,y=spot.evaluate('e=>{let r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}')
+        page.mouse.click(x,y)
+    def check_title():
+        for selector in ('menuAcademy','menuCampaign','menuDrill','menuNew','titleSound','titleHelp','titleSettings'):
+            assert loc('#'+selector).evaluate('''el=>{
+                const r=el.getBoundingClientRect(),center=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+                return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&el.contains(center)
+            }'''),(page.viewport_size,selector)
+    menu()
+    assert bank() is None and bank(True) is None
+    expect(loc('#menuNew')).to_be_hidden()
+    key('p')
+    key('4')
+    key('Space')
+    click('titleSound')
+    expect(loc('#titleSound')).to_have_attribute('aria-pressed','false')
+    click('titleSettings')
+    expect(loc('#modal [data-setting=sound]')).not_to_be_checked()
+    click('resume')
+    click('titleHelp')
+    expect(loc('.guide')).to_contain_text('左键拖动旋转')
+    expect(loc('.guide')).to_contain_text('中键拖动平移')
+    key('Escape')
+    menu()
+    assert bank() is None and bank(True) is None
+    click('menuCampaign')
+    expect(loc('#arrival')).to_be_visible()
+    expect(loc('#mission')).to_be_hidden()
+    expect(loc('#guideLocate')).to_have_count(0)
+    key('4')
+    page.mouse.click(563,440)
+    expect(loc('#amount-metal')).to_have_text('355')
+    key('j')
+    key('v')
+    key('Escape')
+    click('returnTitle')
+    menu()
+    saved=bank()
+    assert len(saved['buildings'])==1 and saved['mode']=='campaign' and saved['lesson'] is None
+    assert saved['nextIn']>0 and saved['stock']['metal']==355
+    expect(loc('#menuCampaign b')).to_have_text('继续战役')
+    click('menuNew')
+    click('cancelNew')
+    expect(loc('#modal')).to_be_hidden()
+    menu()
+    for w,h in [(320,568),(390,844),(844,390),(768,1024),(1024,768),(1280,720),(1920,1080),(1440,900)]:
+        page.set_viewport_size({'width':w,'height':h})
+        page.wait_for_timeout(240)
+        check_title()
+    assert bank()==saved
+    print('PASS main menu actions and saved-game buttons at eight sizes, no simulation on title',flush=True)
+
+    click('menuAcademy')
+    expect(loc('#paths')).to_have_attribute('aria-pressed','true')
+    expect(loc('#dockToggle')).to_have_attribute('aria-expanded','true')
+    expect(loc('#amount-metal')).to_have_text('162')
+    follow('card-gun')
+    follow(500)
+    expect(loc('#focusTarget')).to_have_attribute('data-target','card-mine')
+    click('guideSkip')
+    menu()
+    expect(loc('#menuAcademy b')).to_have_text('继续教学')
+    assert bank()==saved
+    lesson=bank(True)
+    assert lesson['mode']=='academy' and len(lesson['buildings'])==1
+    click('menuDrill')
+    expect(loc('#wave')).to_have_text('15')
+    key('Escape')
+    click('returnGame')
+    menu()
+    assert bank(True)==lesson and bank()==saved
+    page.reload()
+    menu()
+    key('Enter')
+    expect(loc('#focusTarget')).to_have_attribute('data-target','card-mine')
+    expect(loc('#amount-metal')).to_have_text('102')
+    follow('card-mine')
+    follow(644)
+    follow('card-ammo')
+    follow(645)
+    follow('pipeLayer')
+    expect(loc('#topView')).to_have_attribute('aria-pressed','true')
+    follow(644)
+    follow(645)
+    page.reload()
+    menu()
+    assert len(bank(True)['pipes'])==1
+    click('menuAcademy')
+    follow('pipeLayer')
+    expect(loc('#topView')).to_have_attribute('aria-pressed','true')
+    follow(645)
+    follow(684)
+    expect(loc('#missionTitle')).to_have_text('全线供弹',timeout=19000)
+    click('guideAdvance')
+    page.wait_for_timeout(750)
+    follow(500)
+    follow('upgrade')
+    click('guideAdvance')
+    expect(loc('#amount-metal')).to_have_text('95')
+    click('guideSkip')
+    menu()
+    assert bank()==saved
+    click('menuCampaign')
+    expect(loc('#amount-metal')).to_have_text('355')
+    expect(loc('#mission')).to_be_hidden()
+    expect(loc('#paths')).to_have_attribute('aria-pressed','false')
+    expect(loc('#dockToggle')).to_have_attribute('aria-expanded','false')
+    assert bank()['buildings']==saved['buildings']
+    key('Escape')
+    click('returnTitle')
+    saved=bank()
+    click('menuAcademy')
+    expect(loc('#amount-metal')).to_have_text('95')
+    expect(loc('#missionText')).to_contain_text('钛金矿')
+    key('Escape')
+    click('newGame')
+    expect(loc('#modal')).to_contain_text('重玩北境隘口')
+    click('confirmNew')
+    expect(loc('#amount-metal')).to_have_text('162')
+    assert bank()==saved
+    click('guideSkip')
+    menu()
+    lesson=bank(True)
+    click('menuNew')
+    click('confirmNew')
+    expect(loc('#amount-metal')).to_have_text('415')
+    assert bank(True)==lesson and len(bank()['buildings'])==0
+    assert not errors,errors
+    print('PASS separate saves, industry checkpoint, manual restarts, preferences and drill isolation',flush=True)
 
 if __name__=='__main__':
-    with sync_playwright() as p:
-        b=p.chromium.launch(headless=True,args=['--enable-gpu' if os.name=='nt' else '--enable-unsafe-swiftshader'])
-        try:
-            sizes=[arg for arg in sys.argv[1:] if 'x' in arg] or ['1440x900','390x844','844x390','320x568']
-            for size in sizes:run(b,*map(int,size.split('x')),release='--release' in sys.argv)
-        finally:b.close()
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+        try:run(browser.new_page(viewport={'width':1440,'height':900}))
+        finally:browser.close()

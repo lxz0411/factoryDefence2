@@ -4,7 +4,7 @@ import {SKILLS,BRANCHES,TIERS} from './game/skills.js'
 import {TYPES,BUGS,ORES,PREP,WEAPONS,REPAIR} from './game/data.js'
 
 const drillButton=active=>active?
-  `<button id="returnGame" class="lightButton drillBtn">${icon('arrow')} 结束演练，返回战役</button>`:
+  `<button id="returnGame" class="lightButton drillBtn">${icon('arrow')} 结束演练，返回${active.menu?'主界面':'战役'}</button>`:
   `<button id="practice" class="lightButton drillBtn">${icon('defense')} 终局演练 <small>第 15 波 · 640 只敌人 · 保留战役存档</small>${icon('chevron')}</button>`
 export function manual(tab,images,training,game){
   const pulse=WEAPONS.pulse
@@ -18,8 +18,8 @@ export function manual(tab,images,training,game){
   }
   const pages=[
     ()=>[
-      item('01','搭建第一条合金产线','在金色钛金矿上部署采矿机，再在附近的空地建造合金炉。拖动地图寻找副官标记的地块。目标离开画面时，可点通讯框内的「定位目标」。'),
-      item('02','铺设地下管线','选择地下管线或按 P 进入俯视。依次点矿机、合金炉和核心，也可分别拖出两段管线。按住 Shift 拖动可平移地图。再按 P 返回原视角。'),
+      item('01','防守灰烬盆地','用鼠标左键拖动旋转镜头，中键拖动平移，滚轮缩放。红线标出来袭路线，守住地图中央的核心。开采钛金矿并送往合金炉，可持续获得建造和维修所需的合金。'),
+      item('02','铺设地下管线','选择地下管线或按 P 进入俯视。依次点矿机、合金炉和核心，也可分别拖出两段管线。按住鼠标中键拖动可平移地图。再按 P 返回原视角。'),
       item('03','部署机枪塔','沿红线架设机枪塔。再开采橙色赤铁矿，依次接通矿机、弹药厂和核心，机枪塔就能自动迎敌。蓝晶矿经发电站加工，可供电弧塔使用。'),
       item('04','探雾与扩张',`虫群从红色虚线标出的雾区来袭。沿路部署视野塔，找到虫巢，回收矩阵核心并升级基地。每波之间有 ${PREP} 秒整备，Enter 提前迎敌。按空格暂停后仍可建造、布墙和下达升级指令。恢复战斗后施工继续。`)
     ].join(''),
@@ -50,37 +50,36 @@ export function manual(tab,images,training,game){
       boss:'第 15 波的虫群首领，背甲中央有一只炽热的金色巨眼。在它的行进路线上布墙，配合高血量优先和轨道打击集中火力。'
     })[k])).join('')+'<p>第 1、4、7、10 波依次激活西、北、东、南虫巢。血量随波次增长，点开波次下方的情报可查看实际数值。</p>',
     ()=>`<div class="shortcuts">${[
-      ['移动镜头','W A S D / 左键拖动'],['缩放视角','滚轮 / 双指'],['旋转镜头','Q E / 中键拖动'],['回到基地','F'],
-      ['垂直俯视 / 恢复倾角','Y'],['切换俯角','R / 中键上下拖动'],['观战模式','C'],['全局视角','B'],['快速定位','点击雷达'],
-      ['替代中键转向','Alt + 左键拖动'],['布墙或铺管时移动','Shift + 左键拖动'],
+      ['移动镜头','W A S D / 中键拖动'],['缩放视角','滚轮 / 双指'],['旋转镜头','Q E / 左键拖动'],['回到基地','F'],
+      ['垂直俯视 / 恢复倾角','Y'],['切换俯角','R / 左键上下拖动'],['观战模式','C'],['全局视角','B'],['快速定位','点击雷达'],
+      ['布墙或铺管时转向','Alt + 左键拖动'],['布墙或铺管时移动','中键拖动'],
       ['选择建筑','1 至 9、0'],['查看地块','左键'],['取消选择','右键 / Esc'],['连续建造','按住 Shift'],
       ['收起 / 展开设施','J'],['切换地下管线','P'],['铺管时换拐角','R'],['升级建筑','U'],['拆建筑 / 管线','X'],['轨道打击','Z'],['显示路线','V'],['切换网格','G'],['提前迎敌','Enter'],
       ['战术暂停','空格'],['切换倍速','T'],['切换音效','M'],['指挥手册','H']
     ].map(([a,b])=>`<span>${a}<kbd>${b}</kbd></span>`).join('')}</div><p class="note">${icon('info')}触控设备可轻触建筑、拖动地图、双指缩放，点击底部建造提示即可取消当前工具。</p>`
   ]
-  const replay=training?'':`<button id="replay" class="lightButton drillBtn">${icon('factory')} 重温开局引导 <small>从开采到抵御虫群、探雾扩建 · 保留战役存档</small>${icon('chevron')}</button>`
-  return panelHeader('指挥手册','help')+`<div class="tabs">${['快速上手','工厂物流','防御部署','敌人图鉴','操作'].map((n,i)=>`<button class="${tab===i?'on':''}" data-manual="${i}">${n}</button>`).join('')}</div><div class="guide">${pages[tab]()}${tab===0?replay+drillButton(training):''}</div>`
+  return panelHeader('指挥手册','help')+`<div class="tabs">${['快速上手','工厂物流','防御部署','敌人图鉴','操作'].map((n,i)=>`<button class="${tab===i?'on':''}" data-manual="${i}">${n}</button>`).join('')}</div><div class="guide">${pages[tab]()}${tab===0&&!game?.teaching?drillButton(training):''}</div>`
 }
 
-export function settingsScreen(prefs,canSave,training){
+export function settingsScreen(prefs,canSave,training,menu=false,academy=false){
   const box=(k,s)=>`<label class="settingRow">${s}<input type="checkbox" data-setting="${k}" ${prefs[k]?'checked':''}></label>`
   const slider=(k,s)=>`<label class="settingRow">${s}<input type="range" min="0" max="100" step="5" data-setting="${k}" value="${prefs[k]}"></label>`
   return panelHeader('系统设置','gear')+`<div class="content">
     <label class="settingRow">画面质量<select data-setting="quality">${[['auto','自动'],['high','精细 · 辉光与阴影'],['low','流畅 · 精简光影']].map(([k,l])=>`<option value="${k}" ${prefs.quality===k?'selected':''}>${l}</option>`).join('')}</select></label>
     ${box('grid','地表网格')+box('labels','矿脉标记')+box('reduced','减少粒子与动态效果')+box('sound','游戏声音')+slider('sfx','战斗与交互音量')+slider('music','环境音乐音量')}
-    <p class="note">${icon('save')}${canSave?'游戏自动保存在当前浏览器。重新载入将继续最近进度。':'当前浏览器禁用了本地存储，关闭页面会丢失进度。'}</p>
-    ${drillButton(training)}
-    <div class="modalActions"><button class="lightButton" id="fullscreen">${icon(document.fullscreenElement?'shrink':'expand')}${document.fullscreenElement?'退出全屏':'进入全屏'}</button>${training?'':'<button class="lightButton danger" id="newGame">重新开局</button>'}</div>
-    <div class="modalActions"><button id="resume" class="primary">返回游戏</button></div></div>`
+    <p class="note">${icon('save')}${canSave?'游戏自动保存在当前浏览器。战役和教学关分别保存。':'当前浏览器禁用了本地存储，关闭页面会丢失进度。'}</p>
+    ${menu||academy?'':drillButton(training)}
+    <div class="modalActions"><button class="lightButton" id="fullscreen">${icon(document.fullscreenElement?'shrink':'expand')}${document.fullscreenElement?'退出全屏':'进入全屏'}</button>${training||menu?'':'<button class="lightButton danger" id="newGame">'+(academy?'重玩教学关':'重新开局')+'</button>'}</div>
+    <div class="modalActions">${menu?'':'<button id="returnTitle" class="lightButton">返回主界面</button>'}<button id="resume" class="primary">${menu?'关闭设置':'返回游戏'}</button></div></div>`
 }
 
 export function resultScreen(g,training) {
   const win=g.phase==='victory'
   if(training)return `<div class="content result ${win?'':'loss'}">${icon(win?'shield':'bug')}
-    <h2>${win?'演练成功':'演练结束'}</h2><p>${training.guide?'开局教学':'终局防守演练'}已结束，战役进度已保留。</p>
+    <h2>${win?'演练成功':'演练结束'}</h2><p>终局防守演练已结束，战役进度已保留。</p>
     <div class="resultStats"><span><strong>${g.kills-training.kills}</strong>击退虫群</span>
     <span><strong>${g.hp}</strong>核心耐久</span><span><strong>${g.waveStreak}</strong>最高连击</span></div>
-    <div class="modalActions"><button id="${training.guide?'replay':'practice'}" class="lightButton">再来一次</button><button id="returnGame" class="primary">返回战役</button></div></div>`
+    <div class="modalActions"><button id="practice" class="lightButton">再来一次</button><button id="returnGame" class="primary">返回${training.menu?'主界面':'战役'}</button></div></div>`
   return `<div class="content result ${win?'':'loss'}">${icon(win?'shield':'bug')}
     <h2>${win?'防线坚守成功':'核心已失守'}</h2>
     <p>${win?'十五波虫潮已被击退，前哨基地恢复通讯。':'第 '+g.wave+' 波突破了防线。可返回本波开始前重新布防。'}</p>
@@ -89,7 +88,7 @@ export function resultScreen(g,training) {
       <span><strong>${g.kills}</strong> 累计歼敌</span>
       <span><strong>${g.known.size} / 4</strong> 发现虫巢</span>
     </div>
-    <div class="modalActions"><button id="newGame" class="lightButton">重新开局</button>
+    <div class="modalActions"><button id="returnTitle" class="lightButton">主界面</button><button id="newGame" class="lightButton">重新开局</button>
       ${win?'<button id="endless" class="primary">继续无尽模式</button>':'<button id="retry" class="primary">重试本波</button>'}</div></div>`
 }
-export const newScreen=()=>`<div class="content"><h3>重新开始远征？</h3><p>这会覆盖当前存档，并重新生成外围地形和矿藏。</p><div class="modalActions"><button id="cancelNew" class="lightButton">取消</button><button id="confirmNew" class="primary">重新开局</button></div></div>`
+export const newScreen=academy=>academy?`<div class="content"><h3>重玩北境隘口？</h3><p>将重新开始三波教学，保留灰烬盆地战役存档。</p><div class="modalActions"><button id="cancelNew" class="lightButton">取消</button><button id="confirmNew" class="primary">重玩教学关</button></div></div>`:`<div class="content"><h3>重新开始远征？</h3><p>这会覆盖当前存档，并重新生成外围地形和矿藏。</p><div class="modalActions"><button id="cancelNew" class="lightButton">取消</button><button id="confirmNew" class="primary">重新开局</button></div></div>`

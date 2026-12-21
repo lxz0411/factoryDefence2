@@ -17,7 +17,7 @@ def run(t):
     loc=t.locator
     key=t.keyboard.press
     click=lambda id:loc('#'+id).click()
-    expect(loc('#guideSkip')).to_be_visible(timeout=55000)
+    expect(loc('#menuCampaign')).to_be_visible(timeout=55000)
     assert t.evaluate('typeof window.probe')=='undefined'
     def shot(name):
         t.mouse.move(5,10)
@@ -55,7 +55,7 @@ def run(t):
         assert int(loc('#amount-metal').inner_text())==before-cost
         if cost==100:shot('repair')
         click('dismiss')
-    click('guideSkip')
+    click('menuCampaign')
     key('Space')
     key('t')
     key('t')

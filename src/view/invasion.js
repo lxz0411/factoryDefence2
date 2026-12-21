@@ -1,5 +1,7 @@
 import {X,Z,clamp,NESTS,inside,idOf} from '../game/data.js'
 
+import {GATE} from '../game/academy.js'
+
 // Retain lane and distance along the complete path. The wave of light
 // crosses unseen stretches without starting a new flare at every fog edge.
 const trackCache=new WeakMap()
@@ -8,7 +10,7 @@ export function invasionTracks(paths,seen){
   if(cached?.seen===seen)return cached.tracks
   const tracks=[]
   for(const [lane,path] of paths.entries()){
-    const source=NESTS.find(n=>n.i===path[0])
+    const source=GATE.i===path[0]?GATE:NESTS.find(n=>n.i===path[0])
     let first=true
     for(let k=0;k<path.length;){
       if(!seen[path[k]]){k++;continue}

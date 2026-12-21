@@ -45,7 +45,8 @@ def run(page):
             return [k,Number(document.querySelector('#cap-'+k).textContent)]
         }))""")
 
-    wait("probe.game.phase==='tutorial'")
+    button('#menuCampaign').click()
+    wait("probe.game.phase==='prep'")
     expect(button('#amount-matrix')).to_have_text('0')
     assert capacity()==dict(metal=450,iron=0,crystal=0,titanium=0,ammo=36,power=60)
     for key,x,z in [('1',5,-2),('0',3,-2),('p',5,-2),(None,3,-2),(None,0,0)]:
@@ -53,8 +54,8 @@ def run(page):
             press(key)
         if key=='p':wait('probe.world.topView')
         cell(x,z)
-    wait("probe.game.phase==='prep'")
-    button('#guideSkip').click()
+    wait("probe.game.smelting")
+    press('p')
     wait('!probe.pipeCamera.transition')
     button('#card-arc').hover()
     expect(button('#tooltip')).to_contain_text('电弧塔')
@@ -91,6 +92,7 @@ def run(page):
     assert capacity()==dict(metal=480,iron=40,crystal=0,titanium=40,ammo=120,power=60)
     press('j')
     page.reload()
+    button('#menuCampaign').click()
     wait('probe.game.matrices===1')
     button('#coreAccess').click()
     expect(button('#inspect .panelHead')).to_contain_text('LV. 1')
@@ -137,6 +139,7 @@ def run(page):
         if w in (320,390,844):
             capture(str(w))
     page.reload()
+    button('#menuCampaign').click()
     wait('probe.game.coreLevel===2 && probe.game.matrices===0')
     wait('probe.world.matrixRail.visible && probe.world.dynamic.get("matrix").mesh.count===1')
     assert capacity()==expanded

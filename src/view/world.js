@@ -117,7 +117,7 @@ export class World{
       uGeo:{value:tex},uField:{value:fieldTexture(game)},tm:{value:0},
       uShadow:{value:this.shadowTarget.depthTexture},sun:{value:light},lightMatrix:{value:lightMatrix},
       pixel:{value:1/size},shadowOn:{value:1},thumb:{value:0},eye:{value:this.eye},
-      gridStrength:{value:1},ghost:{value:0},ghostTint:{value:new T.Vector3(.087,.86,.93)}
+      academy:{value:0},gridStrength:{value:1},ghost:{value:0},ghostTint:{value:new T.Vector3(.087,.86,.93)}
     }
     this.solid=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:solidFS})
     this.miniature=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:miniatureFS})
@@ -309,6 +309,7 @@ export class World{
   }
   reset(game) {
     this.current=game
+    this.u.academy.value=game.teaching?1:0
     this.revision=-1
     this.visionRevision=-1
     this.yaws.clear()
@@ -410,16 +411,6 @@ export class World{
     this.lastPick={x:px,y:py,i,t:this.t}
     return i
   }
-  recommendedOre(type){
-    let best=null,d=Infinity
-    for(const s of this.sources){
-      if(s.type!==type)continue
-      const x=X(s.i),z=Z(s.i)
-      const score=x*x+z*z+(this.onScreen(x,z)?0:SIZE*SIZE)
-      if(score<d){d=score;best=s}
-    }
-    return best
-  }
   onScreen(x,z,margin=0) {
     const dx=x-this.focusX,dz=z-this.focusZ
     return Math.abs(dx*this.right.x+dz*this.right.z)<=this.width/(2*this.scale)+margin&&
@@ -454,6 +445,25 @@ export class World{
     this.cameraUpdate()
     const b=this.unproject(px,py)
     this.panTo(this.focusX+a.x-b.x,this.focusZ+a.z-b.z)
+  }
+  passView(uiScale){
+    const units=this.width/uiScale,height=this.height/uiScale
+    const portrait=units<770
+    const nav=portrait?133:76
+    const narrow=this.width/this.height<.95
+    const dock=portrait?(height<1120?390:500):narrow?430:height<762?162:236
+    const available=Math.max(270,height-nav-dock)
+    // Fit the straight passage north-up. Leave room below the core for
+    // the pitch transition into the underground layer, even on a phone.
+    const size=Math.min(available/13.85,(narrow?units-24:Math.max(315,units-848))/9.8)
+    this.yaw=0
+    this.pitch=.875
+    this.zoom=1
+    this.cameraUpdate()
+    this.zoom=clamp(size*uiScale/this.scale,.355,2.4)
+    this.cameraUpdate()
+    const center=(nav+available*.5)*uiScale
+    this.panTo(0,-6+(this.height*.5-center)/(this.scale*Math.sin(this.pitch)))
   }
   center() {
     this.zoom=1
@@ -499,7 +509,7 @@ export class World{
       const n=Math.floor(r*6)
       const seed=912951+n*31825
       if(type==='ridge'){
-        this.staticBatch('ridge'+n,g=>ridge(g,seed)).add(x,0,z,a,.96+r*.135)
+        this.staticBatch('ridge'+n,g=>ridge(g,seed)).add(x,0,z,a,game.teaching?.805+r*.105:.96+r*.135)
       }else if(type==='ruins'){
         const [kind,angle]=relics.get(i)||[n,Math.floor(a/PI*2)*PI*.5]
         this.staticBatch('wreck'+kind,g=>wreck(g,921015+kind*791,kind)).add(x,0,z,angle,.949)

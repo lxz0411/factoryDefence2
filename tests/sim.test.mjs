@@ -148,7 +148,7 @@ test('unprotected core takes real damage and can fall, ending simulation',()=>{
   g.startWave()
   while(g.phase==='combat')g.step()
   assert.equal(g.hp,580)
-  assert.equal(objective(g).ore,'iron')
+  assert.equal(objective(g),null)
   g.startWave()
   tick(g,60)
   assert.equal(g.phase,'defeat')
@@ -156,16 +156,20 @@ test('unprotected core takes real damage and can fall, ending simulation',()=>{
   tick(g,10)
   assert.equal(g.time,t)
 })
-test('opening tasks respect players who build a power line before ballistic weapons',()=>{
+test('campaign players can start with an energy line and an arc without any lesson dependency',()=>{
   const g=isolated()
   build(g,'mine',4,1)
   build(g,'power',3,2)
   wire(g,idOf(4,1),idOf(3,2),HOME)
-  assert.equal(objective(g).tool,'arc')
+  assert.equal(objective(g),null)
+  tick(g,8)
+  assert.ok(g.stock.power>0)
   build(g,'arc',-2,0)
-  assert.equal(objective(g).num,5)
+  assert.equal(g.guns[0].type,'arc')
+  assert.equal(g.stock.ammo,0)
   g.sell(idOf(3,2))
-  assert.equal(objective(g).tool,'power')
+  assert.equal(g.supply().power.output,0)
+  assert.equal(objective(g),null)
 })
 
 test('installed pipes persist when a processor is removed or paused, but cannot deliver to a bare port',()=>{

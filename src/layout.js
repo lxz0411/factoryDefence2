@@ -1,3 +1,5 @@
+import {titleScreen} from './title.js'
+import {canRefit} from './game/academy.js'
 import {officer} from './officer.js'
 import {icon,stockIcon,brand,orbital} from './icons.js'
 import {processor,storage} from './game/pipes.js'
@@ -10,11 +12,12 @@ export const strikePrice=`<span>${stockIcon('ammo')}${pulse.ammo}</span><span>${
 export const hintButton=(id,glyph,hint,cls='',key='')=>`<button class="symbol ${cls}" id="${id}" aria-label="${hint}" data-hint="${hint}" ${key?'data-key="'+key+'"':''}>${icon(glyph)}</button>`
 export function layout(thumbs) {
   return `
+    ${titleScreen}
     <div id="film"></div>
     <header id="top">
       <div class="logo">${brand}<div><h1>烬星防线</h1><small>ASHEN ORBIT</small></div></div>
       <section id="resources" aria-label="库存和产量">
-        ${Object.entries(STOCK).map(([key,v])=>`<button class="stock" data-stock="${key}" style="--color:${v.color}">
+        ${Object.entries(STOCK).map(([key,v])=>`<button id="stock-${key}" class="stock" data-stock="${key}" style="--color:${v.color}">
           ${stockIcon(key)}<span class="stockData"><span class="stockName">${v.name}<span id="rate-${key}" class="rate"></span></span>
           <span class="stockCount"><strong id="amount-${key}">0</strong><small> / <span id="cap-${key}">0</span></small></span></span>
         </button>`).join('')}
@@ -45,6 +48,8 @@ export function layout(thumbs) {
       <span class="hpRail"><i id="hpFill"></i></span>
     </button>
     <div id="focusTarget" aria-hidden="true" hidden><span></span><i></i><i></i><i></i><i></i></div>
+    <div id="edgeHint" hidden>${icon('arrow')}<b></b></div>
+    <div id="passStatus" hidden><i></i><b>北境隘口</b><small>教学关</small><span id="passWave"></span></div>
     <aside id="mission" class="pane">
       <div id="tutorial" hidden>${officer}</div>
       <button id="missionHead">${icon('target')}<span id="missionLabel">开拓指令</span><span class="signalMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="stage"></span><span id="foldArrow">${icon('up')}</span></button>
@@ -52,10 +57,8 @@ export function layout(thumbs) {
         <strong id="missionTitle"></strong><span id="missionText" aria-live="polite"></span>
       </button>
       <div class="radioActions">
-        <button id="guideLocate" hidden>${icon('arrow')} 定位目标</button>
         <button id="guideAdvance" hidden><b></b>${icon('arrow')}</button>
-        <button id="guideSkip" hidden>跳过教学</button>
-        <button id="guideReturn" hidden>返回战役</button>
+        <button id="guideSkip" hidden>主界面</button>
       </div>
     </aside>
     <div id="streak" hidden>
@@ -105,9 +108,9 @@ export function layout(thumbs) {
           </div>
         </section>`).join('')}
       </div>
-      <div id="keyGuide"><span><b>W A S D</b> 移动</span><span>${icon('mouse')} 滚轮缩放</span><span>中键拖动转向</span><span>右键取消</span><span><b>B</b> 全局</span><span><b>C</b> 观战</span></div>
+      <div id="keyGuide"><span><b>W A S D</b> 移动</span><span>${icon('mouse')} 滚轮缩放</span><span>左键拖动转向</span><span>中键拖动平移</span><span>右键取消</span><span><b>B</b> 全局</span><span><b>C</b> 观战</span></div>
     </div>
-    <button id="pipeCancel" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">Shift + 左键拖动平移</span>${icon('close')}</button>
+    <button id="pipeCancel" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">中键拖动平移</span>${icon('close')}</button>
     <section id="utilities">
       <button id="orbital" data-tool="pulse" aria-label="轨道打击，消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能">
         ${orbital}<span><b>轨道打击</b><span id="strikeInfo">${strikePrice}</span></span><kbd>Z</kbd>
@@ -234,8 +237,9 @@ function controlsFor(g,b){
   let upgrade=''
   if(work)upgrade=`<div id="upgradeProgress" role="timer"><b>施工中　Lv.${b.level} → ${b.level+1}</b><span>${(Math.ceil(work.remaining*10)/10).toFixed(1)} 秒</span>
     <div class="progress"><i style="width:${100*(1-work.remaining/work.duration)}%"></i></div></div>`
-  else if(!choices&&!maxed&&!training)upgrade=`<button class="lightButton ${g.stock.metal<cost?'unaffordable':''}" id="upgrade" data-hint="${hint}" data-key="U">${icon('upgrade')} 升至 Lv.${b.level+1}<span>停机 ${upgradeTime(b)} 秒</span>${metal(cost)}</button>`
+  else if(!choices&&!maxed&&(!training||canRefit(g,b.i)))upgrade=`<button class="lightButton ${g.stock.metal<cost?'unaffordable':''}" id="upgrade" data-hint="${hint}" data-key="U">${icon('upgrade')} 升至 Lv.${b.level+1}<span>停机 ${upgradeTime(b)} 秒</span>${metal(cost)}</button>`
   else if(maxed&&!choices&&t.resource)upgrade=`<div class="master">${icon('check')} 已满级 · 3 项特化已激活</div>`
+  if(training)return upgrade
   return upgrade+`<div class="bActions">
     ${canToggle?`<button id="switchB" ${work?'disabled':''}>${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>`:''}
     <button id="recycle" ${g.canDismantle?'':'disabled'}>${icon('sell')}拆除 +${g.refund(b)}</button>
@@ -304,7 +308,7 @@ export function coreDetails(g,thumbs={}){
     ${gains('仓储容量',CORE_CAPACITY)+gains('生产效率',CORE_BONUS)+gains('防御塔攻击力',CORE_BONUS)}
     <div class="coreLoot">${stockIcon('matrix')}<div><b>矩阵核心 × ${g.matrices}</b><small>探索迷雾，回收遗落补给箱</small></div></div>
     <div class="coreSurvey">已建设施 ${g.buildings.size} <span>视野覆盖 ${Math.round(100*g.seen.reduce((a,b)=>a+b,0)/g.seen.length)}%</span></div>`
-  const controls=`${g.teaching&&g.lesson!=='matrix'?'':`<button id="upgrade" class="lightButton coreUpgrade ${ready?'ready':''}" aria-label="核心升至 ${level+1} 级，消耗 ${cost} 合金和 1 枚矩阵核心" data-key="U" data-hint="${!g.matrices?'在遗落补给箱中寻找矩阵核心':ready?'升级核心基地':'需要更多合金'}">
+  const controls=`${g.teaching?'':`<button id="upgrade" class="lightButton coreUpgrade ${ready?'ready':''}" aria-label="核心升至 ${level+1} 级，消耗 ${cost} 合金和 1 枚矩阵核心" data-key="U" data-hint="${!g.matrices?'在遗落补给箱中寻找矩阵核心':ready?'升级核心基地':'需要更多合金'}">
     ${icon('upgrade')} 升至 Lv.${level+1}<span class="price ${g.stock.metal<cost?'missing':''}">${stockIcon('metal')}${cost}</span>
     <span class="price ${g.matrices?'':'missing'}" aria-label="1 枚矩阵核心">${stockIcon('matrix')}1</span></button>`}
     ${g.hp<MAX_HP||g.repairCD>0?`<button class="lightButton" id="repair" ${g.repairCD>0?'disabled':''} data-hint="冷却 ${REPAIR.cooldown} 秒，每次修复后费用增加 ${REPAIR.increment} 合金">

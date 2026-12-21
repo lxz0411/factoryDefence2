@@ -17,7 +17,7 @@ const input=[mine,corner,plant],output=[plant,at(-2,2),at(-2,1),port]
 function pair(g){return [build(g,mine,'mine'),build(g,plant,'ammo')]}
 
 test('the first assault is automatic, resumes on the same tick and can be advanced once',()=>{
-  const g=isolated()
+  const g=new Game()
   assert.equal(g.nextIn,90)
   tick(g,89)
   const h=Game.from(g.save())
@@ -55,7 +55,8 @@ test('two paid stages are required and raw ore can never be banked in the core',
   assert.equal(g.stock.iron,0)
   assert.equal(g.stock.ammo,0)
   assert.equal(g.packets.length,0)
-  assert.equal(objective(g).tool,'pipe')
+  assert.equal(objective(g),null)
+  assert.equal(m.linked,false)
   link(g,mine,at(-4,2),at(-4,1),at(-4,0),at(-3,0),at(-2,0),at(-1,0))
   tick(g,5)
   assert.equal(m.done,0)
@@ -148,7 +149,6 @@ test('a player-built titanium line only earns alloy through a smelter and a retu
   assert.equal(g.smelting,true)
   tick(g,12)
   assert.ok(g.stock.metal>money)
-  g.skipGuide()
   g.toggle(b)
   assert.equal(g.smelting,false)
 })

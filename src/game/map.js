@@ -105,7 +105,7 @@ function spaceCaches(map,basin,{cacheSites,occupied,seen,collected=[]}){
   for(const i of keep)map[i]='cache'
 }
 
-export function visionFor(buildings,exclude=-1) {
+export function visionFor(buildings,exclude=-1,baseRange=RANGE) {
   const seen=new Uint8Array(TOTAL)
   const reveal=(i,r)=>{
     const bound=Math.ceil(r)
@@ -115,7 +115,7 @@ export function visionFor(buildings,exclude=-1) {
         if(dist2(i,j)<=r*r) seen[j]=1
       }
   }
-  reveal(HOME,RANGE)
+  reveal(HOME,baseRange)
   // Only relays reachable from the reactor can project vision. Two isolated
   // towers must not be able to sustain each other after an earlier sale.
   const pending=[...buildings.values()].filter(b=>b.type==='beacon'&&b.i!==exclude)

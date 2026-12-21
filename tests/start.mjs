@@ -8,9 +8,10 @@ export function onboard(g=new Game(),f=furnace) {
   assert.equal(g.build(gold,'mine'),null)
   assert.equal(g.build(f,'foundry'),null)
   for(const path of [pipePath(gold,f),pipePath(f,HOME)])assert.equal(g.layPipe(path).error,null)
-  for(let i=0;i<30/TICK&&g.phase==='tutorial';i++)g.step()
+  const paid=g.stock.metal
+  for(let i=0;i<30/TICK&&g.stock.metal===paid;i++)g.step()
+  assert.ok(g.stock.metal>paid)
   assert.equal(g.phase,'prep')
-  g.skipGuide()
   return g
 }
 

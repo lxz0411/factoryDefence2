@@ -1,82 +1,120 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Game} from '../src/game/sim.js'
-import {gold,furnace} from './start.mjs'
-import {HOME,idOf,FIRST_PREP} from '../src/game/data.js'
-import {pipePath} from '../src/game/pipes.js'
+import {Game,objective} from '../src/game/sim.js'
+import {HOME} from '../src/game/data.js'
+import {GATE,POSTS as p} from '../src/game/academy.js'
+import {gesturePath} from '../src/game/pipes.js'
 import {guideCue} from '../src/guide.js'
-function setup(){
-  const game=new Game()
-  return {game,tool:null,pipeAnchor:null,prefs:{dockHidden:false},underground:false}
+
+function cue(game,extra={}){
+  return guideCue({game,tool:null,underground:false,selected:null,prefs:{},...extra})
 }
-function assertTarget(a,target){
-  const cue=guideCue(a)
-  assert.equal(cue.target,target)
-  assert.doesNotMatch(cue.text,/敌袭|波次|倒计时|教学|不会|提前迎敌/)
-  assert.equal(a.game.nextIn,null)
+function deploy(g){
+  const o=objective(g)
+  assert.equal(g.build(o.at,o.tool),null)
 }
-test('guide follows each actual choice, not elapsed time, and only reports a threat on delivery',()=>{
-  const a=setup(),g=a.game
-  assertTarget(a,'card-mine')
-  a.tool='mine'
-  assertTarget(a,gold)
-  g.build(gold,'mine')
-  a.tool=null
-  assertTarget(a,'card-foundry')
-  a.tool='foundry'
-  assertTarget(a,furnace)
-  g.build(furnace,'foundry')
-  a.tool=null
-  assertTarget(a,'pipeLayer')
-  a.underground=true
-  assertTarget(a,gold)
-  a.pipeAnchor=gold
-  assertTarget(a,furnace)
-  g.layPipe(pipePath(gold,furnace))
-  a.pipeAnchor=furnace
-  assertTarget(a,HOME)
-  g.layPipe(pipePath(furnace,HOME))
-  a.pipeAnchor=null
-  for(let j=0;j<900&&g.phase==='tutorial';j++){
-    const cue=guideCue(a)
-    assert.ok([gold,furnace,HOME].includes(cue.target))
-    assertTarget(a,cue.target)
-    g.step()
-  }
-  a.underground=false
-  assert.equal(g.nextIn,null)
-  const warning=guideCue(a)
-  assert.equal(warning.alert,true)
-  assert.match(warning.text,/指挥官！.*西侧.*敌袭/)
-  assert.equal(warning.target,'card-gun')
-  assert.equal(g.startWave(),false)
-  g.skipGuide()
-  assert.equal(g.nextIn,FIRST_PREP)
+function connect(g){
+  const {from,to}=objective(g)
+  assert.equal(g.layPipe(gesturePath(g,from,to)).error,null)
+}
+function awaitLesson(g,next){
+  for(let i=0;i<1600&&g.lesson!==next;i++)g.step()
+  assert.equal(g.lesson,next)
+}
+test('only North Pass uses prompts, including after migration and at a campaign checkpoint',()=>{
+  const g=new Game()
+  assert.equal(cue(g),null)
   g.startWave()
-  assert.equal(guideCue(a),null)
+  assert.equal(cue(g),null)
+  assert.equal(cue(Game.from(g.checkpoint)),null)
+  assert.equal(cue(Game.from(g.save())),null)
 })
-test('reopens the dock, recovers from erase mode and tracks a nonstandard furnace on reload',()=>{
-  const a=setup(),g=a.game
-  a.prefs.dockHidden=true
-  assertTarget(a,'dockToggle')
-  const alt=idOf(2,-3)
-  assert.equal(g.build(gold,'mine'),null)
-  assert.equal(g.build(alt,'foundry'),null)
-  a.game=Game.from(g.save())
-  assertTarget(a,'dockToggle')
-  a.underground=true
-  a.erasing=true
-  assertTarget(a,'pipeRemove')
-  a.erasing=false
-  a.pipeAnchor=gold
-  assertTarget(a,alt)
-  a.pipeAnchor=idOf(3,1)
-  assertTarget(a,'pipeCancel')
-  a.pipeAnchor=alt
-  assertTarget(a,gold)
-  a.game.layPipe(pipePath(alt,gold))
-  a.pipeAnchor=null
-  assertTarget(a,alt)
-  a.game.sell(alt)
-  assertTarget(a,'surface')
+test('the caller highlights the exact next card, terrain cell or paid port and recovers when the dock is closed',()=>{
+  const g=Game.academy()
+  assert.match(cue(g).text,/虫群/)
+  assert.equal(cue(g,{prefs:{dockHidden:true}}).target,'dockToggle')
+  for(const [type,i] of [['gun',p.gun],['mine',p.iron],['ammo',p.ammo]]){
+    assert.equal(cue(g).target,'card-'+type)
+    assert.equal(cue(g,{tool:type}).target,i)
+    assert.equal(cue(g,{tool:type,prefs:{dockHidden:true}}).target,i)
+    assert.equal(cue(g,{paused:true}).target,'card-'+type)
+    if(type==='mine')assert.match(cue(g).text,/还没有弹药/)
+    deploy(g)
+  }
+  const deck={underground:true}
+  assert.equal(cue(g).target,'pipeLayer')
+  assert.equal(cue(g,deck).target,p.iron)
+  assert.equal(cue(g,{...deck,drag:{pipeStart:p.iron}}).target,p.ammo)
+  assert.equal(cue(g,{...deck,pipeAnchor:p.ammo}).target,p.iron)
+  connect(g)
+  const h=Game.from(g.save())
+  assert.equal(cue(h).target,'pipeLayer')
+  assert.equal(cue(h,deck).target,p.ammo)
+  assert.equal(cue(h,{...deck,pipeAnchor:p.ammo}).target,HOME)
+  connect(h)
+  assert.equal(cue(h,deck).target,'surface')
+  assert.equal(cue(h,{paused:true}).target,'pauseNote')
+  awaitLesson(h,'supply')
+  assert.equal(cue(h).target,'stock-ammo')
+  assert.match(cue(h).text,/自动分配/)
+})
+test('the officer waits for real deliveries, work, both walls and an explicit first specialization',()=>{
+  let g=Game.academy()
+  deploy(g);deploy(g);deploy(g);connect(g);connect(g)
+  awaitLesson(g,'supply')
+  g.advanceGuide()
+  const gun={selected:p.gun}
+  assert.equal(cue(g).target,p.gun)
+  assert.equal(cue(g,gun).target,'upgrade')
+  assert.equal(g.upgrade(p.gun),null)
+  assert.equal(cue(g).target,'stock-metal')
+  assert.match(cue(g).advance,/90/)
+  g.advanceGuide()
+  for(const [tool,at] of [['mine',p.titanium],['foundry',p.foundry]]){
+    assert.equal(cue(g).target,'card-'+tool)
+    assert.equal(cue(g,{tool}).target,at)
+    deploy(g)
+  }
+  connect(g);connect(g)
+  awaitLesson(g,'forged')
+  assert.match(cue(g).text,/建造设施和防御塔、升级设备、修复核心/)
+  g.advanceGuide()
+  assert.equal(cue(g).target,p.gun)
+  g.upgrade(p.gun)
+  assert.equal(cue(g,gun).target,null)
+  assert.equal(cue(g,{paused:true}).target,'pauseNote')
+  awaitLesson(g,'ready')
+  assert.match(cue(g).text,/笔直/)
+  g.advanceGuide()
+  assert.equal(cue(g).target,null)
+  awaitLesson(g,'scout')
+  assert.equal(cue(g).target,'card-beacon')
+  assert.equal(cue(g,{tool:'beacon'}).target,p.beacon)
+  assert.equal(cue(g,{prefs:{dockHidden:true}}).target,'dockToggle')
+  deploy(g)
+  assert.equal(cue(g).target,GATE.i)
+  assert.match(cue(g).text,/虫巢.*16 只.*防护墙/)
+  assert.equal(cue(g).advance,'布置防护墙')
+  g.advanceGuide()
+  assert.equal(cue(g).target,'card-wall')
+  for(const at of p.gaps){
+    assert.equal(cue(g,{tool:'wall'}).target,at)
+    deploy(g)
+  }
+  assert.match(cue(g).text,/12 格.*27 格/)
+  g.advanceGuide()
+  awaitLesson(g,'elite')
+  assert.equal(cue(g).target,p.gun)
+  assert.match(cue(g).text,/高威胁/)
+  assert.equal(cue(g,gun).target,'upgrade')
+  g.upgrade(p.gun)
+  for(let i=0;i<200;i++)g.step()
+  g=Game.from(g.save())
+  assert.equal(cue(g).target,p.gun)
+  assert.equal(cue(g,gun).target,'skillOptions')
+  g.chooseSkill(p.gun,'pierce')
+  g.advanceGuide()
+  awaitLesson(g,'complete')
+  assert.equal(cue(g).advance,'前往灰烬盆地')
+  assert.equal(cue(g,{campaign:new Game()}).advance,'前往灰烬盆地')
 })

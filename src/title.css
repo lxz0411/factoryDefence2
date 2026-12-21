@@ -1,0 +1,84 @@
+/* The launch screen is composited above a live, isolated Three.js diorama. */
+#hud.menu> :not(#titleScreen,#modal,#notifications){display:none!important}
+#titleScreen{position:absolute;inset:0;overflow:hidden;pointer-events:auto;isolation:isolate;--rim:#8ce8ff;--padding:5%;background:linear-gradient(90deg,#030b15fc 0%,#05101eeb 17%,#051222a0 35%,transparent 62%),linear-gradient(#03111ec4,transparent 32%,transparent 70%,#030d19dc);box-shadow:inset 0 0 180px #020b15c9}
+.titleGrid{position:absolute;inset:0;z-index:-1;opacity:.3;background-image:linear-gradient(0deg,#80edff22 1px,transparent 1px),linear-gradient(90deg,#80edff22 1px,transparent 1px);background-size:56px 56px;mask-image:linear-gradient(96deg,black,transparent 57%)}
+#titleScreen:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 67% 46%,#0de1ff15,transparent 36%),linear-gradient(118deg,transparent 12%,#11557d15 12.05%,transparent 37%)}
+.titleNav,#titleScreen footer{position:absolute;left:var(--padding);right:var(--padding);display:flex;align-items:center;justify-content:space-between}
+.titleNav{top:5%;height:50px}
+.titleNav nav{display:flex;gap:14px}
+.titleNav button{display:flex;min-width:46px;height:44px;padding:0 14px;border:1px solid #b7e5ff47;background:#051322bc;border-radius:4px;color:#c9e8f7;font-size:15px;gap:10px}
+.titleNav button:hover,.operations button:hover{border-color:#94efff;box-shadow:0 0 25px #4cbfea3e}
+.titleStation{display:flex;align-items:center;gap:15px;font:600 17px var(--cn);letter-spacing:4px}
+.titleStation svg{width:60px;height:54px}
+.titleStation small{display:block;color:#84c6e2;font:500 10px var(--font);letter-spacing:1.25px;margin-top:5px}
+.titleContent{position:absolute;left:8%;top:49.6%;transform:translateY(-50%);width:37%;display:grid;gap:clamp(37px,5.2vh,67px)}
+.titleLogo{width:100%;filter:drop-shadow(0 5px 25px #58c7ff22)}
+.titleLogo h1{display:inline-block;line-height:1.12;font-family:"Microsoft YaHei",var(--cn);font-weight:900;font-size:min(6.9vw / var(--unit,1),113px);font-style:normal;transform:skew(-10deg);letter-spacing:.055em;white-space:nowrap;-webkit-text-stroke:.005em currentColor;text-shadow:0 .042em 0 #72acce55}
+.titleLogo h1 span{color:#91ebff}
+.logLine{display:flex;align-items:center;white-space:nowrap;gap:17px;font:600 19px var(--font);letter-spacing:9.5px;color:#9deaff;margin:0 0 15px 9px}
+.logLine i:first-child{width:23px;height:14px;transform:skew(-24deg);background:repeating-linear-gradient(90deg,#ffb354 0 5px,transparent 5px 8px)}
+.logLine i:last-child{background:linear-gradient(90deg,#82dcea,transparent);height:1px;width:23%}
+.operations{display:flex;flex-direction:column;width:min(396px,90%);gap:13px}
+.operations button{min-height:76px;padding:0 27px 0 24px;display:flex;gap:21px;color:#deeffa;background:linear-gradient(106deg,#163149ed,#0c1d2ff0);border:1px solid #91cbea46;border-left:3px solid #78b6d6;transition:transform .2s,background .2s;clip-path:polygon(0 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%)}
+.operations button:hover{transform:translateX(6px);background:#193e58}
+.operations button>.ico:first-child{width:29px;height:29px}
+.operations button>.ico:last-child{margin-left:auto;width:21px;height:21px}
+.operations button span{text-align:left;display:grid;gap:3px}
+.operations button b{font:700 22px var(--cn);letter-spacing:2px}
+.operations button small{font:500 13px var(--cn);color:#9abdd2;letter-spacing:1px}
+#titleScreen:not(.campaignFirst) #menuAcademy,#titleScreen.campaignFirst #menuCampaign{order:-1;color:#06192a;border-color:#b3fafa;background:linear-gradient(100deg,#a2fff7,#65dcff 70%,#44bcea);box-shadow:inset 0 0 20px #dafdff63}
+#titleScreen:not(.campaignFirst) #menuAcademy small,#titleScreen.campaignFirst #menuCampaign small{color:#13516b}
+#menuNew{align-self:flex-start;min-height:32px;border:none;background:transparent;color:#b1ccdf;font-size:15px;box-shadow:none;gap:7px;padding:0 4px}
+#menuNew:hover{color:#fff}
+#menuNew>.ico{width:15px;height:15px}
+.astro,.titleDust{pointer-events:none;position:absolute}
+.astro{width:min(51%,95vh);top:51%;left:69.5%;transform:translate(-50%,-50%);color:#86e4ff;opacity:.45;filter:drop-shadow(0 0 3px #53ccff66)}
+.rotor{animation:orbitRing 140s linear infinite}
+@keyframes orbitRing{to{transform:rotate(360deg)}}
+.titleDust{inset:0;overflow:hidden}
+.titleDust i{position:absolute;bottom:-20px;border-radius:100%;width:var(--dot);height:var(--dot);background:#ffcc7a;box-shadow:0 0 6px 1px #ff812b;animation:driftAsh var(--cycle) linear infinite;opacity:0}
+@keyframes driftAsh{0%{opacity:0}20%{opacity:.85}90%{opacity:.25}100%{transform:translate(200px,-120vh);opacity:0}}
+.reduced :is(.rotor,.titleDust i){animation:none}
+.reduced .operations button:hover{transform:none}
+.titleMark{position:absolute;right:var(--padding);bottom:13%;display:flex;align-items:center;gap:12px;letter-spacing:2px;font-size:15px;color:#d3e5f1;text-shadow:0 1px 6px #000}
+.titleMark i{width:37px;height:1px;background:#92def9}
+.titleMark>b{font-weight:500;color:#86f6d8}
+.titleMark span{display:flex;align-items:center;gap:9px}
+.titleMark span b{color:#ffc175;font-size:18px}
+.titleMark .ico{width:17px;height:17px;color:var(--cyan)}
+#titleScreen footer{bottom:4%;border-top:1px solid #a3dfff36;padding-top:16px;color:#b1c8d9;font:400 13px var(--font);letter-spacing:2px}
+#titleScreen footer span{display:flex;align-items:center;gap:10px}
+#titleScreen footer i{width:7px;height:7px;background:#6fffe8;box-shadow:0 0 9px #00ffd9;border-radius:50%}
+#titleScreen footer b{font:400 13px var(--cn)}
+#titleScreen footer em{color:#fcac4e}
+#hud.short .titleContent{gap:22px;top:50.6%}
+.short .titleLogo h1{font-size:76px}
+.short .operations button:not(#menuNew){min-height:65px}
+.short .titleNav{top:3%}
+.short #titleScreen footer{bottom:3%;padding-top:9px}
+.short .operations{gap:9px}
+.short .logLine{font-size:16px;margin-bottom:9px}
+.narrow .titleContent{left:6%;width:45%}
+#hud.tallTitle .titleContent{display:contents}
+.tallTitle .titleLogo{position:absolute;left:50%;transform:translateX(-50%);top:10.5%;width:max-content;text-align:center}
+.tallTitle .titleLogo h1{font-size:min(13.2vw / var(--unit),84px)}
+.tallTitle .logLine{font-size:15px;justify-content:center;letter-spacing:8px;margin:0 0 9px}
+.tallTitle .logLine i{width:22px}
+.tallTitle .titleNav{top:2%;height:53px}
+.tallTitle .titleStation span,.tallTitle .titleNav button span,.tallTitle .titleMark{display:none}
+.tallTitle .titleNav button{width:52px;height:52px}
+.tallTitle .titleNav .ico{width:24px;height:24px}
+.tallTitle .operations{position:absolute;bottom:10%;width:min(80%,468px);left:50%;transform:translateX(-50%);gap:11px}
+.tallTitle .operations button:not(#menuNew){min-height:74px}
+.tallTitle #titleScreen{background:linear-gradient(#041321f7,#041321c4 18%,transparent 33%,transparent 47%,#031423d9 76%,#03121cee)}
+.tallTitle .astro{width:97%;left:50%;top:42%;max-height:50%}
+.tallTitle #titleScreen footer{bottom:2%}
+.tallTitle #menuNew{align-self:center;font-size:16px}
+.tallTitle .titleDust{mask-image:linear-gradient(transparent,black 20%,black 70%,transparent)}
+@media(max-aspect-ratio:19/20) and (min-aspect-ratio:13/20){
+  .tallTitle .operations{bottom:8%}
+  .tallTitle .operations button:not(#menuNew){min-height:65px}
+  .tallTitle .titleLogo{top:9%}
+  .tallTitle .titleLogo h1{font-size:63px}
+  .tallTitle .astro{top:42%;width:87%}
+}

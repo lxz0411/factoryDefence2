@@ -24,9 +24,6 @@ def run(page):
         button(sel).click()
 
     def tile(x, z, height=0):
-        if button('#guideLocate').is_visible():
-            click('#guideLocate')
-            expect(button('#focusTarget')).to_be_visible()
         v = page.evaluate('''([x,z,h])=>{
           const p=probe.world.project(x,h,z)
           if(document.elementFromPoint(p.x,p.y).id!=="world")throw Error("Covered cell "+x+","+z)
@@ -45,24 +42,28 @@ def run(page):
         return page.evaluate('''()=>{let b=probe.game.guns[0]
           return [b.level,b.done,b.upgrade?.remaining,b.skills,probe.game.status(b)]}''')
 
-    click('#objective')
+    click('#menuCampaign')
+    click('#card-mine')
     tile(5,-2)
-    click('#objective')
+    click('#card-foundry')
     tile(3,-2)
-    click('#objective')
-    wait('probe.underground && probe.pipeAnchor!=null && probe.world.topView')
+    click('#pipeLayer')
+    wait('probe.underground && probe.world.topView')
+    tile(5,-2)
     tile(3,-2)
     wait('probe.game.pipes.size===2')
     click('#dockToggle')
     wait('document.querySelector("#tools").inert')
     page.reload()
-    wait('probe.game.phase==="tutorial" && probe.game.pipes.size===2 && probe.game.nextIn===null')
+    click('#menuCampaign')
+    wait('probe.game.phase==="prep" && probe.game.pipes.size===2 && probe.game.nextIn>0')
     expect(button('#dockToggle')).to_have_attribute('aria-expanded','false')
-    click('#objective')
+    key('p')
     wait('probe.world.topView')
+    tile(3,-2)
     tile(0,0)
-    wait('probe.game.phase==="prep" && !probe.underground')
-    click('#guideSkip')
+    wait('probe.game.smelting')
+    key('p')
     wait('!probe.pipeCamera.transition')
     key('f')
     key('j')
@@ -96,7 +97,7 @@ def run(page):
     tile(-2,0)
     tile(-2,0,.45)
     wait('probe.game.guns.length===1 && probe.selected===682')
-    print('PASS reload in tutorial, dock preference, guided taps and an electrical opening',flush=True)
+    print('PASS campaign reload, dock preference, factory taps and an electrical opening',flush=True)
 
     # A prepaid construction must survive pausing and a full reload.
     click('#upgrade')
@@ -109,6 +110,7 @@ def run(page):
     assert tower()==frozen
     shot('stopped')
     page.reload()
+    click('#menuCampaign')
     wait('probe.game.guns[0].level===2')
     assert tower()[1]==0
     tile(-2,0,.45)
@@ -120,6 +122,7 @@ def run(page):
     click('#dismiss')
     expect(button('.signal.choice[data-choice="682"]')).to_be_visible()
     page.reload()
+    click('#menuCampaign')
     wait('probe.game.guns[0].level===3')
     click('.signal.choice[data-choice="682"]')
     expect(button('#skillOptions')).to_be_visible()
@@ -154,6 +157,7 @@ def run(page):
     assert stopped[0]==4 and stopped[2]>0 and stopped[-1]=='upgrading'
     shot('cross-wave')
     page.reload()
+    click('#menuCampaign')
     wait('probe.paused && probe.game.phase==="combat"')
     assert tower()==stopped
     key('Space')

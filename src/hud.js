@@ -1,3 +1,4 @@
+import {fillTitle} from './title.js'
 import {guideCue,moveFocus} from './guide.js'
 import {Signals} from './signals.js'
 import {layout,toolTip,buildingDetail,statusText,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal,strikePrice} from './layout.js'
@@ -50,6 +51,8 @@ export class HUD{
     if(w<700&&w/h<1.08)unit=clamp(w/572,.568,.93)
     if(w/h>=1.08&&(w<1050||h<585))unit=Math.min(w/1160,h/615)
     this.scale=unit
+    this.root.style.setProperty('--unit',unit)
+    this.root.classList.toggle('tallTitle',w/h<.95)
     this.width=w/unit
     this.height=h/unit
     this.root.style.width=this.width+'px'
@@ -61,11 +64,23 @@ export class HUD{
     this.root.classList.toggle('short',this.height<762)
     this.root.classList.toggle('narrow',this.width<1130)
     this.root.classList.toggle('portrait',this.width<770)
+    this.root.classList.toggle('slimPass',this.width<770&&this.height<1120)
     this.root.classList.toggle('tiny',this.height<620)
     this.dismissTip()
   }
   update(force=false){
     const a=this.app,g=a.game,w=a.world,s=a.prefs
+    this.root.classList.toggle('menu',a.inMenu)
+    hide('titleScreen',!a.inMenu)
+    if(a.inMenu){
+      this.root.classList.toggle('watch',false)
+      this.root.classList.remove('intro','underground','paused','bossActive')
+      this.mapFocus=null
+      this.root.classList.toggle('reduced',s.reduced)
+      document.body.classList.remove('noCursor')
+      if(force)fillTitle(a)
+      return
+    }
     const now=performance.now()
     const poll=force||now-this.poll>133
     if(poll){
@@ -113,55 +128,47 @@ export class HUD{
       html('strikeInfo',g.strikeCD>0&&g.phase==='combat'?'冷却 '+Math.ceil(g.strikeCD)+' 秒':strikePrice)
       this.stocks(g)
       this.wave(g)
-      const goal=objective(g)
-      this.hintOre=goal.ore
-      this.cue=guideCue(a,goal)
-      hide('guideReturn',!a.training?.guide||s.folded||g.lesson==='debrief')
-      hide('guideSkip',!g.teaching||!!a.training||s.folded||g.lesson==='debrief')
-      hide('guideAdvance',!this.cue?.advance||s.folded)
-      if(this.cue?.advance){
-        const label=a.training?.guide&&g.lesson==='debrief'?'完成教学':this.cue.advance
-        const button=byId('guideAdvance').firstElementChild
-        if(button.textContent!==label)button.textContent=label
-      }
-      if(a.training&&!a.training.guide){
-        goal.title='终局演练'
-        goal.text='已击退 '+(g.kills-a.training.kills)+' / 640　·　点击返回战役'
-        goal.num=11
-      }else if(a.underground&&!this.cue){
-        if(goal.tool==='pipe'){
-          goal.title=goal.to===HOME?'回传成品':'运输原料'
-          goal.text=goal.to===HOME?TYPES[g.buildings.get(goal.from).type].name+' → 核心基地':'采矿机 → '+TYPES[g.buildings.get(goal.to).type].name
-        }else{
-          goal.title='地下物流网'
-          goal.text='已铺 '+g.pipes.size+' 段 · 在途 '+g.packets.length+' 批 · 返回地表'
-          goal.num=11
-        }
-      }
       const tutorial=g.teaching
-      const radio=!!this.cue,alert=!!this.cue?.alert
-      flag('mission','radio',radio)
+      const goal=tutorial?objective(g):{}
+      this.cue=guideCue(a,goal)
+      hide('mission',!tutorial&&!a.training)
+      hide('passStatus',!tutorial)
+      if(tutorial)txt('passWave','第 '+g.plan.wave+' / 3 波')
+      hide('guideSkip',!tutorial)
+      hide('guideAdvance',!this.cue?.advance)
+      if(this.cue?.advance)byId('guideAdvance').firstElementChild.textContent=this.cue.advance
+      const alert=!!this.cue?.alert
+      flag('mission','radio',tutorial)
+      byId('missionHead').tabIndex=byId('objective').tabIndex=tutorial?-1:0
       flag('mission','distress',alert)
-      hide('tutorial',!radio||s.folded)
-      txt('missionLabel',radio?'岚 · 工程副官':'开拓指令')
-      if(radio)goal.text=this.cue.text.replace(/「([^」]+)」/g,'<em>$1</em>')
-      flag('pipeLayer','recommended',goal.tool==='pipe'&&!a.underground&&(!a.training||tutorial))
+      hide('tutorial',!tutorial)
+      txt('missionLabel',tutorial?'岚 · 工程副官':'终局演练')
+      flag('pipeLayer','recommended',tutorial&&goal.tool==='pipe'&&!a.underground)
       flag('pipeLayer','active',a.underground)
+      flag('pipeLayer','locked',tutorial&&goal.tool!=='pipe'&&!a.underground)
       flag('pipeLayer','expensive',g.stock.metal<1)
       byId('pipeLayer').setAttribute('aria-pressed',String(a.underground))
-      txt('missionTitle',goal.title)
-      html('missionText',goal.text.replace('橙色矿脉','<em>橙色矿脉</em>'))
-      const inFirst=goal.num<=5
-      const channel={alloy:'合金生产',defense:'弹药补给',battle:'防线交战',thanks:'战后通讯',scout:'侦察任务',found:'侦察报告',cache:'信号追踪',matrix:'核心扩建',debrief:'防线整备'}
-      html('stage',alert?'紧急通讯':radio?channel[g.lesson]:goal.num<11?'<b>'+digits(inFirst?goal.num:goal.num-5)+'</b> / 05':'')
-      html('foldArrow',icon(s.folded?'down':'up'))
-      hide('objective',s.folded)
+      if(tutorial){
+        txt('missionTitle',goal.title)
+        html('missionText',this.cue.text.replace(/「([^」]+)」/g,'<em>$1</em>'))
+        txt('stage',alert?'紧急通讯':'频道 01')
+      }else if(a.training){
+        txt('missionTitle','四面防线')
+        html('missionText','已击退 '+(g.kills-a.training.kills)+' / 640　·　点击返回'+(a.training.menu?'主界面':'战役'))
+        txt('stage','')
+      }else{
+        txt('missionTitle','')
+        html('missionText','')
+        txt('stage','')
+      }
+      html('foldArrow',tutorial?'':icon(s.folded?'down':'up'))
+      hide('objective',!tutorial&&s.folded)
       for(const key of ORDER){
         const id='card-'+key
         flag(id,'locked',tutorial&&goal.tool!==key)
         flag(id,'expensive',TYPES[key].cost>g.stock.metal)
         flag(id,'active',a.tool===key)
-        flag(id,'recommended',!a.tool&&goal.tool===key&&!s.folded)
+        flag(id,'recommended',tutorial&&!a.tool&&goal.tool===key)
         byId(id).setAttribute('aria-pressed',a.tool===key)
       }
       txt('health',g.hp+' / '+MAX_HP)
@@ -173,7 +180,7 @@ export class HUD{
       if(this.tooltip?.dataset.stock||this.tooltip?.dataset.tool)this.showTip(this.tooltip)
     }
     if(a.watch)return
-    radar(byId('minimap'),w,g,byId('radarPlate'),s.paths)
+    if(!g.teaching)radar(byId('minimap'),w,g,byId('radarPlate'),s.paths)
     moveFocus(this)
     if(a.underground){
       hide('pointerTip',true)
@@ -197,16 +204,6 @@ export class HUD{
     this.previous.chain=chain
     this.anchors(w,g,a)
     this.pointerHint(a)
-  }
-  locateGuide(){
-    const target=this.cue?.target
-    if(typeof target!=='number')return
-    const w=this.app.world
-    const bottom=byId('mission').getBoundingClientRect().top/this.scale
-    const top=(this.width<770?145:80)+(this.app.paused?54:0)
-    const aimY=(top+bottom)*.5
-    w.panTo(X(target),Z(target))
-    w.pan(0,w.height*.5-aimY*this.scale)
   }
   pipePanel(a){
     const p=a.preview,g=a.game,anchor=a.pipeAnchor??a.drag?.pipeStart
@@ -270,14 +267,14 @@ export class HUD{
     const combat=g.phase==='combat'
     const plan=g.plan
     txt('wave',digits(plan.wave))
-    txt('maxWave',g.endless?' / ∞':' / '+TARGET_WAVE)
+    txt('maxWave',g.endless?' / ∞':' / '+(g.teaching?3:TARGET_WAVE))
     const secs=remaining(g)
     txt('phase',combat?'交战中':'入侵倒计时')
     txt('arrival',digits(Math.floor(secs/60))+':'+digits(secs%60))
     flag('threat','urgent',!combat&&secs<=10)
     byId('prepFill').style.transform='scaleX('+clamp(g.nextIn/(g.wave?PREP:FIRST_PREP),0,1)+')'
     byId('startWave').disabled=this.app.paused
-    const direction=['','西侧来袭','西、北两侧','三面来袭','四面来袭'][plan.sources.length]
+    const direction=g.teaching?'北侧来袭':['','西侧来袭','西、北两侧','三面来袭','四面来袭'][plan.sources.length]
     const names=Object.keys(plan.mix)
     const who=names.length===1?BUGS[names[0]].name:plan.mix.boss?'终局虫潮':plan.mix.queen?'巢母波次':'混合虫群'
     html('foe','<span>'+icon('compass')+direction+'</span><span>'+who+' <b>× '+plan.count+'</b></span>')
@@ -299,7 +296,7 @@ export class HUD{
     const wall=a.preview?.filled
     const guidance=wall?('预铺 '+wall.length+' 格　·　'+a.preview.price+' 合金'+(a.preview.detour?'　·　绕行 +'+a.preview.detour+' 格':'')+(a.preview.skipped.length?'　·　跳过 '+a.preview.skipped.length+' 格':'')):short?'点击取消':({
       mine:'点击矿脉部署',ammo:'接通铁矿机 · 3 段内加速',power:'接通晶矿机 · 3 段内加速',foundry:'接通钛金矿机 · 3 段内加速',
-      sell:'点击回收 · 拖动可连续拆墙',pulse:a.paused?'恢复战斗后可发射':'选择目标区域',wall:'左键拖动布墙 · Shift 拖动地图',
+      sell:'点击回收 · 拖动可连续拆墙',pulse:a.paused?'恢复战斗后可发射':'选择目标区域',wall:'左键拖动布墙 · 中键移动地图',
       beacon:'在已照亮的边缘接力探索'
     })[t]||'点击部署 · 按住 Shift 连续建造'
     html('activeTool','<b>'+name+'</b> '+guidance+icon('close'))
@@ -321,7 +318,7 @@ export class HUD{
       else if(terrain) {
         s=panelHeader(terrain.name,type==='nest'?'bug':'info')+'<div class="body">'+row('地块坐标',posStr(i))+'<p>'+terrain.desc+'</p>'
         if(type==='nest') {
-          const n=NESTS.find(v=>v.i===i)
+          const n=g.nests.find(v=>v.i===i)
           s+=row('激活波次','第 '+n.start+' 波')+row('进攻距离',g.field[i]+' 格')
         }
         s+='</div>'
@@ -367,7 +364,7 @@ export class HUD{
     }
     const core=byId('reactorTag')
     at(core,0,3.54,0,9+Math.max(0,1.84-3.54*w.up.y)*w.scale/this.scale,102)
-    if(w.zoom<.71||a.tool||this.cue?.target===HOME||a.selected===HOME||this.width<770||a.underground)core.hidden=true
+    if(g.teaching||w.zoom<.71||a.tool||this.cue?.target===HOME||a.selected===HOME||this.width<770||a.underground)core.hidden=true
     // Measure in HUD coordinates instead of forcing DOM layout during orbit.
     // Reserve the reactor bar first, then lift closely aligned resource tags.
     const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:103,h:47}]
@@ -424,7 +421,7 @@ export class HUD{
     for(const b of g.buildings.values()){
       if(b.upgrade&&g.seen[b.i])pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
     }
-    if(!a.underground&&!g.ended&&a.panel!=='inventory'&&a.prefs.paths&&w.routes?.length){
+    if(!g.teaching&&!a.underground&&!g.ended&&a.panel!=='inventory'&&a.prefs.paths&&w.routes?.length){
       for(const {approach} of invasionTracks(a.preview?.routes||w.routes,g.seen)){
         if(!approach?.tag)continue
         const p=approach.point(-Math.min(1.26,approach.length*.6))
@@ -432,11 +429,10 @@ export class HUD{
       }
     }
     if(a.underground){
-      const goal=objective(g)
       for(const b of g.plants){
-        if(!g.seen[b.i]||b.upgrade||this.cue?.target===b.i)continue
+        if(g.teaching||!g.seen[b.i]||b.upgrade||this.cue?.target===b.i)continue
         const active=b.i===a.pipeAnchor||b.i===a.hover
-        if(!active&&w.zoom<.58&&goal.from!==b.i&&goal.to!==b.i)continue
+        if(!active&&w.zoom<.58)continue
         const mine=b.type==='mine'
         const title=mine?ORES[g.terrain[b.i]].name+'机':TYPES[b.type].name
         const ok=mine?b.linked:b.route.length&&b.fed
@@ -444,12 +440,12 @@ export class HUD{
         const name=title+(active?' · '+st:'')
         pin(b.i,1.27,name,b.off?'#9cb7c9':ok||mine&&b.route.length?'#7dffbf':'#ffca80')
       }
-      if(this.cue?.target!==HOME)pin(HOME,3.23,'核心基地','#83efff')
+      if(!g.teaching&&this.cue?.target!==HOME)pin(HOME,3.23,'核心基地','#83efff')
     }else if(w.zoom>.64){
       for(const {i,type} of w.sources){
         if(i===a.selected||i===this.cue?.target) continue
         if(type==='cache')pin(i,1.18,'补给箱','#66fcc6')
-        if(type==='nest')pin(i,1.47,'虫巢 '+NESTS.find(n=>n.i===i).code,'#ff6346',true)
+        if(type==='nest')pin(i,1.47,'虫巢 '+g.nests.find(n=>n.i===i).code,'#ff6346',true)
         if(ORES[type]&&(a.tool==='mine'||(a.prefs.labels&&!a.tool&&g.phase!=='combat'))){
           const ore=ORES[type]
           pin(i,type==='iron'?1.21:1.514,ore.name,ore.color)
@@ -561,9 +557,9 @@ export class HUD{
     const card=el.firstElementChild
     card.className=name==='manual'?'manual':''
     if(!name){card.innerHTML='';return}
-    card.innerHTML=name==='settings'?settingsScreen(a.prefs,a.storage,a.training):
-      name==='manual'?manual(page,a.world.thumbnails,a.training,a.game):
-      name==='result'?resultScreen(a.game,a.training):newScreen()
+    card.innerHTML=name==='settings'?settingsScreen(a.prefs,a.storage,a.training,a.inMenu,a.game.teaching):
+      name==='manual'?manual(page,a.world.thumbnails,a.training,a.inMenu?a.campaign:a.game):
+      name==='result'?resultScreen(a.game,a.training):newScreen(a.game.teaching)
     card.scrollTop=0
   }
 }

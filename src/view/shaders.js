@@ -192,7 +192,7 @@ export const groundVS=`
 
 export const groundFS=lightGLSL+`
   varying vec3 vPos;
-  uniform float gridStrength;
+  uniform float gridStrength,academy;
   uniform vec3 eye;
   vec2 rot(vec2 v) {return mat2(.797,.604,-.604,.797)*v;}
   void main(){
@@ -201,6 +201,22 @@ export const groundFS=lightGLSL+`
     float edge=.5*WORLD-max(abs(p.x),abs(p.y));
     float visibility=f.r*smoothstep(-.65,.45,edge);
     vec3 fog=dust(p)*.72;
+    if(academy>.5){
+      vec2 q=vec2(4.5,8.5)-abs(p-vec2(0.,-6.));
+      float board=min(q.x,q.y);
+      float edgeAA=max(.015,length(fwidth(p))*.6);
+      visibility*=smoothstep(-edgeAA,edgeAA,board);
+      fog*=.62+.38*smoothstep(-.8,-.25,board);
+      if(board<0.){
+        float ticks=step(.88,fract((q.x<q.y?p.y:p.x)+.44));
+        float line=1.-smoothstep(.016,.016+edgeAA,abs(board+.03));
+        float trim=(1.-smoothstep(.015,.015+edgeAA,abs(board+.15)))*ticks;
+        float halo=exp(board*5.);
+        vec3 tint=mix(vec3(.17,.64,.82),vec3(1.,.28,.11),smoothstep(12.,14.,-p.y));
+        gl_FragColor=vec4(fog+tint*(line*.67+halo*.13+trim*.88),1.);
+        return;
+      }
+    }
     if(visibility<.02){
       gl_FragColor=vec4(fog,1.);
       return;

@@ -642,11 +642,8 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .radioActions .ico{width:15px;height:15px}
 .radioActions #guideAdvance{color:#04222e;background:linear-gradient(115deg,#9fffea,#58deff);border-color:#acffea;padding:0 14px}
 .radioActions #guideAdvance:hover{background:#dbfff6}
-.radioActions :is(#guideReturn,#guideSkip){font-size:13px;border:0;background:none;color:#9ab3c5;padding:0 5px}
+.radioActions #guideSkip{font-size:13px;border:0;background:none;color:#9ab3c5;padding:0 5px}
 #hud.short #mission.radio{padding-left:115px;min-height:109px;width:min(732px,calc(100% - 360px))}
-#hud #guideLocate{color:#9df8ee;background:#124054;border-color:#68dcef}
-#guideLocate .ico{stroke-width:2.5}
-.portrait .radio:has(#guideLocate:not([hidden])):has(#guideAdvance:not([hidden])) #missionTitle{visibility:hidden}
 .short #tutorial{width:104px}
 .short .radio #missionHead{height:30px;font-size:14px}
 .short .radio #objective{min-height:81px;padding:3px 0 7px;gap:4px}
@@ -773,7 +770,6 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 #hud.portrait.dockHidden #inspect.machine{max-height:calc(100% - var(--nav) - 182px)}
 #hud.intro.portrait #inspect.machine{max-height:calc(100% - var(--nav) - 520px)}
 #hud.intro.portrait.dockHidden #inspect.machine{max-height:calc(100% - var(--nav) - 289px)}
-#hud.intro:not(.portrait):has(#inspect:not([hidden])) #mission.radio{left:calc(50% - 157px);width:min(728px,calc(100% - 395px))}
 #hud.intro.narrow:not(.portrait):has(#inspect:not([hidden])) #radarShell{visibility:hidden}
 #hud:is(.short,.narrow):has(#inspect.machine:not([hidden])) #utilities{visibility:hidden}
 #hud:not(.portrait):is(.short,.narrow) #inspect.machine{max-height:calc(100% - var(--nav) - 214px)}

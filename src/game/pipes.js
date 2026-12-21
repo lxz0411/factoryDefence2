@@ -1,5 +1,7 @@
 import {CORE,NEAR,X,Z,idOf,TOTAL,TYPES,LEVELS,ORES,clamp,expandCapacity} from './data.js'
 
+import {academyPipe} from './academy.js'
+
 export const PIPE_COST=1
 export const PIPE_SPEED=3.6
 export const edge=(i,j)=>Math.min(i,j)*TOTAL+Math.max(i,j)
@@ -40,24 +42,6 @@ export function gesturePath(g,a,b,flip=false,erase=false){
     return (plan.error?TOTAL:0)+plan.price
   }
   const rx=rank(x),rz=rank(z)
-  // With an off-centre first smelter, one elbow can cross the reactor
-  // while the other enters the fog. Keep the two highlighted ports usable.
-  if(g.phase==='tutorial'&&!flip&&!erase&&rx>=TOTAL&&rz>=TOTAL&&g.buildings.has(a)&&g.buildings.has(b)){
-    const queue=[a],prev=new Map([[a,null]])
-    for(let k=0;k<queue.length;k++){
-      const i=queue[k]
-      for(const j of NEAR[i]){
-        if(!g.seen[j]||CORE.includes(j)||prev.has(j))continue
-        prev.set(j,i)
-        if(j===b){
-          const path=[]
-          for(let p=b;p!=null;p=prev.get(p))path.push(p)
-          return path.reverse()
-        }
-        queue.push(j)
-      }
-    }
-  }
   const preferZ=rz<rx
   return preferZ!==flip?z:x
 }
@@ -67,6 +51,10 @@ export function planPipe(g,path,erase=false){
   const fail=error=>({error,price:0,changes:[],path,erase})
   if(g.ended)return fail('战役已结束')
   if(!path?.length)return fail('请选择管线起点')
+  if(g.teaching){
+    const issue=academyPipe(g,path,erase)
+    if(issue)return fail(issue)
+  }
   for(const [k,i] of path.entries()){
     if(!isTile(i)||!g.seen[i])return fail('管线只能铺在已探索区域')
     if(!erase&&k>0&&k<path.length-1&&CORE.includes(i))return fail('核心是运输终点，请换拐角或分段绕行')

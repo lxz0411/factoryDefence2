@@ -30,9 +30,9 @@ def run(page):
         mouse.click(*p[:2])
     def rotate(dx,dy):
         mouse.move(700,399)
-        mouse.down(button='middle')
+        mouse.down(button='left')
         mouse.move(700+dx,399+dy,steps=7)
-        mouse.up(button='middle')
+        mouse.up(button='left')
         mouse.move(2,2)
         wait('!probe.cameraDrag')
     def badge():
@@ -50,8 +50,7 @@ def run(page):
         assert abs(info['yaw']-info['map'])<1e-4,info
         assert 0<info['dx']<info['scale']*.5 and -info['scale']*.6<info['dy']<-1,info
         return info
-    wait('probe.game.teaching')
-    click('#guideSkip')
+    click('#menuCampaign')
     expect(loc('#arrival')).to_be_visible()
     for key,x,z in [('1',-4,3),('2',-3,3),('p',-4,3),(None,-3,3),(None,0,0)]:
         if key:press(key)

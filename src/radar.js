@@ -91,7 +91,7 @@ function paintMap(canvas,routes,g){
     c.fillStyle=b.type==='wall'?'#adb9c1':b.type==='beacon'?'#4effc5':'#e6f9ff'
     c.fillRect(x-1.4,z-1.4,2.86,2.86)
   }
-  for(const n of NESTS) {
+  for(const n of g.nests??NESTS) {
     if(!g.seen[n.i])continue
     disk(4,'#351622',n.x*STEP,n.z*STEP)
     disk(2.8,'#ff4758',n.x*STEP,n.z*STEP)

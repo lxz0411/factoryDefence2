@@ -45,22 +45,29 @@ def run(t):
               g.plants.map(b=>[b.level,b.progress,b.upgrade?.remaining,b.done]),
               g.guns.map(b=>[b.level,b.upgrade?.remaining,b.done])]}''')
 
+    loc('#menuAcademy').click()
     wait('probe.game.teaching')
     base=pose()
     drag((674,406),(560,330),button='right')
     assert pose()==base
-    drag((672,406),(788,485))
+    drag((672,406),(788,485),button='middle')
     moved=pose()
     assert base[:3]==moved[:3] and base[3:]!=moved[3:]
-    drag((650,455),(722,430),key='Alt')
+    drag((650,455),(722,430))
     new=pose()
     assert moved[:2]!=new[:2] and moved[2:]==new[2:]
-    loc('#card-mine').click()
+    loc('#card-gun').click()
     t.wait_for_timeout(360)
     assert pose()==new
     loc('#guideSkip').click()
-    t.wait_for_timeout(380)
-    assert pose()==new
+    expect(loc('#menuAcademy b')).to_have_text('继续教学')
+    loc('#menuCampaign').click()
+    expect(loc('#mission')).to_be_hidden()
+    base=pose()
+    drag((650,455),(722,430))
+    assert pose()[:2]!=base[:2] and pose()[2:]==base[2:]
+    drag((665,430),(810,442),button='middle')
+    assert pose()[3:]!=base[3:]
     press('f')
     assert pose()==base
     press('Space')
@@ -92,7 +99,7 @@ def run(t):
     mouse.click(*point(0,0))
     wait('probe.game.pipes.size===5 && probe.game.plants[0].linked && probe.game.plants[1].fed')
     saved=read('()=>[...probe.game.pipes]')
-    drag((792,456),(854,349),key='Shift')
+    drag((792,456),(854,349),button='middle')
     assert pose()[3:]!=base[3:]
     shot('pipe')
     drag((654,466),(784,387),key='Alt')
@@ -103,7 +110,7 @@ def run(t):
     press('p')
     wait('!probe.underground&&!probe.pipeCamera.transition')
     assert pose()==base and frozen()[:4]==initial
-    print('PASS free tutorial camera, alternate orbit, paused wall drag, pipes, free orbit and exact camera restore',flush=True)
+    print('PASS left orbit, middle pan, free tutorial camera, paused wall drag, pipes, free orbit and exact camera restore',flush=True)
 
     mouse.click(*point(-4,3,.45))
     expect(loc('#inspect .panelHead')).to_contain_text('采矿机')

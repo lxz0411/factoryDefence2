@@ -1,0 +1,99 @@
+/* North Pass uses a vertical strip of terrain. The officer stands to
+   its left on a wide display, and below the board on a narrow phone. */
+#hud.intro :is(#radarShell,#reactorTag,#orbital,#sell,#pipeRemove,#streak){display:none!important}
+#hud.intro #mission.radio{z-index:16;pointer-events:auto;min-height:176px;overflow:visible}
+#hud.intro #missionHead,#hud.intro #objective{cursor:default;pointer-events:none}
+#hud.intro #foldArrow{display:none}
+#hud.intro .radio #stage{letter-spacing:1px;font:500 13px var(--cn);flex-shrink:0}
+#hud.intro #missionText{white-space:normal;overflow:visible;line-height:1.58}
+#hud.intro #missionText em{white-space:normal}
+#hud.intro #mission.radio #objective{padding:9px 0 39px;min-height:139px;gap:2px}
+#hud.intro #missionTitle{position:absolute;left:0;bottom:8px}
+#hud.intro .radio:has(#guideAdvance:not([hidden])) #missionTitle{visibility:hidden}
+#hud.intro:not(.portrait) #mission.radio{left:var(--side);width:min(455px,calc(50% - 209px));transform:none;padding:0 16px 0 134px;bottom:calc(var(--radioGap) + 14px)}
+#hud.intro:not(.portrait) .radio #tutorial{width:122px}
+#hud.intro:not(.portrait) .radio #missionText{font-size:16px}
+#hud.intro:not(.portrait) .radio #stage{font-size:12px;letter-spacing:0}
+#hud.intro:not(.portrait).compact #mission.radio{width:min(409px,calc(50% - 184px));padding-left:116px}
+#hud.intro:not(.portrait).compact .radio #tutorial{width:105px}
+#hud.intro:not(.portrait).narrow #mission.radio{padding:0 14px;width:calc(50% - 160px);min-width:209px}
+#hud.intro:not(.portrait).narrow .radio #tutorial{top:-113px;bottom:auto;height:111px;width:96px;clip-path:none;border:1px solid #79dfff55;backdrop-filter:blur(8px)}
+#hud.intro:not(.portrait).narrow .radio #stage{display:none}
+#hud.intro #inspect.machine{max-height:calc(100% - var(--nav) - 249px);top:calc(var(--nav) + 13px)}
+#hud.intro.short #inspect.machine{max-height:calc(100% - var(--nav) - 226px)}
+#hud.intro.portrait #inspect.machine{max-height:calc(100% - var(--nav) - 518px)}
+#hud.intro .machineActions:empty{display:none}
+#hud.intro .machineActions{padding:9px 11px}
+#hud.intro #inspect .priorities,#hud.intro #inspect .skillSlots{display:none}
+#hud.intro #inspect.choosing .status{display:none}
+#hud.intro #inspect.choosing .body{display:flex;flex-direction:column;gap:6px}
+#hud.intro #inspect.choosing :is(.gunStats,.killProgress){display:none}
+#hud.intro #skillOptions{margin:0;flex-shrink:0}
+#hud.intro #focusTarget{z-index:14;border-radius:6px;box-shadow:0 0 0 250vmax rgb(1 7 15 / 62%),0 0 28px #ffb64899,inset 0 0 22px #ffc73f38;border:2px solid #ffcf62;outline:1px solid #fff7d188;outline-offset:4px}
+#hud.intro #focusTarget.onMap{color:#9afff2;border-color:#91fff4;outline-color:#7efcff7a;box-shadow:0 0 0 250vmax rgb(1 8 16 / 52%),0 0 26px #3fffeeaf,inset 0 0 15px #54ffff40}
+#hud.intro #focusTarget[data-target=skillOptions]{box-shadow:0 0 0 250vmax rgb(1 7 15 / 65%),0 0 23px #ffb64860}
+#hud.intro .tool.recommended{transform:none;filter:brightness(1.18)}
+#hud.intro #activeTool,#hud.intro #pipeCancel{z-index:9}
+#hud.intro #passStatus{position:absolute;left:var(--side);top:calc(var(--nav) + 26px);display:flex;gap:11px;align-items:center;color:#dbf5ff;font:600 19px var(--cn);text-shadow:0 1px 3px #000}
+#passStatus i{width:10px;height:10px;background:#7cffed;transform:rotate(45deg);margin:0 5px;box-shadow:0 0 15px #6affee}
+#passStatus small{font:500 12px var(--cn);border:1px solid #8eeaff80;letter-spacing:2px;padding:2px 5px;color:#97f1ff}
+#passWave{color:#a6bdcf;font-size:14px}
+#edgeHint{position:absolute;top:calc(var(--nav) + 26px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;white-space:nowrap;background:#071d2d;color:#8dfff1;padding:10px 18px;border:1px solid #86ffec85;pointer-events:none;border-radius:6px}
+#hud.intro #notifications{z-index:17;pointer-events:none}
+#hud.intro #guideSkip{color:#b4d2e4;font-size:13px}
+#hud.intro #guideSkip:hover{color:white}
+#hud.intro #utilities{width:auto;min-width:0;bottom:44px}
+#hud.intro #sideTools{display:flex;gap:6px}
+#hud.intro #sideTools button{min-width:58px}
+#hud.intro #sideTools :is(#pipeBend,#sell),#hud.intro.underground #paths{display:none}
+#hud.intro.narrow #utilities{bottom:auto;top:calc(var(--nav) + 154px);width:auto}
+#hud.intro.portrait #utilities{display:none}
+#hud.intro.portrait #passStatus{left:16px;top:calc(var(--nav) + 9px);font-size:16px;gap:7px}
+#hud.intro.portrait #passStatus :is(small,span){display:none}
+#hud.intro.portrait #threat{left:10px;top:calc(var(--nav) + 33px);width:auto;max-width:146px;padding:8px;background:#091929ce}
+#hud.intro.portrait #threat :is(#foe,.waveIcon,.waveWord,#phase){display:none}
+#hud.intro.portrait #wave{font-size:23px}
+#hud.intro.portrait #waveProgress{margin-top:6px}
+#hud.intro.portrait #waveStatus{font-size:12px}
+#hud.intro.portrait .radio #missionTitle{bottom:11px}
+#hud.intro.portrait #mission.radio{padding:0 15px 0 129px;width:calc(100% - 22px);min-height:172px}
+#hud.intro.portrait .radio #missionText{font-size:17px}
+#hud.intro.portrait #guideSkip{font-size:15px}
+#hud.intro.portrait.dockHidden #inspect.machine{max-height:calc(100% - var(--nav) - 293px)}
+#hud.intro:has(#inspect:not([hidden])) #utilities{visibility:hidden}
+#hud.intro #tooltip{z-index:9}
+#hud.intro #pointerTip{visibility:hidden}
+#hud.intro #edgeHint{z-index:12}
+#hud.intro .stock,#hud.intro #foe{cursor:default}
+#hud.intro.dockHidden #mission.radio{bottom:94px}
+#hud.intro:not(.portrait) .radio .officer{width:106%;left:-5%}
+#hud.intro #pauseNote{z-index:10}
+#hud.intro.paused #edgeHint{top:calc(var(--nav) + 80px)}
+/* Keep both specialization cards and the core reachable on short screens. */
+#hud.intro.short:not(.portrait) .groupHead{height:20px;font-size:11px}
+#hud.intro.short:not(.portrait) .tool{height:76px;padding-bottom:4px}
+#hud.intro.short:not(.portrait) .art{height:38px}
+#hud.intro.short:not(.portrait) .tool kbd{left:3px;top:3px;font-size:10px}
+#hud.intro.short:not(.portrait) #tools{padding-bottom:4px}
+#hud.intro.short:not(.portrait) #mission.radio{--radioGap:166px}
+#hud.intro.short:not(.portrait) #inspect.machine{max-height:calc(100% - var(--nav) - 184px)}
+#hud.intro.portrait.slimPass #tools{grid-template-columns:repeat(7,minmax(0,1fr))}
+#hud.intro.portrait.slimPass .tool{grid-column:span 1}
+#hud.intro.portrait.slimPass :is(#card-arc,#card-mortar,#card-rail,#card-power){display:none}
+#hud.intro.portrait.slimPass #mission.radio{--radioGap:206px}
+#hud.intro.portrait.slimPass #inspect.machine{max-height:calc(100% - var(--nav) - 412px)}
+#hud.intro.tallTitle:not(.portrait) #mission.radio{left:50%;transform:translateX(-50%);width:min(640px,95%);padding:0 18px 0 138px}
+#hud.intro.tallTitle:not(.portrait) .radio #tutorial{top:0;bottom:0;height:auto;width:123px;clip-path:none;border:0}
+#hud.intro.tallTitle:not(.portrait) #passWave{display:none}
+#hud.intro.tallTitle:not(.portrait) #threat{width:201px;padding:10px 12px}
+#hud.intro.tallTitle:not(.portrait) #threat :is(#foe,.waveIcon){display:none}
+#hud.intro.portrait #mission.radio .radioActions{bottom:6px}
+#hud.intro.portrait #mission.radio #missionText{font-size:clamp(17px,calc(11.5px / var(--unit)),20px);line-height:1.47}
+#hud.intro.short:not(.portrait) .radio #missionText{font-size:17px;line-height:1.48}
+#hud.intro.short:not(.portrait) .radioActions button{height:34px}
+#hud.intro.tallTitle:not(.portrait) #inspect.machine{max-height:calc(100% - var(--nav) - 455px)}
+#hud.intro.tallTitle #utilities{display:none}
+@media (max-width:460px){
+  #hud.intro.portrait #mission.radio{padding-left:115px}
+  #hud.intro.portrait #tutorial{width:107px}
+}
