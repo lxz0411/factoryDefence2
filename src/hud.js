@@ -136,12 +136,13 @@ export class HUD{
         byId(id).setAttribute('aria-pressed',a.tool===key)
       }
       txt('health',g.hp+' / '+MAX_HP)
+      txt('coreLevel','Lv.'+g.coreLevel)
       byId('hpFill').style.width=(g.hp/MAX_HP*100)+'%'
       byId('hpFill').style.background=g.hp<400?'var(--red)':''
       this.inspect()
       this.active()
       radar(byId('minimap'),w,g,w.t)
-      if(this.tooltip?.dataset.stock)this.showTip(this.tooltip)
+      if(this.tooltip?.dataset.stock||this.tooltip?.dataset.tool)this.showTip(this.tooltip)
     }
     if(a.watch)return
     moveFocus(this)
@@ -184,19 +185,30 @@ export class HUD{
   }
   stocks(g) {
     const rates={metal:g.salvaging?1:0,iron:0,crystal:0,titanium:0,ammo:0,power:0}
+    const waiting=new Set()
     for(const b of g.plants){
-      if(g.status(b)!=='running')continue
+      const state=g.status(b)
+      if(state==='full')waiting.add(b.output)
+      if(state!=='running')continue
       rates[b.output]+=b.amount/b.cycle
     }
     for(const k of Object.keys(STOCK)){
-      if(k==='titanium')continue
       const n=Math.floor(g.stock[k])
       txt('amount-'+k,n)
+      txt('cap-'+k,g.cap[k])
+      const item=byId('amount-'+k).closest('.stock')
+      item.classList.toggle('long',n>=1000||g.cap[k]>=1000)
       const full=g.cap[k]>0&&n>=g.cap[k]
+      const blocked=waiting.has(k)&&!rates[k]
+      item.classList.toggle('full',full||blocked)
       const rate=(+rates[k].toFixed(1)).toString()
-      txt('rate-'+k,full?'满仓':rates[k]?'+'+rate+'/s':'')
-      flag('rate-'+k,'full',full)
+      txt('rate-'+k,full?'满仓':blocked?'待腾仓':rates[k]?'+'+rate+'/s':'')
+      flag('rate-'+k,'full',full||blocked)
     }
+    txt('amount-matrix',g.matrices)
+    const ready=g.matrices>0&&g.stock.metal>=g.coreCost
+    flag('coreAccess','ready',ready)
+    byId('coreAccess').dataset.hint=ready?'核心可升级 · 点击查看':'核心矩阵 · 点击管理核心基地'
   }
   wave(g){
     const tutorial=g.phase==='tutorial'
@@ -245,7 +257,7 @@ export class HUD{
     let s='',parts=null
     if(a.panel==='inventory')s=inventory(g)
     else if(a.panel==='wave')s=waveInfo(g)
-    else if(i===HOME)s=coreDetails(g)
+    else if(i===HOME)parts=coreDetails(g,a.world.thumbnails)
     else if(i!=null){
       const b=g.buildings.get(i)
       const type=g.terrain[i],ore=ORES[type],terrain=TERRAIN[type]
@@ -264,6 +276,7 @@ export class HUD{
     }
     el.hidden=!(s||parts)
     el.classList.toggle('machine',!!parts)
+    el.classList.toggle('corePanel',i===HOME)
     const inspected=g.buildings.get(i)
     const tower=!!TYPES[inspected?.type]?.resource
     el.classList.toggle('tower',tower)
@@ -300,11 +313,11 @@ export class HUD{
       el.hidden=p.x<0||p.x>w.width||p.y<(91+extra)*this.scale||p.y>w.height
     }
     const core=byId('reactorTag')
-    at(core,0,3.54,0,9,82)
+    at(core,0,3.54,0,9,102)
     if(w.zoom<.71||a.tool||a.selected===HOME||this.width<770||a.underground)core.hidden=true
     // Measure in HUD coordinates instead of forcing DOM layout during orbit.
     // Reserve the reactor bar first, then lift closely aligned resource tags.
-    const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:83,h:47}]
+    const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:103,h:47}]
     this.signals.place(this,g,w,a,occupied)
     let num=0
     const pin=(i,y,label,color,warn=false)=>{
@@ -410,11 +423,12 @@ export class HUD{
       if(b){
         const normal=['running','ready','cool','online'].includes(g.status(b))
         const action=choicesFor(b).length?'选择特化':normal?'点击管理':statusText(g,b)
-        text=TYPES[b.type].name+'  Lv.'+b.level+'　·　'+action
+        text=TYPES[b.type].name+(TYPES[b.type].maxLevel===1?'':'  Lv.'+b.level)+'　·　'+action
       }
       else if(ORES[g.terrain[i]])text=ORES[g.terrain[i]].name+'　·　点击开采'
+      else if(g.terrain[i]==='cache')text='遗落补给箱　·　回收核心矩阵、合金和弹药'
       else if(g.terrain[i])text=TERRAIN[g.terrain[i]].name
-      else if(CORE.includes(i))text='核心基地　·　查看与修复'
+      else if(CORE.includes(i))text='核心基地 Lv.'+g.coreLevel+'　·　升级与修复'
     }else if(!g.seen[i])text='战争迷雾'
     el.hidden=!text
     if(!text)return
@@ -433,7 +447,7 @@ export class HUD{
     t.hidden=false
     t.classList.toggle('detail',!!(tool||stock))
     let s=''
-    if(tool)s=toolTip(tool)
+    if(tool)s=toolTip(tool,this.app.game)
     else if(stock) {
       const cfg=STOCK[stock],g=this.app.game
       s=`<h3>${stockIcon(stock)}${cfg.name}</h3><p>${cfg.info}</p><div class="attrib">库存 ${Math.floor(g.stock[stock])} / ${g.cap[stock]}　·　在途 ${g.transit[stock]}　·　点击查看物流</div>`
@@ -471,7 +485,7 @@ export class HUD{
     card.className=name==='manual'?'manual':''
     if(!name){card.innerHTML='';return}
     card.innerHTML=name==='settings'?settingsScreen(a.prefs,a.storage,a.training):
-      name==='manual'?manual(page,a.world.thumbnails,a.training):
+      name==='manual'?manual(page,a.world.thumbnails,a.training,a.game):
       name==='result'?resultScreen(a.game,a.training):newScreen()
     card.scrollTop=0
   }

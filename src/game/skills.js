@@ -46,7 +46,7 @@ export function choicesFor(b){
 export function upgradeTime(b){
   const n=b.level-1
   if(BRANCHES[b.type])return Math.round((2+.5*n+.05*n*n)*10)/10
-  return b.type==='wall'||b.level>=3?0:3*b.level
+  return b.type==='wall'||b.type==='beacon'||b.level>=3?0:3*b.level
 }
 export const burstSize=b=>b.type==='gun'?(has(b,'burst')?5:3):1
 export const blastRadius=b=>has(b,'fuse')?2.35:1.65

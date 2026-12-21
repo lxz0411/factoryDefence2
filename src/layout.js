@@ -2,7 +2,7 @@ import {officer} from './officer.js'
 import {icon,stockIcon,brand,orbital} from './icons.js'
 import {processor,storage} from './game/pipes.js'
 import {SKILLS,choicesFor,TIERS,upgradeTime,burstSize} from './game/skills.js'
-import {fireRate,TYPES,ORDER,STOCK,BUGS,ORES,HOME,TARGET_WAVE,WEAPONS,levelCost,rangeOf,digits,MAX_HP,X,Z,PRIORITIES} from './game/data.js'
+import {volleyTime,TYPES,ORDER,STOCK,BUGS,ORES,HOME,TARGET_WAVE,WEAPONS,levelCost,rangeOf,digits,MAX_HP,X,Z,PRIORITIES,CORE_CAPACITY,CORE_BONUS} from './game/data.js'
 
 export const hintButton=(id,glyph,hint,cls='',key='')=>`<button class="symbol ${cls}" id="${id}" aria-label="${hint}" data-hint="${hint}" ${key?'data-key="'+key+'"':''}>${icon(glyph)}</button>`
 export function layout(thumbs) {
@@ -11,9 +11,14 @@ export function layout(thumbs) {
     <header id="top">
       <div class="logo">${brand}<div><h1>烬星防线</h1><small>ASHEN ORBIT</small></div></div>
       <section id="resources" aria-label="库存和产量">
-        ${Object.entries(STOCK).filter(([key])=>key!=='titanium').map(([key,v])=>`<button class="stock" data-stock="${key}" style="--color:${v.color}">
-          ${stockIcon(key)}<span class="stockData"><span class="stockName">${v.name}</span><span class="stockCount"><strong id="amount-${key}">0</strong><span id="rate-${key}" class="rate"></span></span></span>
+        ${Object.entries(STOCK).map(([key,v])=>`<button class="stock" data-stock="${key}" style="--color:${v.color}">
+          ${stockIcon(key)}<span class="stockData"><span class="stockName">${v.name}<span id="rate-${key}" class="rate"></span></span>
+          <span class="stockCount"><strong id="amount-${key}">0</strong><small> / <span id="cap-${key}">0</span></small></span></span>
         </button>`).join('')}
+        <button class="stock" id="coreAccess" style="--color:#c7a1ff" data-hint="查看核心基地与升级材料">
+          ${stockIcon('matrix')}<span class="stockData"><span class="stockName">核心矩阵</span>
+          <span class="stockCount"><strong id="amount-matrix">0</strong>${icon('upgrade')}</span></span>
+        </button>
       </section>
       <nav id="controls">
         <div class="runControls">${hintButton('pause','pause','暂停 / 继续','','空格')}
@@ -25,7 +30,7 @@ export function layout(thumbs) {
     </header>
     <div id="worldNotes"></div>
     <button id="reactorTag" class="tag" aria-label="查看核心基地">
-      <span class="tagText">${icon('shield')}<b>核心基地</b><span id="health">1000 / 1000</span></span>
+      <span class="tagText">${icon('shield')}<b>核心基地</b><small id="coreLevel">Lv.1</small><span id="health">1000 / 1000</span></span>
       <span class="hpRail"><i id="hpFill"></i></span>
     </button>
     <div id="focusTarget" aria-hidden="true" hidden><span></span><i></i><i></i><i></i><i></i></div>
@@ -112,13 +117,18 @@ export function layout(thumbs) {
     <div id="modal" hidden><article role="dialog" aria-modal="true"></article></div>`
 }
 
-export function toolTip(type) {
+const stat=n=>Number(n.toFixed(3))
+export function toolTip(type,g) {
   if(type==='pipe')return `<h3>${icon('pipe')} 地下管线<kbd>P</kbd></h3><p>进入地下层，点选两端或拖动铺设。连接采矿机、工厂再到核心。可穿过地表障碍，不影响敌人通行。</p><div class="attrib">每段 1 合金　·　拆管全额返还</div>`
   if(type==='sell')return `<h3>${icon('sell')} 拆除建筑<kbd>X</kbd></h3><p>点击建筑回收 80% 合金，防护墙全额返还。按住拖动可连续拆墙。</p>`
   if(type==='pulse')return `<h3>${icon('bolt')} 轨道打击<kbd>Z</kbd></h3><p>战斗时选择目标，消耗 40 电能，立即对 2.7 格内敌人造成 350 点伤害。</p><div class="attrib">冷却 17 秒　·　无视护甲</div>`
   const t=TYPES[type]
+  const b={type,level:1},burst=burstSize(b)
+  const summary=t.resource?`<div class="weaponFacts">
+    <span>单发 ${stat(g?g.damageOf(b):t.damage)}${burst>1?' × '+burst:''}</span><span>射程 ${t.range} 格</span>
+    <span>每轮 ${stat(volleyTime(b))} 秒</span><span>每发 ${stockIcon(t.resource)} ${t.consume}</span></div>`:t.detail
   return `<h3><span>${t.name}</span><span class="tipCost">${stockIcon('metal')}${t.cost}</span><kbd>${(ORDER.indexOf(type)+1)%10}</kbd></h3>
-    <p>${t.desc}</p><div class="attrib">${t.resource?'伤害 '+t.damage+'　·　射程 '+t.range+' 格　·　冷却 '+t.cycle+' 秒':t.detail}</div>`
+    <p>${t.desc}</p><div class="attrib">${summary}</div>`
 }
 
 export function panelHeader(name,glyph='info',label=''){
@@ -142,6 +152,7 @@ export function inventory(g) {
   return panelHeader('物流总览','factory')+ `<div class="body">
     <div class="logistics tableHead"><span>物资</span><span>库存 / 容量</span><span>在途</span></div>
     ${Object.entries(STOCK).map(([k,s])=>`<div class="logistics"><span>${stockIcon(k)}${s.name}</span><b>${Math.floor(g.stock[k])} <small>/ ${g.cap[k]}</small></b><em>${g.transit[k]}</em></div>`).join('')}
+    <button id="openCore" class="lightButton">${stockIcon('matrix')}核心矩阵 × ${g.matrices}　核心 Lv.${g.coreLevel} ${icon('chevron')}</button>
     <div class="flowHeading">持续产量 / 满负荷消耗 <small>每秒</small></div>
     <div class="flowChart">${balance('ammo')+balance('power')}</div>
     <p>矿石只存于各厂，成品运抵核心后共享。消耗按所有炮塔持续交火估算，不含轨道打击。战利品可超出容量。</p>
@@ -185,7 +196,7 @@ export function statusText(g,b){
   return {
     unlinked:'未接通'+(TYPES[processor[b.output]]?.name||'工厂'),return:'缺少回传管线',
     off:'手动停机',upgrading:'升级停机',waiting:'下游工厂升级中',running:'生产中',
-    full:t.input?'成品库存已满':'工厂原料仓已满',starved:'等待'+(t.input?STOCK[t.input].name:'原料'),
+    full:t.input?'核心'+STOCK[b.output].name+'仓空间不足':'工厂原料仓已满',starved:'等待'+(t.input?STOCK[t.input].name:'原料'),
     empty:t.resource==='ammo'?'缺少弹药':'电能不足',cool:'冷却中',ready:'已就绪',online:'运作中'
   }[st]
 }
@@ -202,7 +213,7 @@ function controlsFor(g,b){
   const t=TYPES[b.type],work=b.upgrade,training=g.phase==='tutorial'
   const canToggle=t.group!==2&&!training
   const cost=levelCost(b),choices=choicesFor(b).length>0,maxed=b.level>=(t.maxLevel||3)
-  const hint=t.resource?'施工期间停止射击，可跨波次继续':b.type==='beacon'?'施工期间暂停扫描，完工后扩大视野':'施工期间暂停生产，保留加工进度和库存'
+  const hint=t.resource?'施工期间停止射击，可跨波次继续':'施工期间暂停生产，保留加工进度和库存'
   let upgrade=''
   if(work)upgrade=`<div id="upgradeProgress" role="timer"><b>施工中　Lv.${b.level} → ${b.level+1}</b><span>${(Math.ceil(work.remaining*10)/10).toFixed(1)} 秒</span>
     <div class="progress"><i style="width:${100*(1-work.remaining/work.duration)}%"></i></div></div>`
@@ -221,9 +232,9 @@ function gunControl(g,b,thumbs){
   const preview=!choices&&!maxed
   const value=fn=>fn(b)+(preview?' <em>→ '+fn(next)+'</em>':'')
   const caption=statusLine(g,b,'击杀 '+b.kills+'　·　开火 '+b.done)
-  const stats=`<div class="gunStats">${row(burst>1?'单发伤害 × '+burst:'单次伤害',value(v=>g.damageOf(v)))}
+  const stats=`<div class="gunStats">${row(burst>1?'单发伤害 × '+burst:'单次伤害',value(v=>stat(g.damageOf(v))))}
     ${row('射程 / 格',value(v=>Number(rangeOf(v).toFixed(2))))}
-    ${row('冷却 / 秒',value(v=>fireRate(v).toFixed(2)))}
+    ${row('每轮间隔 / 秒',value(v=>volleyTime(v).toFixed(2)))}
     ${row('每次消耗',stockIcon(t.resource)+t.consume+' '+STOCK[t.resource].name)}</div>`
   const priority=`<div class="priorities" aria-label="目标优先级">${Object.entries(PRIORITIES).map(([k,[label,hint]])=>
     `<button data-priority="${k}" data-hint="${hint}" aria-pressed="${(b.priority||'auto')===k}">${label}</button>`).join('')}</div>`
@@ -237,7 +248,14 @@ export function buildingDetail(g,b,thumbs) {
   let stats=''
   if(t.group===0){
     stats+=row('单次产出',stockIcon(b.output)+b.amount+' '+STOCK[b.output].name)
-    if(t.input)stats+=row('厂内'+STOCK[t.input].name,b.buffer+' / '+storage(b)+'　·　在途 '+b.incoming)
+    if(t.input){
+      stats+=row('厂内'+STOCK[t.input].name,b.buffer+' / '+storage(b,g.coreLevel)+'　·　在途 '+b.incoming)
+      stats+=row('核心'+STOCK[b.output].name,Math.floor(g.stock[b.output])+' / '+g.cap[b.output]+'　·　在途 '+g.transit[b.output])
+      if(g.status(b)==='full'){
+        const need=Math.ceil(g.stock[b.output]+g.transit[b.output]+b.amount-g.cap[b.output])
+        stats+=`<div class="spaceHint">下一批还需腾出 ${need} 格仓位</div>`
+      }
+    }
     stats+=row('生产周期',b.cycle.toFixed(2)+' 秒')+row('每分钟产量',Math.round(b.amount*60/b.cycle))
     const destination=t.input?'核心基地':TYPES[processor[b.output]].name
     stats+=row('运输终点',destination+' · '+(!b.route.length?'待铺管':b.routes.length>1?b.routes.length+' 座':(b.route.length-1)+' 段'))
@@ -247,14 +265,29 @@ export function buildingDetail(g,b,thumbs) {
     stats+=row('视野半径',rangeOf(b)+' 格')+row('已发现虫巢',g.known.size+' / 4')
   }
   const desc=b.type==='mine'?ORES[g.terrain[b.i]].name+' · '+ORES[g.terrain[b.i]].use:t.desc
-  const label=b.type==='wall'?'':'LV. '+b.level+' / '+(t.maxLevel||3)
+  const label=t.maxLevel===1?'':'LV. '+b.level+' / '+(t.maxLevel||3)
   return {head:panelHeader(t.name,['factory','defense','radar'][t.group],label),
     body:statusLine(g,b,posStr(b.i))+stats+`<p>${desc}</p>`,controls:controlsFor(g,b)}
 }
 
-export function coreDetails(g){
-  return panelHeader('核心基地','shield')+`<div class="body">
-    ${row('结构耐久',g.hp+' / '+MAX_HP)+row('作战歼敌',g.kills)+row('最高连击',g.bestStreak)+row('视野覆盖',Math.round(100*g.seen.reduce((a,b)=>a+b,0)/g.seen.length)+'%')+row('已建造设施',g.buildings.size)}
-    <p>守住全部 15 波虫潮后，可以继续无尽模式。点击上方资源栏可检查库存与运输。</p>
-    <button class="lightButton" id="repair" ${g.hp>=MAX_HP?'disabled':''}>${icon('repair')} 修复 200 耐久 ${metal(40)}</button></div>`
+export function coreDetails(g,thumbs={}){
+  const level=g.coreLevel,cost=g.coreCost
+  const ready=g.matrices>0&&g.stock.metal>=cost
+  const gains=(name,step)=>`<div class="coreGain"><span>${name}</span>
+    <b>+${(level-1)*step}%</b>${icon('chevron')}<em>+${level*step}%</em></div>`
+  const hp=100*g.hp/MAX_HP
+  const head=panelHeader('核心基地','shield','LV. '+level)
+  const body=`<div class="coreSummary">
+    ${thumbs.core?`<img src="${thumbs.core}" alt="">`:''}
+    <div>${row('结构耐久',g.hp+' / '+MAX_HP)}<div class="hpRail"><i style="width:${hp}%"></i></div>
+    <span>歼敌 ${g.kills}　最高连击 ${g.bestStreak}</span></div></div>
+    <div class="coreGain gainsHead"><span>基地加成</span><b>Lv.${level}</b><i></i><em>Lv.${level+1}</em></div>
+    ${gains('仓储容量',CORE_CAPACITY)+gains('生产效率',CORE_BONUS)+gains('防御塔攻击力',CORE_BONUS)}
+    <div class="coreLoot">${stockIcon('matrix')}<div><b>核心矩阵 × ${g.matrices}</b><small>探索迷雾，回收遗落补给箱</small></div></div>
+    <div class="coreSurvey">已建设施 ${g.buildings.size} <span>视野覆盖 ${Math.round(100*g.seen.reduce((a,b)=>a+b,0)/g.seen.length)}%</span></div>`
+  const controls=`${g.phase==='tutorial'?'':`<button id="upgrade" class="lightButton coreUpgrade ${ready?'ready':''}" aria-label="核心升至 ${level+1} 级，消耗 ${cost} 合金和 1 枚核心矩阵" data-key="U" data-hint="${!g.matrices?'在遗落补给箱中寻找核心矩阵':ready?'升级核心基地':'需要更多合金'}">
+    ${icon('upgrade')} 升至 Lv.${level+1}<span class="price ${g.stock.metal<cost?'missing':''}">${stockIcon('metal')}${cost}</span>
+    <span class="price ${g.matrices?'':'missing'}" aria-label="1 枚核心矩阵">${stockIcon('matrix')}1</span></button>`}
+    ${g.hp<MAX_HP?`<button class="lightButton" id="repair">${icon('repair')} 修复 200 耐久 ${metal(40)}</button>`:''}`
+  return {head,body,controls:controls.trim()}
 }

@@ -1,6 +1,7 @@
 import {
   TYPES,STOCK,ORES,MAX_HP,TICK,TARGET_WAVE,NESTS,BUGS,CORE,HOME,WEAPONS,TOTAL,
-  X,Z,levelCost,rangeOf,fireRate,wavePlan,clamp,idOf,dist2,PRIORITIES,CHAIN_TIME,FIRST_PREP,PREP
+  X,Z,levelCost,rangeOf,fireRate,wavePlan,clamp,idOf,dist2,PRIORITIES,CHAIN_TIME,FIRST_PREP,PREP,
+  volleyTime,BURST_GAP,COOLDOWN_EPS,CORE_BONUS,expandCapacity
 } from './data.js'
 import {terrainFor,visionFor,flowField,nextTile,approach} from './map.js'
 
@@ -13,7 +14,8 @@ const newBuilding=(i,type)=>({i,type,level:1,spent:TYPES[type].cost,progress:0,c
 const newStock=()=>({metal:0,iron:0,crystal:0,titanium:0,ammo:0,power:0})
 const distance=(x,z,e)=>(x-e.x)**2+(z-e.z)**2
 const clone=obj=>JSON.parse(JSON.stringify(obj))
-const SAVE_VERSION=5
+const SAVE_VERSION=6
+const precise=value=>Math.round(value*1e8)/1e8
 
 export class Game {
   constructor(seed=712) {
@@ -22,6 +24,7 @@ export class Game {
     this.time=0
     this.wave=0
     this.hp=MAX_HP
+    this.coreLevel=1
     this.phase='tutorial'
     this.endless=false
     this.kills=0
@@ -54,6 +57,11 @@ export class Game {
   }
 
   get ended(){return this.phase==='defeat'||this.phase==='victory'}
+  // A chest can only be recovered once. Deriving the balance also credits
+  // already opened chests in older campaigns and keeps checkpoints atomic.
+  get matrices(){return this.collected.length-(this.coreLevel-1)}
+  get coreCost(){return 100+(this.coreLevel-1)*50}
+  get coreMultiplier(){return 1+(this.coreLevel-1)*CORE_BONUS/100}
   get hasPower(){return this.plants.some(b=>b.type==='power')}
   get streak(){return this.phase==='combat'&&this.time-this.lastKill<CHAIN_TIME?this.chain:0}
 
@@ -63,17 +71,18 @@ export class Game {
   routes(field=this.field){return this.phase==='tutorial'?[]:this.plan.sources.map(n=>approach(n.i,field))}
   damageOf(b) {
     const t=TYPES[b.type]
-    return Math.round(t.damage*damageScale(b)*(t.resource==='power'&&this.violet?1.25:1))
+    return precise(t.damage*damageScale(b)*this.coreMultiplier*(t.resource==='power'&&this.violet?1.25:1))
   }
   capacity(){
     const bank={metal:450,iron:0,crystal:0,titanium:0,ammo:36,power:60}
     for(const b of this.buildings.values()){
       const input=TYPES[b.type].input
-      if(input) bank[input]+=storage(b)
+      if(input) bank[input]+=storage(b,this.coreLevel)
       if(b.type==='foundry') bank.metal+=30*b.level
       if(b.type==='ammo') bank.ammo+=84*b.level
       if(b.type==='power') bank.power+=140*b.level
     }
+    for(const key of ['metal','ammo','power'])bank[key]=expandCapacity(bank[key],this.coreLevel)
     return bank
   }
 
@@ -119,11 +128,10 @@ export class Game {
     const rate=()=>({output:0,capacity:0,input:0,required:0,usage:0})
     const rates={ammo:rate(),power:rate()}
     productionRates(this,rates)
-    const interval=n=>Math.ceil((n-1e-8)/TICK)*TICK
     for(const b of this.guns){
       if(b.off||b.upgrade)continue
       const t=TYPES[b.type],burst=burstSize(b)
-      rates[t.resource].usage+=t.consume*burst/(interval(fireRate(b))+(burst-1)*interval(.095))
+      rates[t.resource].usage+=t.consume*burst/volleyTime(b)
     }
     return rates
   }
@@ -205,8 +213,7 @@ export class Game {
     const b=this.buildings.get(i)
     if(!b||this.ended) return '此处没有可拆除的建筑'
     if(b.type==='beacon'){
-      // A temporary radar outage elsewhere shouldn't lock all beacon sales.
-      const light=visionFor(this.buildings,i,true)
+      const light=visionFor(this.buildings,i)
       for (const j of this.buildings.keys()) if(j!==i&&!light[j]) return '此塔仍为其他建筑提供视野'
     }
     this.stock.metal+=this.refund(b)
@@ -217,8 +224,20 @@ export class Game {
   }
   upgrade(i) {
     const b=this.buildings.get(i)
-    if(!b||this.ended) return '无法升级'
+    if(this.ended||(!b&&i!==HOME)) return '无法升级'
     if(this.phase==='tutorial')return '请先把合金产线接回核心'
+    if(i===HOME){
+      if(this.matrices<1)return '请在补给箱中寻找核心矩阵'
+      if(this.stock.metal<this.coreCost)return '合金不足，还需要 '+Math.ceil(this.coreCost-this.stock.metal)
+      this.stock.metal-=this.coreCost
+      this.coreLevel++
+      this.cap=this.capacity()
+      rebuildPipes(this)
+      this.revision++
+      this.emit('upgrade',{i,level:this.coreLevel})
+      return null
+    }
+    if(b.type==='beacon')return '在视野边缘部署另一座视野塔'
     if(b.upgrade)return '正在升级，请稍候'
     if(choicesFor(b).length)return '请先选择一项特化能力'
     if(b.level>=(TYPES[b.type].maxLevel||3)) return '已达到最高等级'
@@ -230,7 +249,7 @@ export class Game {
     b.upgrade={remaining:duration,duration}
     b.burst=0
     if(TYPES[b.type].resource)this.revision++
-    else this.updateWorld(b.type==='beacon')
+    else this.updateWorld()
     this.emit('construction',{i,duration})
     return null
   }
@@ -243,9 +262,9 @@ export class Game {
     return null
   }
   advanceWork(dt){
-    let refresh=false,vision=false
+    let refresh=false
     for(const b of this.buildings.values()){
-      if(b.cd>0)b.cd=Math.max(0,b.cd-dt)
+      if(b.cd>0)b.cd=b.cd<=dt+COOLDOWN_EPS?0:b.cd-dt
       if(!b.upgrade)continue
       b.upgrade.remaining-=dt
       if(b.upgrade.remaining>1e-7)continue
@@ -253,10 +272,9 @@ export class Game {
       b.level++
       if(TYPES[b.type].resource)this.revision++
       else refresh=true
-      if(b.type==='beacon')vision=true
       this.emit('upgrade',{i:b.i,level:b.level,choice:!!choicesFor(b).length})
     }
-    if(refresh)this.updateWorld(vision)
+    if(refresh)this.updateWorld()
   }
   toggle(i) {
     const b=this.buildings.get(i)
@@ -412,7 +430,9 @@ export class Game {
     if(e.hp<=0) return
     const cfg=BUGS[e.type]
     const armor=ignore?0:(cfg.armor||0)*(b?.type==='gun'?1:.36)
-    e.hp-=Math.ceil(dmg*(1-armor))
+    // Preserve fractional damage across shots. Rounding each hit to a whole
+    // point would favor frequent attacks and distort armor and burst damage.
+    e.hp=precise(e.hp-dmg*(1-armor))
     e.hurt=.1
     if(e.hp<=0){
       this.stock.metal+=cfg.reward
@@ -496,7 +516,7 @@ export class Game {
         }
         if(has(b,'grenade'))this.blast(e.x,e.z,1.25,dmg*.45,b,false,piercing)
         b.burst=(b.burst+1)%burstSize(b)
-        if(b.burst>0)b.cd=.095
+        if(b.burst>0)b.cd=BURST_GAP
         break
       }
       case 'mortar':{
@@ -626,20 +646,38 @@ export class Game {
 
   save(withCheckpoint=true) {
     const buildings=Array.from(this.buildings.values(),({route,routes,incoming,boost,linked,fed,cycle,amount,output,...b})=>b)
-    const state={version:SAVE_VERSION,buildings,known:[...this.known],pipes:[...this.pipes]}
+    const state={version:SAVE_VERSION,coreLevel:this.coreLevel,buildings,known:[...this.known],pipes:[...this.pipes]}
     for(const key of ['seed','time','wave','hp','phase','endless','kills','stock','enemies','shells','packets','collected','elapsed','spawned','startedWith','lost','eid','strikeCD','nextIn','chain','lastKill','bestStreak','waveStreak']) state[key]=this[key]
     if(withCheckpoint)state.checkpoint=this.checkpoint
     return clone(state)
   }
   static from(data) {
-    if(!data||![3,4,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
+    if(!data||![3,4,5,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
     const s=clone(data)
     const g=new Game(s.seed)
+    s.collected=[...new Set(s.collected||[])]
+    // A damaged save must not create an unbounded number of matrix meshes.
+    const spent=s.coreLevel-1
+    if(!Number.isSafeInteger(spent)||spent<0||spent>s.collected.length)s.coreLevel=1
     // Restore genuine campaigns; an untouched legacy start gets the new onboarding.
     if(s.version<5&&!s.wave&&s.phase==='prep'&&!s.pipes?.length&&!s.collected.length&&
        s.buildings.length===2&&s.buildings.every(b=>b.level===1&&!b.off&&!b.done&&
          (b.type==='mine'&&b.i===starter||b.type==='foundry'&&b.i===smelter)))return g
-    for(const b of s.buildings)if(TYPES[b.type].resource)b.skills??=[]
+    for(const b of s.buildings){
+      if(TYPES[b.type].resource)b.skills??=[]
+      if(b.type==='beacon'&&s.version<6){
+        // Preserve coverage for structures already supported by a legacy
+        // relay. Cancel and fully refund any scan extension still being built.
+        if(b.upgrade){
+          const cost=levelCost(b)
+          s.stock.metal+=cost
+          b.spent-=cost
+          delete b.upgrade
+        }
+        if(b.level>1)b.legacyRange=TYPES.beacon.range+(b.level-1)*1.75
+        b.level=1
+      }
+    }
     for(const k of Object.keys(s))if(k in g&&!['buildings','known','pipes'].includes(k))g[k]=s[k]
     g.buildings=new Map(s.buildings.map(b=>[b.i,b]))
     g.known=new Set(s.known)
@@ -654,7 +692,7 @@ export class Game {
       for(const b of g.buildings.values()){
         const input=TYPES[b.type].input
         if(!input)continue
-        b.buffer=Math.min(g.stock[input],storage(b))
+        b.buffer=Math.min(g.stock[input],storage(b,g.coreLevel))
         g.stock[input]-=b.buffer
       }
       if(!g.buildings.has(smelter)&&!g.preview(smelter,'foundry',g.buildings,Infinity).error){

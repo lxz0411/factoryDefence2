@@ -114,6 +114,15 @@ def run(page):
     assert tower()[3]==['chain']
     assert page.evaluate('()=>probe.world.dynamic.get("mod-frost").mesh.count===0')
     shot('chain')
+    key('h')
+    button('[data-manual="2"]').last.click()
+    expect(button('.upgradeGuide')).to_have_count(1)
+    expect(button('.upgradeGuide img')).to_have_count(2)
+    button('.upgradeGuide summary').click()
+    expect(button('.upgradeGuide')).to_contain_text('霜环脉冲')
+    expect(button('.upgradeGuide')).to_contain_text('三极连锁')
+    expect(button('.upgradeGuide')).not_to_contain_text('过载电容')
+    key('Escape')
     print('PASS timed shutdown, pause, reload, permanent level-5 choice and mesh',flush=True)
 
     # Cross the wave boundary, then order an independent refit mid-wave.
@@ -146,6 +155,7 @@ def run(page):
     key('h')
     click('#practice')
     wait('probe.game.wave===15 && probe.training')
+    wait('probe.world.dynamic.get("matrix").mesh.count===probe.game.coreLevel-1')
     key('f')
     key('r')
     tile(1,-2,.52)
@@ -162,7 +172,7 @@ def run(page):
     wait('probe.world.dynamic.get("mod-cluster").mesh.count===1')
     expect(button('#upgrade')).to_have_count(0)
     expect(button('.master')).to_contain_text('已满级')
-    assert page.evaluate('()=>probe.game.buildings.get(probe.selected).skills')==['fuse','echo','cluster']
+    assert page.evaluate('()=>probe.game.buildings.get(probe.selected).skills')==['chamber','echo','cluster']
     key('u')
     expect(button('#notifications')).to_contain_text('已达到最高等级')
     shot('master')

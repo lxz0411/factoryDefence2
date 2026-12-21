@@ -491,6 +491,14 @@ export class FX{
         cone(c,big?26:6,radius,.231)
         if(big)cone(0xffe3a3,11,radius*1.11,.423)
       }else{
+        if(e.kind==='upgrade'&&e.i===HOME){
+          const color=0x9bf9ff
+          light.ring(0,.08,0,1.65+f*2,.075*fade,color,fade)
+          light.ring(0,.1+f*2.35,0,1.8-f,.062*fade,0xc9a5ff,fade)
+          light.glow(0,1.85,0,4.1,color,.87*fade)
+          cone(color,32,2.2,.82)
+          continue
+        }
         const c=e.kind==='sell'?0xff9658:e.kind==='discover'?0xff3a36:0x74ffdf
         light.ring(x,.155,z,.484+f*(e.kind==='discover'?2.34:.654),.063*fade,c,fade)
         light.ring(x,.092+f*1.121,z,.603-.263*f,.058*fade,c,fade)

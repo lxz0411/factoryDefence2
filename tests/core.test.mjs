@@ -1,0 +1,205 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Game} from '../src/game/sim.js'
+import {TICK,idOf as at,HOME,TYPES,rangeOf,dist2} from '../src/game/data.js'
+import {pipePath,shipment} from '../src/game/pipes.js'
+import {isolated,onboard} from './start.mjs'
+
+const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,actual+' != '+expected)
+const chest=at(-7,-4)
+function add(g,type,x,z){
+  const i=at(x,z)
+  assert.equal(g.build(i,type),null)
+  return g.buildings.get(i)
+}
+function explore(g){
+  assert.equal(g.collect(chest),false)
+  add(g,'beacon',-7,0)
+  assert.equal(g.collect(chest),true)
+  assert.equal(g.collect(chest),false)
+}
+
+test('each recovered cache yields one matrix, spent exactly once with alloy, including combat and retries',()=>{
+  const g=onboard()
+  assert.equal(g.coreLevel,1)
+  assert.equal(g.matrices,0)
+  assert.match(g.upgrade(HOME),/矩阵/)
+  explore(g)
+  assert.equal(g.matrices,1)
+  const price=g.coreCost
+  g.stock.metal=price-1
+  assert.match(g.upgrade(HOME),/合金/)
+  assert.equal(g.matrices,1)
+  assert.equal(g.stock.metal,price-1)
+  g.stock.metal=price
+  g.startWave()
+  assert.equal(g.upgrade(HOME),null)
+  assert.equal(g.coreLevel,2)
+  assert.equal(g.stock.metal,0)
+  assert.equal(g.matrices,0)
+  assert.ok(g.coreCost>price)
+  assert.ok(g.upgrade(HOME))
+  const saved=Game.from(g.save())
+  assert.equal(saved.coreLevel,2)
+  assert.equal(saved.matrices,0)
+  assert.deepEqual(saved.cap,g.cap)
+  assert.equal(saved.collect(chest),false)
+  const retry=Game.from(saved.checkpoint)
+  assert.equal(retry.matrices,1)
+  assert.equal(retry.coreLevel,1)
+  assert.equal(retry.upgrade(HOME),null)
+  assert.deepEqual(retry.cap,g.cap)
+})
+test('old campaigns credit recovered caches and keep the original explored area',()=>{
+  const g=onboard()
+  explore(g)
+  const s=g.save()
+  delete s.coreLevel
+  s.version=5
+  const b=s.buildings.find(b=>b.type==='beacon')
+  b.level=2
+  const h=Game.from(s)
+  assert.equal(h.coreLevel,1)
+  assert.equal(h.matrices,1)
+  assert.ok(h.seen[at(-15,0)])
+  assert.ok(h.upgrade(b.i))
+  assert.ok(rangeOf(h.buildings.get(b.i))>=8)
+  assert.equal(h.upgrade(HOME),null)
+  assert.equal(Game.from(h.save()).matrices,0)
+})
+test('duplicate cache records and invalid levels cannot create new matrices or excessive render work',()=>{
+  const g=onboard()
+  explore(g)
+  const save=g.save()
+  save.collected.push(chest)
+  save.coreLevel=1e16
+  const h=Game.from(save)
+  assert.equal(h.coreLevel,1)
+  assert.equal(h.matrices,1)
+  assert.equal(h.upgrade(HOME),null)
+  assert.equal(h.matrices,0)
+})
+test('reactor bonus reaches every warehouse, active line, subsequent construction and in-flight reservations',()=>{
+  const g=onboard()
+  explore(g)
+  g.stock.metal=2000
+  const m=add(g,'mine',-4,3),a=add(g,'ammo',-3,3)
+  add(g,'mine',4,1)
+  add(g,'power',3,2)
+  for(const path of [pipePath(m.i,a.i),pipePath(a.i,HOME),pipePath(at(4,1),at(3,2)),pipePath(at(3,2),HOME)])
+    assert.equal(g.layPipe(path).error,null)
+  const turrets=[add(g,'gun',-2,0),add(g,'arc',-3,0),add(g,'rail',2,0),add(g,'mortar',1,-2)]
+  const bases=turrets.map(b=>g.damageOf(b)),cycles=g.plants.map(b=>b.cycle)
+  const cap={...g.cap},before=g.supply()
+  for(let j=0;j<49;j++)g.step()
+  assert.ok(g.packets.length)
+  const packets=structuredClone(g.packets),transit={...g.transit},progress=g.plants.map(b=>b.progress)
+  assert.equal(g.upgrade(HOME),null)
+  assert.deepEqual(g.packets,packets)
+  assert.deepEqual(g.transit,transit)
+  assert.deepEqual(g.plants.map(b=>b.progress),progress)
+  for(const key in cap)assert.equal(g.cap[key],Math.round(cap[key]*1.4),key)
+  for(const [j,b] of g.plants.entries())close(b.cycle,cycles[j]/1.05)
+  for(const [j,b] of turrets.entries())close(g.damageOf(b),bases[j]*1.05)
+  for(const k of ['ammo','power']){
+    close(g.supply()[k].output,before[k].output*1.05)
+    close(g.supply()[k].usage,before[k].usage)
+  }
+  const later=add(g,'gun',2,2)
+  close(g.damageOf(later),g.damageOf(turrets[0]))
+  const other=add(g,'ammo',-2,-2)
+  close(other.cycle,2/1.05)
+  assert.equal(g.cap.iron,112)
+  a.buffer=54-a.incoming
+  assert.ok(shipment(g,m))
+  a.buffer+=2
+  assert.equal(shipment(g,m),undefined)
+})
+test('relay exploration can spend every matrix on small and large maps, even past tower Lv.15',()=>{
+  for(const seed of [712,142,146]){
+    const g=onboard(new Game(seed))
+    const crates=g.terrain.flatMap((v,i)=>v==='cache'?[i]:[])
+    // Isolate the map constraint from the player's ability to earn alloy.
+    g.stock.metal=20000
+    const gun=add(g,'gun',-2,0),damage=g.damageOf(gun),start={...g.cap}
+    const cycles=g.plants.map(b=>b.cycle)
+    for(const [j,i] of crates.entries()){
+      while(!g.seen[i]){
+        const candidates=g.terrain.flatMap((v,n)=>!v&&g.seen[n]&&!g.buildings.has(n)?[n]:[])
+        candidates.sort((a,b)=>dist2(a,i)-dist2(b,i))
+        const before=g.seen
+        assert.ok(candidates.some(n=>g.build(n,'beacon')===null))
+        assert.ok(g.seen.some((v,n)=>v&&!before[n]),'relay must actually uncover new territory')
+      }
+      assert.ok(g.collect(i))
+      assert.equal(g.matrices,1)
+      assert.equal(g.upgrade(HOME),null)
+      assert.equal(g.coreLevel,j+2)
+      assert.equal(g.matrices,0)
+      for(const k in start)assert.equal(g.cap[k],Math.round(start[k]*(1+.4*(j+1))))
+      const multiplier=1+.05*(j+1)
+      close(g.damageOf(gun),damage*multiplier)
+      for(const [n,b] of g.plants.entries())close(b.cycle,cycles[n]/multiplier)
+    }
+    if(seed===146)assert.ok(g.coreLevel>15)
+    assert.match(g.upgrade(HOME),/矩阵/)
+    assert.equal(g.terrain.includes('cache'),false)
+    const restored=Game.from(g.save())
+    assert.equal(restored.coreLevel,crates.length+1)
+    assert.equal(restored.matrices,0)
+    assert.ok(crates.every(i=>!restored.collect(i)))
+  }
+})
+
+test('core damage stacks with violet and local specialization while shells keep their original payload',()=>{
+  const g=onboard()
+  explore(g)
+  g.stock.metal=1500
+  const violet=add(g,'mine',-9,-2),power=add(g,'power',-9,-3)
+  const arc=add(g,'arc',-2,0),mortar=add(g,'mortar',1,-2)
+  for(const path of [pipePath(violet.i,power.i),pipePath(power.i,HOME)])
+    assert.equal(g.layPipe(path).error,null)
+  assert.equal(g.violet,true)
+  arc.level=10
+  arc.skills=['chain','surge']
+  const expected=TYPES.arc.damage*(1+.18*9+.01*81)*1.5*1.25
+  close(g.damageOf(arc),expected)
+  g.startWave()
+  g.spawn({source:at(-3,-2),type:'crawler',offset:0,v:0})
+  g.fire(mortar,g.enemies[0],1,-2)
+  assert.equal(g.shells[0].dmg,TYPES.mortar.damage)
+  assert.equal(g.upgrade(HOME),null)
+  assert.equal(g.shells[0].dmg,TYPES.mortar.damage)
+  close(g.damageOf(mortar),TYPES.mortar.damage*1.05)
+  close(g.damageOf(arc),expected*1.05)
+})
+
+// Count projectile impacts against the same stationary, unarmored crawler.
+// The time window includes all burst gaps, reloads and shell travel.
+test('actual level one single-target fire over 120 volleys respects all three DPS ratios',()=>{
+  const rate={}
+  for(const [type,ticks,count,old] of [['gun',32,3,16],['mortar',56,1,64],['arc',33,1,52],['rail',62,1,154]]){
+    const g=isolated(),b=add(g,type,-2,0),t=TYPES[type]
+    assert.ok(g.damageOf(b)<old)
+    g.startWave()
+    g.spawned=g.plan.count
+    g.spawn({source:at(-4,0),type:'crawler',offset:0,v:0})
+    const enemy=g.enemies[0]
+    enemy.hp=enemy.max=100000
+    g.stock[t.resource]=100000
+    const frames=ticks*120
+    for(let j=0;j<frames;j++)g.step()
+    assert.equal(b.done,120*count,type)
+    assert.equal(g.shells.length,0)
+    assert.equal(100000-g.stock[t.resource],b.done*t.consume)
+    close(g.supply()[t.resource].usage,b.done*t.consume/(frames*TICK))
+    rate[type]=(enemy.max-enemy.hp)/(frames*TICK)
+    for(let level=1;level<=15;level++){
+      const n=level-1
+      close(g.damageOf({...b,level}),t.damage*(1+.18*n+.01*n*n))
+    }
+  }
+  close(rate.mortar,.8*rate.gun)
+  close(rate.arc,1.05*rate.gun)
+  close(rate.rail,.9*rate.arc)
+})

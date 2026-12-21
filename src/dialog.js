@@ -6,8 +6,15 @@ import {TYPES,BUGS,ORES} from './game/data.js'
 const drillButton=active=>active?
   `<button id="returnGame" class="lightButton drillBtn">${icon('arrow')} 结束演练，返回战役</button>`:
   `<button id="practice" class="lightButton drillBtn">${icon('defense')} 终局演练 <small>第 15 波 · 640 只敌人 · 保留战役存档</small>${icon('chevron')}</button>`
-export function manual(tab,images,training){
+export function manual(tab,images,training,game){
   const item=(pic,title,body)=>`<div class="guideItem">${images[pic]?`<img src="${images[pic]}" alt="">`:pic.startsWith('0')?'<em>'+pic+'</em>':icon(pic)}<div><h3>${title}</h3><p>${body}</p></div></div>`
+  const fieldNotes=([key,tiers])=>{
+    const level=Math.max(0,...(game?.guns||[]).filter(b=>b.type===key).map(b=>b.level))
+    const available=tiers.filter((pair,j)=>TIERS[j]<=level)
+    const tower=TYPES[key]
+    const title=item(key,tower.name+'　·　射程 '+tower.range+' 格',tower.desc)
+    return title+(available.length?`<details class="upgradeGuide"><summary>${tower.name} · 已解锁特化</summary>${available.map((pair,j)=>`<h4>Lv. ${TIERS[j]}</h4>${pair.map(id=>item(id,SKILLS[id].name,SKILLS[id].desc)).join('')}`).join('')}</details>`:'')
+  }
   const pages=[
     ()=>[
       item('01','搭建第一条合金产线','跟随工程副官岚的标记，在金色钛金矿上部署采矿机，再在附近的空地建造合金炉。点通讯框也能快速选取设备。'),
@@ -19,22 +26,22 @@ export function manual(tab,images,training){
       `<div class="oreAtlas">${Object.entries(ORES).map(([key,o])=>
        `<div style="--ore:${o.color}"><img alt="" src="${images[key]}"><b>${o.name}</b><small>${({iron:'加工弹药',crystal:'生产电能',titanium:'冶炼合金',violet:'双倍蓝晶'})[key]}</small></div>`).join('')}</div>`,
       item('mine','采矿与供料','矿机滚筒对应矿色。管线连通后，矿机只向匹配的工厂送料。原料留在各厂，成品送回核心后全图共享。工厂基础周期为 2 秒，原料管线不超过 3 段可加速 25%。'),
-      item('ammo','弹药厂　2 赤铁矿 → 12 弹药','每级增加 84 点弹药容量，供机枪塔和榴弹炮使用。库存满时停产，消耗后自动恢复。'),
-      item('power','发电站　2 蓝晶矿 → 20 电能','每级增加 140 点电能容量。紫晶矿产出双倍蓝晶，接通紫晶矿机、发电站和核心后，能量塔增伤 25%，多条回路不叠加。'),
-      item('foundry','合金炉　2 钛金矿 → 3 合金','每级合金炉提高 30 点合金容量。击杀敌人、守住一波和回收补给箱也能获得合金。'),
+      item('ammo','弹药厂　2 赤铁矿 → 12 弹药','机枪塔和榴弹炮共用弹药。管线中的货物已预留仓位。仓库能装下下一整批成品时，工厂会自动恢复生产。'),
+      item('power','发电站　2 蓝晶矿 → 20 电能','紫晶矿产出双倍蓝晶。接通紫晶矿机、发电站和核心后，能量塔增伤 25%。'),
+      item('foundry','合金炉　2 钛金矿 → 3 合金','击杀敌人、守住一波和回收补给箱也能获得合金。'),
+      item('core','核心基地','点击上方物资查看库存和运输情况。仓位吃紧时，点核心基地，使用合金和核心矩阵扩容。'),
       item('upgrade','设施状态与升级','红色感叹号表示被动停工，点设施查看原因。黄色圆点表示手动停机。设施面板底部可以升级、停机或拆除。矿机和工厂升至 2 级、3 级分别停工 3 秒、6 秒，完工后保留原有加工进度。'),
       item('pipe','地下管线　1 合金 / 段','选生产设施里的地下管线或按 P。点选两端或拖动铺管，竖井上下两端都可选。按 R 更换拐角，按 X 拆管，全额退回合金。管线可穿过地形和建筑，交汇处相通，允许共用。断管时这条线路的在途物资会丢失。')
     ].join(''),
     ()=>[
-      item('upgrade','防御塔升级与特化','备战或交战时选择炮塔，按 U 或点升级。等级越高施工越久，施工期间停火。升至 5、10、15 级时，点塔顶的绿色箭头选择一项永久特化，选定后才能继续升级。各级能力和外观会叠加。'),
-      ...Object.entries(BRANCHES).map(([k,tiers])=>item(k,TYPES[k].name+'　·　射程 '+TYPES[k].range+' 格',TYPES[k].desc)+
-        `<details class="upgradeGuide"><summary>查看${TYPES[k].name}特化路线</summary>${tiers.map((pair,j)=>`<h4>Lv. ${TIERS[j]}　·　二选一</h4>${pair.map(id=>item(id,SKILLS[id].name,SKILLS[id].desc)).join('')}`).join('')}</details>`),
+      item('upgrade','防御塔升级与特化','选中炮塔按 U 升级。施工期间无法开火，记得安排其他炮塔掩护。塔顶出现绿色箭头时，点击选择一项永久特化。'),
+      ...Object.entries(BRANCHES).map(fieldNotes),
       item('wall','防护墙与迷宫','按住左键拖动预览，松开铺墙，Esc 取消。绕行格数按本波受影响最大的一路计算。封路或被占用的格子会自动跳过。按 X 后拖动可快速拆墙，拆墙全额返还合金。'),
-      item('beacon','探索与补给','在亮区边界接力部署视野塔，发现稀有矿、补给箱和虫巢。升级会暂停扫描 3 秒或 6 秒，完工后扩大视野。点击补给箱可获得 75 合金和 30 弹药。'),
+      item('beacon','探索与补给','沿迷雾边缘接力部署视野塔，寻找稀有矿和虫巢。点击遗落补给箱回收核心矩阵、合金和弹药。'),
       item('bolt','轨道打击','战斗时按 Z，点击视野内的目标。消耗 40 电能，打击半径 2.7 格，造成 350 点无视护甲的伤害，冷却 17 秒。')
     ].join(''),
     ()=>Object.entries(BUGS).map(([k,b])=>item(k,b.name+'　·　突破伤害 '+b.hit,({
-      crawler:'普通近战单位，适合用机枪塔点杀。',swift:'移动速度快，可用霜环脉冲减速，再用机枪塔收割。',
+      crawler:'普通近战单位，适合用机枪塔点杀。',swift:'移动速度快。用防护墙拉长路线，给机枪塔留出射击时间。',
       brute:'坚硬甲壳削减 55% 机枪伤害。磁轨炮可贯穿并无视护甲。',
       swarm:'个体脆弱，成群出现。将虫群引向长廊，集中用榴弹和电弧清场。',
       queen:'每逢第 5 波出现，抵抗大部分减速。用磁轨炮瞄准高血量目标，配合轨道打击。'

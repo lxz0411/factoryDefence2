@@ -1,4 +1,4 @@
-import {CORE,NEAR,X,Z,idOf,TOTAL,TYPES,LEVELS,ORES,clamp} from './data.js'
+import {CORE,NEAR,X,Z,idOf,TOTAL,TYPES,LEVELS,ORES,clamp,expandCapacity} from './data.js'
 
 export const PIPE_COST=1
 export const PIPE_SPEED=3.6
@@ -7,7 +7,7 @@ export const ends=k=>[Math.floor(k/TOTAL),k%TOTAL]
 export const isTile=i=>Number.isInteger(i)&&i>=0&&i<TOTAL
 export const processor={iron:'ammo',crystal:'power',titanium:'foundry'}
 export const rawKeys=Object.keys(processor)
-export const storage=b=>40*b.level
+export const storage=(b,coreLevel=1)=>expandCapacity(40*b.level,coreLevel)
 export const validEdge=k=>{
   const [i,j]=ends(k)
   return Number.isInteger(k)&&i<j&&!!NEAR[i]?.includes(j)
@@ -133,7 +133,7 @@ export function rebuildPipes(g){
     }
   }
   for(const b of g.plants){
-    b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/LEVELS[b.level-1]/(b.boost?1.25:1)
+    b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/LEVELS[b.level-1]/(b.boost?1.25:1)/g.coreMultiplier
   }
   // A disconnected packet can no longer deliver goods. Rebuild reservations
   // so untouched branches continue in flight at exactly the same distance.
@@ -159,8 +159,9 @@ export function shipment(g,b){
   let best=Infinity,choice
   for(const route of b.routes){
     const f=g.buildings.get(route.at(-1)),load=f.buffer+f.incoming
-    if(f.upgrade||load+b.amount>storage(f))continue
-    const score=(f.route.length?0:2)+load/storage(f)
+    const space=storage(f,g.coreLevel)
+    if(f.upgrade||load+b.amount>space)continue
+    const score=(f.route.length?0:2)+load/space
     if(score<best){best=score;choice=route}
   }
   return choice

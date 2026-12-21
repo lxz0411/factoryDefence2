@@ -68,6 +68,13 @@ export const orbital=`<svg viewBox="0 0 64 64" class="orbital-logo" fill="none" 
 
 // Layered vector cutaways stay crisp at all display densities.
 const stockArt={
+  matrix:`<path d="m24 2 19 10v19L24 42 5 31V12Z" fill="#211e45" stroke="#141533" stroke-width="2"/>
+    <path d="M5 12 24 2l19 10-19 11Z" fill="#d3baff"/>
+    <path d="M5 12 24 23v19L5 31Z" fill="#7151bf"/><path d="M43 12 24 23v19l19-11Z" fill="#442789"/>
+    <path d="m9 13 15-8 15 8-15 8Zm0 5 13 7v12L9 29Zm30 0-13 7v12l13-8Z" fill="#36296d"/>
+    <path d="m13 13 11-6 11 6-11 6Z" fill="#f5eaff"/><path d="m13 13 11-1 11 1-11 6Z" fill="#87ffff"/>
+    <path d="M8 22 24 31l16-9M8 27 24 36l16-9" fill="none" stroke="#c2a0ff" stroke-width="1.6"/>
+    <path d="m5 12 19 11 19-11M24 23v18" stroke="#efe2ff" stroke-width="1.7" fill="none"/>`,
   titanium:`<path d="M5 29 9 11 23 3l11 8 3 7 6 5 1 12-17 6-19-3Z" fill="#93511b"/><path d="M9 11 23 3l11 8-14 7ZM18 25l18-8 7 6-12 9Z" fill="#ffed9d"/><path d="m5 29 4-18 11 7-6 15Zm13-4 13 7-4 9-11-5Z" fill="#ffc935"/><path d="m20 18 14-7-16 14Zm11 14 12-9 1 12-17 6Z" fill="#e08f1c"/>`,
   metal:`<g stroke="#152631" stroke-width="1" stroke-linejoin="round">
     <path d="m4 28 4-10 19-8 12 4 3 12-23 11Z" fill="#4f6a84"/>

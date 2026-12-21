@@ -26,7 +26,7 @@ export class Application {
     if(save){
       try{this.game=Game.from(save)}catch{this.invalidSave=true}
     }
-    if(this.game.phase==='tutorial'&&save?.version!==5)this.prefs.folded=false
+    if(this.game.phase==='tutorial'&&(!save||save.version<5))this.prefs.folded=false
     this.canvas=byId('world')
     this.world=new World(this.canvas,this.game,this.prefs)
     this.sound=new Sound(this.prefs)
@@ -275,14 +275,14 @@ export class Application {
           this.hud.notify('开始升级　·　停机 '+e.duration+' 秒','info',1250)
           break
         case 'upgrade':
-          this.hud.notify((TYPES[this.game.buildings.get(e.i)?.type]?.name||'设施')+' 已升至 Lv.'+e.level,'success',1450)
+          this.hud.notify((e.i===HOME?'核心基地':TYPES[this.game.buildings.get(e.i)?.type]?.name||'设施')+' 已升至 Lv.'+e.level,'success',1450)
           this.save()
           break
         case 'specialize':
           this.hud.notify('已装配　·　'+SKILLS[e.id].name,'success',1750)
           break
         case 'discover':this.hud.notify('发现'+e.nest.dir+'部虫巢 '+e.nest.code+'　·　第 '+e.nest.start+' 波激活','warn',4100);break
-        case 'collect':this.hud.notify('回收补给　+75 合金　+30 弹药','success');break
+        case 'collect':this.hud.notify('核心矩阵 +1　合金 +75　弹药 +30','success',3200);break
         case 'warning':
           this.hud.notify('距第 '+this.game.plan.wave+' 波入侵还有 10 秒','warn',2200)
           break
@@ -588,6 +588,8 @@ export class Application {
         else this.dialog('manual',2)
         break
       }
+      case 'coreAccess':
+      case 'openCore':
       case 'reactorTag':this.select(HOME);break
       case 'foe':{
         const open=this.panel!=='wave'
@@ -602,7 +604,7 @@ export class Application {
         else this.cancel()
         break
       case 'placeMine':if(i!=null&&this.placed(i,'mine'))this.save();break
-      case 'upgrade':if(g.buildings.has(i))this.action(()=>g.upgrade(i));break
+      case 'upgrade':if(i===HOME||g.buildings.has(i))this.action(()=>g.upgrade(i));break
       case 'recycle':this.action(()=>g.sell(i),true);break
       case 'switchB':g.toggle(i);this.save();break
       case 'repair':this.action(()=>g.repair());break

@@ -134,6 +134,33 @@ export function gyro(g){
     k.box(0,.099,0,.103,.013,.058,P.white,0,1.6)
   })
 }
+// The outer magnetic track is fitted on the first expansion. Each recovered
+// matrix installed in the core occupies one moving socket on the track.
+export function matrixRail(g){
+  g.band(0,0,0,.818,.854,.024,P.dark,0,56)
+  g.band(0,.014,0,.836,.851,.012,0xa16bef,1.36,56)
+  for(let j=0;j<6;j++){
+    const a=TAU*j/6
+    g.band(0,0,0,.856,.879,.036,P.iron,0,7,a,.72)
+    g.band(0,.008,0,.879,.887,.015,P.violet,1.74,7,a+.05,.62)
+    g.band(0,.018,0,.856,.884,.009,P.ice,.9,1,a+.68,.04)
+  }
+}
+export function matrixSocket(g){
+  g.box(0,0,0,.265,.083,.245,P.void,.04)
+  g.box(0,.045,0,.24,.031,.223,P.rim,.029)
+  g.box(0,.077,0,.207,.051,.19,0x442782,.018)
+  for(const y of [.085,.123]){
+    g.box(0,y,0,.209,.021,.196,P.violet,.022,1.92)
+    g.box(0,y+.018,0,.185,.017,.179,0x6335cc,.015,.4)
+  }
+  g.box(0,.169,0,.182,.036,.178,0xb888ff,.021,1.76)
+  g.box(0,.191,0,.112,.012,.11,P.core,.016,2.05)
+  for(const s of sides){
+    g.box(s*.121,.068,0,.034,.088,.097,P.steel,.008)
+    g.box(s*.121,.114,0,.026,.01,.053,P.orange)
+  }
+}
 export function drone(g){
   g.box(0,0,0,.164,.083,.308,P.dark,.03)
   g.box(0,.042,.045,.143,.074,.193,P.white,.033)

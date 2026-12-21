@@ -121,18 +121,33 @@ test('upgrading one branch diverts shipments to its working neighbor',()=>{
   assert.ok(b.loaded)
   assert.ok(g.supply().ammo.capacity>15)
 })
-test('a beacon suspends its scan, then expands it, with working protection against permanent orphans',()=>{
+test('beacons have fixed reach and continue to protect dependent buildings',()=>{
   const g=onboard(),a=add(g,at(-7,0),'beacon'),target=at(-12,0)
   add(g,at(-9,-2),'mine')
+  const alloy=g.stock.metal
   assert.ok(g.seen[target])
-  assert.equal(g.seen[at(-15,0)],0)
-  const seconds=begin(g,a)
-  assert.equal(g.seen[target],0)
+  assert.equal(upgradeTime(a),0)
+  assert.ok(g.upgrade(a.i))
+  assert.equal(g.stock.metal,alloy)
+  assert.equal(a.upgrade,undefined)
   const h=Game.from(g.save())
-  assert.equal(h.seen[target],0)
+  step(h,10)
+  assert.equal(h.seen[at(-15,0)],0)
+  assert.ok(h.seen[target])
   assert.match(h.sell(a.i),/视野/)
-  step(h,seconds)
-  assert.ok(h.seen[target]&&h.seen[at(-15,0)])
-  assert.equal(h.buildings.get(a.i).level,2)
+  assert.equal(h.buildings.get(a.i).level,1)
   assert.ok(h.buildings.has(at(-9,-2)))
+})
+test('unfinished legacy beacon upgrades are refunded only once on migration',()=>{
+  const g=onboard(),a=add(g,at(-7,0),'beacon')
+  const cost=levelCost(a)
+  a.spent+=cost
+  a.upgrade={remaining:1,duration:3}
+  const s=g.save()
+  s.version=5
+  const h=Game.from(s)
+  assert.equal(h.stock.metal,g.stock.metal+cost)
+  assert.equal(h.buildings.get(a.i).spent,TYPES.beacon.cost)
+  assert.equal(h.buildings.get(a.i).upgrade,undefined)
+  assert.equal(Game.from(h.save()).stock.metal,h.stock.metal)
 })

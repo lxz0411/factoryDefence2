@@ -82,6 +82,23 @@ def mobile(t, url, prefix):
     t.locator('.equipped').tap()
     expect(t.locator('#notifications')).to_contain_text('五连速射')
     t.locator('#dismiss').tap()
+    # Fold the dock to move the radar away from the southern cache.
+    t.locator('#card-beacon').tap()
+    t.touchscreen.tap(79,532)
+    t.locator('#dockToggle').tap()
+    t.wait_for_function('()=>document.elementFromPoint(23,558)?.id==="world"')
+    t.touchscreen.tap(23,558)
+    expect(t.locator('#amount-matrix')).to_have_text('1')
+    t.locator('#dockToggle').tap()
+    t.locator('#coreAccess').tap()
+    expect(t.locator('#upgrade.ready')).to_be_visible()
+    t.locator('#upgrade').tap()
+    expect(t.locator('#inspect .panelHead')).to_contain_text('LV. 2')
+    expect(t.locator('#cap-ammo')).to_have_text('168')
+    expect(t.locator('#amount-matrix')).to_have_text('0')
+    t.wait_for_timeout(1200)
+    shot('core')
+    t.locator('#dismiss').tap()
     t.set_viewport_size({'width':844,'height':390})
     t.locator('#help').tap()
     t.locator('#practice').tap()
@@ -90,7 +107,7 @@ def mobile(t, url, prefix):
     shot('landscape')
     assert not errors,errors
     assert not external,external
-    print('PASS touch controls, docks, production lines, Lv.5, landscape drill and no third-party requests',flush=True)
+    print('PASS touch controls, production, Lv.5, matrix recovery, reactor upgrade, landscape drill and no third-party requests',flush=True)
 
 
 def run(url=(ROOT/'index.html').as_uri(),prefix='mobile'):

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {X,Z,idOf,R,SIZE,HOME,CORE,inside,random,clamp,ORES,BUGS,TYPES,ORDER} from '../game/data.js'
 import {TAU,PI,meshKit,P} from './kit.js'
-import {reactor,plasma,gyro,drone} from './core.js'
+import {reactor,plasma,gyro,drone,matrixRail,matrixSocket} from './core.js'
 import {ownerOf,moduleArt,gradeBand,scaffold,previewKeys} from './specializations.js'
 import {units,upgradeRing} from './buildings.js'
 import {ridge,deposit,cache,nest,wreck,waste} from './environment.js'
@@ -153,6 +153,10 @@ export class World{
     this.rotor=this.mesh('gyro',gyro)
     for(const m of [this.hq,this.orb,this.rotor])m.userData.cell=HOME
     this.rotor.position.y=1.386
+    this.matrixRail=this.mesh('matrixRail',matrixRail,false)
+    this.matrixRail.position.y=1.633
+    this.matrixRail.userData.cell=HOME
+    this.dynamic.set('matrix',new Batch(this.scene,this.geo('matrix',matrixSocket),this.solid,SIZE*SIZE))
     this.haulers=[this.mesh('drone',drone,false),this.mesh('drone',drone,false)]
     this.unitArt={}
     this.ghosts={}
@@ -213,7 +217,7 @@ export class World{
   createThumbs(){
     const r=this.renderer
     const W=224,H=168,cols=9
-    const items=[...ORDER,'pipe',...Object.keys(ORES),...Object.keys(BUGS),...previewKeys]
+    const items=[...ORDER,'pipe','core',...Object.keys(ORES),...Object.keys(BUGS),...previewKeys]
     const rows=Math.ceil(items.length/cols)
     r.setSize(W*cols,H*rows,false)
     r.setClearColor(0x000000,0)
@@ -243,6 +247,12 @@ export class World{
         }
       }else if(key==='pipe'){
         scene.add(new T.Mesh(this.geo('pipe',pipeArt),this.solid))
+      }else if(key==='core'){
+        for(const source of [this.hq,this.orb,this.rotor]){
+          const part=new T.Mesh(source.geometry,this.solid)
+          part.position.copy(source.position)
+          scene.add(part)
+        }
       }else if(ORES[key]){
         scene.add(new T.Mesh(this.geo('deposit'+key,g=>deposit(g,key,178123)),this.solid))
       }else{
@@ -521,6 +531,13 @@ export class World{
       drone.rotation.set(.159,a+PI*.5,.171,'YXZ')
     }
     for(const batch of this.dynamic.values())batch.begin()
+    const count=g.coreLevel-1
+    this.matrixRail.visible=count>0
+    this.matrixRail.rotation.y=t*.32
+    for(let j=0;j<count;j++){
+      const a=this.matrixRail.rotation.y+TAU*j/count
+      this.dynamic.get('matrix').selectable(HOME,.85*Math.sin(a),1.637,.85*Math.cos(a),a,Math.min(1,17/count))
+    }
     for(const b of g.buildings.values()){
       const x=X(b.i),z=Z(b.i),spec=units[b.type]
       const h=this.pop.get(b.i)
@@ -542,7 +559,7 @@ export class World{
       let yaw=0,pitch=0
       let last=this.yaws.get(b.i)??(spec.speed?0:b.yaw)
       if(spec.speed) {
-        if(g.status(b)==='running'||b.type==='beacon'&&!b.upgrade&&g.seen[b.i])last+=spec.speed*dt*(1+.16*b.level)
+        if(g.status(b)==='running'||b.type==='beacon'&&g.seen[b.i])last+=spec.speed*dt*(1+.16*b.level)*(b.type==='beacon'?1:g.coreMultiplier)
         if(spec.axis==='x')pitch=last
         else yaw=last
       }else{

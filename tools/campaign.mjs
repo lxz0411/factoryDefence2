@@ -10,15 +10,15 @@ const stages=[
  ['mine 5 -2 2','foundry 3 -2 2','mine -4 3','ammo -3 3','gun -2 0','gun -3 -2'],
  ['mine 4 1','power 3 2','arc -3 0'],
  ['beacon -7 0','mine -8 5','foundry -7 5','rail -2 2','wall -4 -3','wall -4 -2','wall -4 -1','wall -4 0'],
- ['beacon 1 -6 2','mortar 1 -2','wall -1 -5','wall -1 -4','wall -1 -3','wall -1 -2'],
+ ['beacon 1 -6','mortar 1 -2','wall -1 -5','wall -1 -4','wall -1 -3','wall -1 -2'],
  ['mine -9 -2','power -9 -3','rail -2 -3'],
  ['mine 5 -2 3','foundry 3 -2 3','mine -4 3 2','ammo -3 3 2'],
- ['beacon 7 0 2','mortar 2 0','rail 4 -1','wall 5 -1','wall 5 0','wall 5 1','wall 5 2'],
+ ['beacon 7 0','mortar 2 0','rail 4 -1','wall 5 -1','wall 5 0','wall 5 1','wall 5 2'],
  ['power 3 2 2','mine 4 1 2','arc 3 -3'],
  ['mine 2 -5','ammo 3 -5','mortar -5 2'],
- ['beacon 1 7 2','mortar 1 3','arc -1 3','wall 0 5','wall 1 5','wall 0 6'],
- ['beacon 1 7 3','mine -9 -2 2','power -9 -3 2','gun 2 2','arc 4 3','rail 2 -2'],
- ['beacon 7 0 3','beacon 1 -6 3'],
+ ['beacon 1 7','mortar 1 3','arc -1 3','wall 0 5','wall 1 5','wall 0 6'],
+ ['beacon -2 11','mine -9 -2 2','power -9 -3 2','gun 2 2','arc 4 3','rail 2 -2'],
+ ['beacon 11 2','beacon 0 -10'],
  ['mine 2 -5 2','ammo 3 -5 2'],
  [],
  []
@@ -48,14 +48,14 @@ function tutorial(g){
 // reserve alloy for the next expansion, even if another refit could fit.
 const preferred={
   gun:['pierce','ricochet','grenade'],
-  mortar:['fuse','echo','cluster'],
+  mortar:['chamber','echo','cluster'],
   arc:['chain','surge','nova'],
   rail:['wide','charger','impact']
 }
-const focuses=[idOf(-3,0),idOf(1,-2),idOf(4,-1),idOf(1,3),idOf(-2,0),idOf(-2,-3)]
+const focuses=[idOf(1,-2),idOf(-3,0),idOf(4,-1),idOf(1,3),idOf(-2,0),idOf(-2,-3)]
 function refit(g,seconds){
   const stage=g.wave+1
-  const reserve=[0,95,300,95,90,145,185,100,155,125,150,90,80,55,0,0][stage]
+  const reserve=[0,95,300,95,90,40,185,100,155,125,150,90,80,55,0,0][stage]
   const weight=b=>focuses.includes(b.i)?focuses.indexOf(b.i):focuses.length
   const ranked=g.guns.slice().sort((a,b)=>weight(a)-weight(b)||a.level-b.level)
   for(let j=0;j<Math.round(seconds/TICK);j++){
@@ -68,6 +68,8 @@ function refit(g,seconds){
       }
       if(j%15)continue
       const cap=focuses.includes(b.i)?Math.min(15,stage+2):Math.min(9,Math.max(1,stage-4))
+      // Leave one last specialization for players to complete in the drill.
+      if(b.i===idOf(1,-2)&&b.level===14)continue
       if(b.level>=cap||upgradeTime(b)>seconds-j*TICK-.1)continue
       if(g.stock.metal<levelCost(b)+reserve)continue
       const error=g.upgrade(b.i)
@@ -104,6 +106,10 @@ export function simulateCampaign(onPrepared){
         const {error}=game.layPipe(path)
         if(error)throw Error('Wave '+(game.wave+1)+' '+error)
       }
+    }
+    if([5,8,11].includes(game.wave)){
+      const error=game.upgrade(HOME)
+      if(error)throw Error('Reactor '+(game.wave+1)+' '+error)
     }
     const prep=game.wave===0?70:game.wave===14?18:26
     refit(game,prep)

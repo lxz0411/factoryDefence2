@@ -69,7 +69,7 @@ export function terrainFor(seed) {
   return map
 }
 
-export function visionFor(buildings,exclude=-1,afterRepairs=false) {
+export function visionFor(buildings,exclude=-1) {
   const seen=new Uint8Array(TOTAL)
   const reveal=(i,r)=>{
     const bound=Math.ceil(r)
@@ -82,7 +82,7 @@ export function visionFor(buildings,exclude=-1,afterRepairs=false) {
   reveal(HOME,RANGE)
   // Only relays reachable from the reactor can project vision. Two isolated
   // towers must not be able to sustain each other after an earlier sale.
-  const pending=[...buildings.values()].filter(b=>b.type==='beacon'&&b.i!==exclude&&(afterRepairs||!b.upgrade))
+  const pending=[...buildings.values()].filter(b=>b.type==='beacon'&&b.i!==exclude)
   let oldLength=-1
   while(oldLength!==pending.length){
     oldLength=pending.length
