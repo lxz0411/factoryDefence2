@@ -39,7 +39,26 @@ export function gesturePath(g,a,b,flip=false,erase=false){
     const plan=planPipe(g,path,erase)
     return (plan.error?TOTAL:0)+plan.price
   }
-  const preferZ=rank(z)<rank(x)
+  const rx=rank(x),rz=rank(z)
+  // With an off-centre first smelter, one elbow can cross the reactor
+  // while the other enters the fog. Keep the two highlighted ports usable.
+  if(g.phase==='tutorial'&&!flip&&!erase&&rx>=TOTAL&&rz>=TOTAL&&g.buildings.has(a)&&g.buildings.has(b)){
+    const queue=[a],prev=new Map([[a,null]])
+    for(let k=0;k<queue.length;k++){
+      const i=queue[k]
+      for(const j of NEAR[i]){
+        if(!g.seen[j]||CORE.includes(j)||prev.has(j))continue
+        prev.set(j,i)
+        if(j===b){
+          const path=[]
+          for(let p=b;p!=null;p=prev.get(p))path.push(p)
+          return path.reverse()
+        }
+        queue.push(j)
+      }
+    }
+  }
+  const preferZ=rz<rx
   return preferZ!==flip?z:x
 }
 

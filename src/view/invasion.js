@@ -1,21 +1,48 @@
-import {X,Z,clamp} from '../game/data.js'
+import {X,Z,clamp,NESTS,inside,idOf} from '../game/data.js'
 
-// Split traces at every boundary of vision. A winding path may leave the
-// surveyed area and re-enter it, including after a long wall is previewed.
-export function visibleRuns(paths,seen){
-  const result=[]
-  for(const path of paths){
-    let run=[]
-    for(const i of path){
-      if(seen[i])run.push(i)
-      else{
-        if(run.length>1)result.push(run)
-        run=[]
+// Retain lane and distance along the complete path. The wave of light
+// crosses unseen stretches without starting a new flare at every fog edge.
+const trackCache=new WeakMap()
+export function invasionTracks(paths,seen){
+  const cached=trackCache.get(paths)
+  if(cached?.seen===seen)return cached.tracks
+  const tracks=[]
+  for(const [lane,path] of paths.entries()){
+    const source=NESTS.find(n=>n.i===path[0])
+    let first=true
+    for(let k=0;k<path.length;){
+      if(!seen[path[k]]){k++;continue}
+      const offset=k
+      while(k<path.length&&seen[path[k]])k++
+      if(k-offset<2)continue
+      const run=path.slice(offset,k)
+      const origin=!!source&&offset===0
+      let approach=null
+      if(offset){
+        // Only the direction across the border is known. Do not draw the
+        // hidden route's bends, follow it to the nest, or bridge lit islands.
+        const x=X(run[0]),z=Z(run[0])
+        const dx=x-X(path[offset-1]),dz=z-Z(path[offset-1])
+        let length=.5
+        for(let step=1;step<=3;step++){
+          const a=x-dx*step,b=z-dz*step
+          if(!inside(a,b)||seen[idOf(a,b)])break
+          length+=1
+        }
+        length=Math.min(2.88,length,offset-.12)
+        const point=(d,side=0)=>[x+dx*d+dz*side,.105,z+dz*d-dx*side]
+        const tag=first&&source&&!seen[source.i]?source.dir:null
+        approach={length,point,tag}
       }
+      tracks.push({run,path,offset,lane,origin,approach})
+      first=false
     }
-    if(run.length>1)result.push(run)
   }
-  return result
+  trackCache.set(paths,{seen,tracks})
+  return tracks
+}
+export function visibleRuns(paths,seen){
+  return invasionTracks(paths,seen).map(r=>r.run)
 }
 
 export function onRun(path,distance,side=0,height=.094){
@@ -30,19 +57,48 @@ export function traceHead(run,t,lane){
   return (t*speed+lane*1.73+.217)%(length+2.36)
 }
 
+// A soft, dashed bearing sits above the cloud bands. The solid portion
+// stays on the ground and is still occluded by buildings and terrain.
+function paintBearing(trail,approach,color,alpha,wide,shift,pulse){
+  const {length,point}=approach
+  const fade=u=>Math.max(0,1+u/length)
+  for(let u=0;u>-length;u-=.39){
+    const a=point(Math.max(-length,u-.249)),b=point(u)
+    const bright=alpha*fade(u)**.7
+    trail.line(a,b,wide*3.8,color,bright*.19)
+    trail.line(a,b,wide*1.75,color,bright*.83)
+  }
+  for(let u=shift-2.46;u> -length;u-=2.46){
+    const p=point(u+.113)
+    for(const side of [-1,1]){
+      const tail=point(u-.098,.138*side)
+      trail.line(tail,p,.076,color,fade(u)*alpha)
+      trail.line(tail,p,.028,0xffb49a,.85*fade(u)*alpha)
+    }
+  }
+  if(pulse<0&&pulse>-length){
+    const a=point(pulse),v=fade(pulse)*alpha
+    trail.line(point(pulse-.4),a,wide*2.4,0xff7158,v*.89)
+    trail.glow(...a,.75,color,v*1.2)
+  }
+}
 export function paintInvasion(layers,w,g,t,preview){
-  const {light,under}=layers
-  const runs=visibleRuns(preview?.routes||w.routes,g.seen)
+  const {light,under,trail}=layers
+  const tracks=invasionTracks(preview?.routes||w.routes,g.seen)
   const alpha=g.phase==='combat'?.57:1
   const color=preview?.detour?0xff853c:0xff2538
   const wide=clamp(1.6/w.scale,.024,.081)
   const ink=new Set()
-  for(const [lane,run] of runs.entries()){
+  for(const {lane,run,path,offset,origin,approach} of tracks){
     const end=run.length-1
-    const d=w.reduced?end*.58:traceHead(run,t,lane)
+    const d=w.reduced?end*.58:traceHead(path,t,lane)-offset
+    const shift=((w.reduced?.672:t*1.16+lane*.504+.72)-offset%2.46+2.46)%2.46
     const start=onRun(run,0)
     const cycle=w.reduced?.33:(t*.735+lane*.32)%1
-    if(w.onScreen(start[0],start[2],1)){
+    if(approach&&w.onScreen(start[0],start[2],3.5)){
+      paintBearing(trail,approach,color,alpha,wide,shift,d)
+    }
+    if(origin&&w.onScreen(start[0],start[2],1)){
       light.ring(start[0],.105,start[2],.165+cycle*.383,.026,color,(1-cycle)*alpha*.96,32)
       light.glow(...start,.81,color,.89*alpha)
       under.flat(start[0],.078,start[2],.202,.202,color,.9*alpha)
@@ -55,7 +111,7 @@ export function paintInvasion(layers,w,g,t,preview){
         under.line(a,b,wide*3.6,0x7f0923,.47*alpha)
         under.line(a,b,wide*1.88,color,.944*alpha)
         light.line(a,b,wide,color,.812*alpha)
-        light.flat(a[0],.081,a[2],.723,.723,color,.32*alpha,1)
+        if(j||origin)light.flat(a[0],.081,a[2],.723,.723,color,.32*alpha,1)
         if(j>0&&run[j]-run[j-1]!==run[j+1]-run[j]){
           under.flat(a[0],.098,a[2],.126,.126,color,alpha)
           light.glow(...a,.415,color,.86*alpha)
@@ -72,9 +128,8 @@ export function paintInvasion(layers,w,g,t,preview){
         light.glow(...v2,.54,color,alpha*.423*intensity)
       }
     }
-    const shift=w.reduced?.672:(t*1.16+lane*.504+.72)%2.46
     for(let u=shift;u<end-.29;u+=2.46){
-      const fade=clamp(Math.min(u,end-u)*2.3,0,1)*alpha
+      const fade=clamp(Math.min(u+offset,end-u)*2.3,0,1)*alpha
       const head=onRun(run,u+.113)
       for(const sign of [-1,1]){
         const tail=onRun(run,u-.098,sign*.138)
@@ -82,7 +137,7 @@ export function paintInvasion(layers,w,g,t,preview){
         light.line(tail,head,.036,0xff6851,1.06*fade)
       }
     }
-    if(d<end-.04){
+    if(d>=0&&d<end-.04){
       const a=onRun(run,d)
       const glow=alpha*clamp((end-d)*2.5,.2,1)
       light.glow(...a,1.12,color,glow*1.31)

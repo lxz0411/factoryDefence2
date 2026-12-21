@@ -146,6 +146,41 @@ export const solidFS=lightGLSL+`
   }
 `
 
+// Strategic zoom. Retain the sun, material colours, glow and contact with
+// the shadow map. Micro scratches and the specular environment are subpixel.
+export const miniatureFS=`
+  varying vec3 vColor;
+  varying float vGlow;
+  varying vec3 vPos;
+  varying vec3 vNormal;
+  uniform vec3 eye,sun;
+  uniform mat4 lightMatrix;
+  uniform sampler2D uShadow;
+  uniform float shadowOn;
+  void main(){
+    vec3 n=normalize(vNormal);
+    vec3 p=(lightMatrix*vec4(vPos+n*.025,1.)).xyz*.5+.5;
+    float shadow=1.;
+    if(shadowOn>.5 && min(p.x,p.y)>.0 && max(p.x,p.y)<1.){
+      shadow=mix(.14,1.,step(p.z-.00043,texture2D(uShadow,p.xy).r));
+    }
+    float sky=n.y*.5+.5;
+    float lambert=max(0.,dot(sun,n))*shadow;
+    vec3 ambient=mix(vec3(.14,.181,.235),vec3(.524,.632,.767),sky)*(.66+.34*shadow);
+    float rim=max(0.,dot(n,vec3(.413,.393,-.822)));
+    vec3 lighting=ambient+vec3(.915,.706,.50)*lambert+vec3(.154,.21,.29)*rim;
+    float highlight=max(0.,dot(n,normalize(eye+sun)));
+    highlight*=highlight;highlight*=highlight;highlight*=highlight;
+    float fresnel=1.-clamp(dot(eye,n),0.,1.);
+    float ao=.67+.33*smoothstep(.027,.54,vPos.y);
+    vec3 shaded=vColor*lighting*ao+vec3(.028,.041,.058);
+    shaded+=vec3(.38,.318,.25)*highlight*highlight*highlight*highlight*shadow;
+    shaded+=vec3(.19,.32,.4)*fresnel*fresnel*fresnel*(.6+rim);
+    vec3 emission=vColor*(.94+vGlow*.38)+.037*vGlow;
+    gl_FragColor=vec4(mix(shaded,emission,clamp(vGlow*1.61,0.,1.)),1.);
+  }
+`
+
 export const groundVS=`
   varying vec3 vPos;
   void main(){

@@ -24,6 +24,9 @@ def run(page):
         button(sel).click()
 
     def tile(x, z, height=0):
+        if button('#guideLocate').is_visible():
+            click('#guideLocate')
+            expect(button('#focusTarget')).to_be_visible()
         v = page.evaluate('''([x,z,h])=>{
           const p=probe.world.project(x,h,z)
           if(document.elementFromPoint(p.x,p.y).id!=="world")throw Error("Covered cell "+x+","+z)
@@ -47,7 +50,7 @@ def run(page):
     click('#objective')
     tile(3,-2)
     click('#objective')
-    wait('probe.underground && probe.pipeAnchor!=null')
+    wait('probe.underground && probe.pipeAnchor!=null && probe.world.topView')
     tile(3,-2)
     wait('probe.game.pipes.size===2')
     click('#dockToggle')
@@ -56,8 +59,12 @@ def run(page):
     wait('probe.game.phase==="tutorial" && probe.game.pipes.size===2 && probe.game.nextIn===null')
     expect(button('#dockToggle')).to_have_attribute('aria-expanded','false')
     click('#objective')
+    wait('probe.world.topView')
     tile(0,0)
     wait('probe.game.phase==="prep" && !probe.underground')
+    click('#guideSkip')
+    wait('!probe.pipeCamera.transition')
+    key('f')
     key('j')
     wait('document.querySelector("#dockToggle").ariaExpanded==="true"')
     key('1')
@@ -65,10 +72,19 @@ def run(page):
     key('3')
     tile(3,2)
     click('#pipeLayer')
+    wait('probe.world.topView')
+    # The overhead view places the southern plant near the build tray.
+    page.keyboard.down('Shift')
+    page.mouse.move(480,360)
+    page.mouse.down()
+    page.mouse.move(480,260,steps=7)
+    page.mouse.up()
+    page.keyboard.up('Shift')
     tile(4,1)
     tile(3,2)
     tile(0,0)
     key('p')
+    wait('!probe.pipeCamera.transition')
     # A short detour covers the real time it takes to select a tower and
     # service it during wave one. Without it a delayed click can leak a bug.
     key('8')
@@ -96,16 +112,15 @@ def run(page):
     wait('probe.game.guns[0].level===2')
     assert tower()[1]==0
     tile(-2,0,.45)
-    for target in [3,4,5]:
-        click('#upgrade')
-        wait(f'probe.game.guns[0].level==={target}')
+    click('#upgrade')
+    wait('probe.game.guns[0].level===3')
     expect(button('[data-skill]')).to_have_count(2)
     assert set(button('[data-skill]').evaluate_all('els=>els.map(el=>el.dataset.skill)'))=={'frost','chain'}
     expect(button('#upgrade')).to_have_count(0)
     click('#dismiss')
     expect(button('.signal.choice[data-choice="682"]')).to_be_visible()
     page.reload()
-    wait('probe.game.guns[0].level===5')
+    wait('probe.game.guns[0].level===3')
     click('.signal.choice[data-choice="682"]')
     expect(button('#skillOptions')).to_be_visible()
     shot('choice')
@@ -123,26 +138,26 @@ def run(page):
     expect(button('.upgradeGuide')).to_contain_text('三极连锁')
     expect(button('.upgradeGuide')).not_to_contain_text('过载电容')
     key('Escape')
-    print('PASS timed shutdown, pause, reload, permanent level-5 choice and mesh',flush=True)
+    print('PASS timed shutdown, pause, reload, permanent level-3 choice and mesh',flush=True)
 
     # Cross the wave boundary, then order an independent refit mid-wave.
     click('#upgrade')
     key('Enter')
     wait('probe.game.phase==="combat"')
     assert page.evaluate('()=>probe.game.checkpoint.buildings.find(b=>b.type==="arc").upgrade.remaining>0')
-    wait('probe.game.guns[0].level===6 && probe.game.guns[0].done>0')
+    wait('probe.game.guns[0].level===4 && probe.game.guns[0].done>0')
     tile(-2,0,.45)
     key('u')
     wait('probe.game.guns[0].upgrade?.remaining>0')
     key('Space')
     stopped=tower()
-    assert stopped[0]==6 and stopped[2]>0 and stopped[-1]=='upgrading'
+    assert stopped[0]==4 and stopped[2]>0 and stopped[-1]=='upgrading'
     shot('cross-wave')
     page.reload()
     wait('probe.paused && probe.game.phase==="combat"')
     assert tower()==stopped
     key('Space')
-    wait('probe.game.guns[0].level===7')
+    wait('probe.game.guns[0].level===5')
     assert tower()[3]==['chain']
     key('t')
     key('t')
@@ -151,7 +166,7 @@ def run(page):
     assert page.evaluate('()=>probe.game.hp===1000')
     print('PASS preparation into combat, live shutdown, stable checkpoint and resumed battle',flush=True)
 
-    # The late drill supplies a real Lv.14 mortar that can be upgraded in battle.
+    # The late drill supplies a real Lv.9 mortar that can be upgraded in battle.
     key('h')
     click('#practice')
     wait('probe.game.wave===15 && probe.training')
@@ -160,16 +175,22 @@ def run(page):
     key('r')
     tile(1,-2,.52)
     wait('probe.game.buildings.get(probe.selected)?.type==="mortar"')
-    assert page.evaluate('()=>probe.game.buildings.get(probe.selected).level===14')
+    assert page.evaluate('()=>probe.game.buildings.get(probe.selected).level===9')
     click('#upgrade')
     key('t')
     key('t')
-    wait('probe.game.buildings.get(probe.selected).level===15')
+    wait('probe.game.buildings.get(probe.selected).level===10')
     key('t')
     expect(button('[data-skill]')).to_have_count(2)
     shot('final-choice')
+    # Other mortars in the drill can already be fully specialized.
+    previous=page.evaluate('()=>probe.world.dynamic.get("mod-cluster").mesh.count')
     click('[data-skill="cluster"]')
-    wait('probe.world.dynamic.get("mod-cluster").mesh.count===1')
+    wait('probe.world.dynamic.get("mod-cluster").mesh.count==='+str(previous+1))
+    assert page.evaluate('''()=>{
+        const m=probe.world.dynamic.get("mod-cluster").mesh
+        return m.userData.cells.slice(0,m.count).includes(probe.selected)
+    }''')
     expect(button('#upgrade')).to_have_count(0)
     expect(button('.master')).to_contain_text('已满级')
     assert page.evaluate('()=>probe.game.buildings.get(probe.selected).skills')==['chamber','echo','cluster']
@@ -179,9 +200,9 @@ def run(page):
     key('h')
     click('#returnGame')
     wait('probe.game.wave===1 && !probe.training')
-    assert tower()[0]==7 and tower()[3]==['chain']
+    assert tower()[0]==5 and tower()[3]==['chain']
     assert not errors,errors
-    print('PASS in-combat Lv.15, cumulative modules, cap, non-destructive drill return',flush=True)
+    print('PASS in-combat Lv.10, cumulative modules, cap, non-destructive drill return',flush=True)
 
 
 if __name__=='__main__':

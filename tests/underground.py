@@ -57,23 +57,29 @@ def run(page):
     key('0')
     tap(3,-2)
     key('p')
+    page.wait_for_function('()=>probe.world.topView')
     tap(5,-2)
     tap(3,-2)
     tap(0,0)
     assert status()[1]==5, status()
     page.wait_for_function('()=>probe.game.phase==="prep" && !probe.underground')
-    assert page.evaluate('()=>probe.game.nextIn>87 && probe.game.guns.length===0')
+    assert page.evaluate('()=>probe.game.nextIn===null && probe.game.guns.length===0')
     expect(page.locator('#missionText')).to_contain_text('侦测到西侧敌袭')
+    page.locator('#guideSkip').click()
+    page.wait_for_function('()=>!probe.pipeCamera.transition')
+    assert page.evaluate('()=>probe.game.nextIn>87 && probe.game.guns.length===0')
     # Recover pipe segments so the following tests can count the cost of
     # an independent network without any more inflow of alloy.
     key('p')
+    page.wait_for_function('()=>probe.world.topView')
     key('x')
     drag((3,-2),(0,0))
     drag((5,-2),(3,-2))
     key('p')
+    page.wait_for_function('()=>!probe.pipeCamera.transition')
     budget=status()[0]
     assert status()[1]==0, status()
-    print('PASS first alloy delivery unlocks the invasion clock',flush=True)
+    print('PASS first delivery, untimed alarm and skip to ordinary wave clock',flush=True)
 
     # Draw a physical obstruction. A buried elbow will run directly below it.
     key('8')
@@ -86,16 +92,17 @@ def run(page):
     assert status()[:3] == [budget-100,0,1], status()
     initial_path=page.evaluate('()=>probe.game.routes()')
     pointer.move(595,380)
-    pointer.down(button='right')
+    pointer.down(button='middle')
     pointer.move(642,285,steps=4)
-    pointer.up(button='right')
+    pointer.up(button='middle')
     pointer.wheel(0,115)
     page.wait_for_timeout(270)
     before=camera()
     assert before[2]<.6 and before[4]<1, before[:5]
     key('p')
     expect(page.locator('#surface')).to_be_visible()
-    assert before == camera()
+    page.wait_for_function('()=>probe.world.topView')
+    assert camera()[:2]==before[:2] and camera()[3:5]==before[3:5]
     page.wait_for_function('()=>probe.world.subsurface?.game===probe.game&&probe.world.subsurface.revision===probe.game.revision')
     assert page.evaluate('()=>probe.world.subsurface.port.mesh.count===4 && probe.world.subsurface.shaft.mesh.count===4')
     assert page.locator('#subsurface').count()==0
@@ -106,11 +113,26 @@ def run(page):
     assert page.evaluate('()=>probe.game.junctions.has(684-3+37*3)')
     page.wait_for_function('()=>probe.game.stock.ammo>=12')
     page.screenshot(path=str(ROOT / '.checks' / 'angle-under.png'))
+    # Free orbit, zoom and shift-pan inside the deck must not start pipe orders.
+    pointer.move(650,380)
+    pointer.down(button='middle')
+    pointer.move(706,306,steps=5)
+    pointer.up(button='middle')
+    pointer.wheel(0,105)
+    page.keyboard.down('Shift')
+    pointer.down()
+    pointer.move(725,319,steps=3)
+    pointer.up()
+    page.keyboard.up('Shift')
+    assert camera()[:2]!=before[:2] and camera()[2]<1.5
+    assert camera()[3:5]!=before[3:5] and status()[1]==5
     key('p')
+    page.wait_for_function('()=>!probe.pipeCamera.transition')
     assert before == camera()
     assert status()[-1] is False
     page.screenshot(path=str(ROOT / '.checks' / 'angle-ground.png'))
     key('p')
+    page.wait_for_function('()=>probe.world.topView')
     key('x')
     drag((-3,2),(-4,3))
     assert status()[:3]==[budget-103,3,1],status()
@@ -119,12 +141,16 @@ def run(page):
     drag((-4,3),(-3,2))
     assert status()[:3]==[budget-105,5,1],status()
     assert not page.evaluate('()=>probe.game.junctions.has(684-3+37*3)')
-    print('PASS tilted camera alignment, paid pipe below wall, reverse removal and alternate bend', flush=True)
+    print('PASS automatic overhead view, free panning, exact return, paid pipe below wall and alternate bend', flush=True)
 
     key('Space')
     snapshot=page.evaluate('()=>probe.game.save()')
     tap(5,-2)
     tap(3,-2)
+    assert status()[1]==7
+    key('x')
+    drag((5,-2),(3,-2))
+    key('x')
     key('Enter')
     page.wait_for_timeout(450)
     assert snapshot==page.evaluate('()=>probe.game.save()')
@@ -132,14 +158,14 @@ def run(page):
     key('t')
     key('t')
     page.wait_for_function('()=>probe.game.wave===1 && probe.game.phase==="combat"')
-    assert page.evaluate('()=>probe.underground && probe.game.checkpoint.nextIn===30')
+    assert page.evaluate('()=>probe.underground && probe.game.checkpoint.nextIn===40')
     expect(page.locator('#phase')).to_have_text('交战中')
     page.wait_for_function('()=>probe.game.phase==="prep"')
-    assert page.evaluate('()=>probe.game.wave===1 && probe.game.hp===580 && probe.game.nextIn<=30')
+    assert page.evaluate('()=>probe.game.wave===1 && probe.game.hp===580 && probe.game.nextIn<=40')
     page.wait_for_function('()=>probe.game.wave===2 && probe.game.phase==="combat"')
     assert page.evaluate('()=>probe.underground')
     assert not errors,errors
-    print('PASS pause blocks pipe edits and early starts, two waves automatically start in underground mode',flush=True)
+    print('PASS pause permits paid pipe edits, freezes the simulation and blocks early starts, two waves auto-start in deck',flush=True)
 
 
 if __name__ == '__main__':

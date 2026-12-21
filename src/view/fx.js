@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {paintInvasion} from './invasion.js'
 import {PI,TAU} from './kit.js'
+import {towerSteps} from '../game/skills.js'
 import {X,Z,HOME,random,clamp,ORES,TYPES,BUGS,rangeOf,WEAPONS} from '../game/data.js'
 
 const vs=`
@@ -80,17 +81,17 @@ class Layer {
     this.right=right;this.up=up
     this.n=0
   }
-  quad(a,b,c,d,col,alpha,mode=0) {
+  quad(ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,col,alpha,mode=0) {
     if(this.n>=this.max || alpha<=.002) return
     const n=this.n++
-    const color=rgb(col)
-    this.p.set(a,12*n)
-    this.p.set(b,12*n+3)
-    this.p.set(c,12*n+6)
-    this.p.set(d,12*n+9)
+    const color=rgb(col),p=this.p,c=this.c,i=12*n
+    p[i]=ax;p[i+1]=ay;p[i+2]=az
+    p[i+3]=bx;p[i+4]=by;p[i+5]=bz
+    p[i+6]=cx;p[i+7]=cy;p[i+8]=cz
+    p[i+9]=dx;p[i+10]=dy;p[i+11]=dz
     for(let j=n*4;j<n*4+4;j++) {
-      this.c.set(color,j*4)
-      this.c[j*4+3]=alpha
+      const at=j*4
+      c[at]=color[0];c[at+1]=color[1];c[at+2]=color[2];c[at+3]=alpha
       this.m[j]=mode
     }
   }
@@ -99,7 +100,7 @@ class Layer {
     const ca=Math.cos(angle),sa=Math.sin(angle)
     const a=w*(r.x*ca+u.x*sa)*.5,b=w*u.y*sa*.5,c=w*(r.z*ca+u.z*sa)*.5
     const d=h*(u.x*ca-r.x*sa)*.5,e=h*u.y*ca*.5,f=h*(u.z*ca-r.z*sa)*.5
-    this.quad([x-a-d,y-b-e,z-c-f],[x+a-d,y+b-e,z+c-f],[x+a+d,y+b+e,z+c+f],[x-a+d,y-b+e,z-c+f],col,alpha,mode)
+    this.quad(x-a-d,y-b-e,z-c-f,x+a-d,y+b-e,z+c-f,x+a+d,y+b+e,z+c+f,x-a+d,y-b+e,z-c+f,col,alpha,mode)
   }
   glow(x,y,z,size,col,alpha=1){
     this.sprite(x,y,z,size,size,col,alpha)
@@ -110,7 +111,7 @@ class Layer {
   }
   flat(x,y,z,sx,sz,col,alpha,mode=0){
     const a=sx*.5,b=sz*.5
-    this.quad([x-a,y,z-b],[x+a,y,z-b],[x+a,y,z+b],[x-a,y,z+b],col,alpha,mode)
+    this.quad(x-a,y,z-b,x+a,y,z-b,x+a,y,z+b,x-a,y,z+b,col,alpha,mode)
   }
   line(a,b,w,col,alpha=1){
     const dx=b[0]-a[0],dy=b[1]-a[1],dz=b[2]-a[2]
@@ -118,14 +119,15 @@ class Layer {
     let x=dz*v.y-dy*v.z,y=dx*v.z-dz*v.x,z=dy*v.x-dx*v.y
     const s=w*.5/(Math.sqrt(x*x+y*y+z*z)||.001)
     x*=s; y*=s; z*=s
-    this.quad([a[0]-x,a[1]-y,a[2]-z],[a[0]+x,a[1]+y,a[2]+z],[b[0]+x,b[1]+y,b[2]+z],[b[0]-x,b[1]-y,b[2]-z],col,alpha)
+    this.quad(a[0]-x,a[1]-y,a[2]-z,a[0]+x,a[1]+y,a[2]+z,
+      b[0]+x,b[1]+y,b[2]+z,b[0]-x,b[1]-y,b[2]-z,col,alpha)
   }
   ring(x,h,z,r,w,col,alpha=1,segments=64,dashed=false,offset=0) {
     for(let i=0;i<segments;i++){
       const a=offset+TAU*i/segments,b=a+TAU*(dashed?.68:1)/segments
       const ta=Math.sin(a),sa=Math.cos(a),tb=Math.sin(b),sb=Math.cos(b)
       const m=r-w
-      this.quad([x+ta*r,h,z+sa*r],[x+tb*r,h,z+sb*r],[x+tb*m,h,z+sb*m],[x+ta*m,h,z+sa*m],col,alpha)
+      this.quad(x+ta*r,h,z+sa*r,x+tb*r,h,z+sb*r,x+tb*m,h,z+sb*m,x+ta*m,h,z+sa*m,col,alpha)
     }
   }
   end() {
@@ -150,6 +152,7 @@ export class FX{
     this.under=new Layer(scene,texture,false,4100,1)
     this.light=new Layer(scene,texture,true,6500,3)
     this.haze=new Layer(scene,texture,false,1500,4)
+    this.trail=new Layer(scene,texture,true,512,7)
     this.anim=[]
     const r=random(77)
     this.seeds=Array.from({length:258},()=>[r(),r(),r(),r()])
@@ -161,17 +164,18 @@ export class FX{
   render(world,game,time,dt,ui){
     const {under,light,haze}=this
     const {right,up,eye}=world
-    for(const layer of [under,light,haze]){
+    for(const layer of [under,light,haze,this.trail]){
       layer.forward=eye
       layer.reset(right,up)
     }
     this.baseFX(time,game,world)
     this.orders(game,world,time,ui)
     this.particles(time,world,game)
-    this.effects(game,dt,ui.uiDelta??dt)
+    this.effects(world,dt,ui.uiDelta??dt)
     under.end()
     light.end()
     haze.end()
+    this.trail.end()
   }
   baseFX(t,g,w) {
     const {under,light,haze}=this
@@ -305,6 +309,13 @@ export class FX{
       under.flat(e.x,.046,e.z,.98*s,.847*s,0x010716,.94,1)
       if(e.slow>0)light.glow(e.x,.15,e.z,s,0x29cdff,.62)
       if(e.type==='queen')light.glow(e.x,.367,e.z,2.208,0xff1535,.41)
+      if(e.type==='boss'){
+        const beat=w.reduced?.5:wave(t*3.7)
+        light.ring(e.x,.061,e.z,1.62,.04,0xff3622,.68,64)
+        light.ring(e.x,.062,e.z,1.7,.064,0xff8b36,.74,48,true,w.reduced?0:t*.37)
+        light.glow(e.x,.28,e.z,4.2,0xff2709,.56)
+        light.glow(e.x-.28*Math.sin(e.yaw),1.95,e.z-.28*Math.cos(e.yaw),1.46+beat*.42,0xff831f,.87)
+      }
     }
     for(const p of g.shells){
       const f=clamp(1-p.remaining/p.duration,0,1)
@@ -390,7 +401,7 @@ export class FX{
       }
     }
   }
-  effects(game,dt,uiDelta){
+  effects(w,dt,uiDelta){
     const {light,haze}=this
     for(let j=this.anim.length-1;j>=0;j--){
       const e=this.anim[j]
@@ -398,6 +409,7 @@ export class FX{
       if(f>=1){this.anim.splice(j,1);continue}
       e.age+=construction.has(e.kind)?uiDelta:dt
       const x=e.x??X(e.i),z=e.z??Z(e.i)
+      if(e.kind!=='shot'&&!w.onScreen(x,z,Math.max(3,e.r||0)))continue
       const r=random(Math.floor(e.seed*1678167))
       const cone=(col,n,radius,y)=>{
         for(let k=0;k<n;k++){
@@ -410,7 +422,7 @@ export class FX{
       if(e.kind==='shot'){
         const c=tintForShot[e.type]
         const a=Math.atan2(e.tx-x,e.tz-z)
-        const size=1+((e.level||1)-1)*.0075
+        const size=1+towerSteps(e.level||1)*.0075
         const L=(e.type==='gun'?.642:e.type==='rail'?.82:e.type==='arc'?0:.356)*size
         const y=.52+(e.type==='gun'?.188:e.type==='rail'?.346:.555)*size
         let start=[x+Math.sin(a)*L,y,z+Math.cos(a)*L]
@@ -468,8 +480,8 @@ export class FX{
           light.glow(...end,.81,c,fade)
         }
       }else if(e.kind==='blast'||e.kind==='kill'||e.kind==='hitCore'){
-        const big=e.kind!=='kill'||e.type==='queen'
-        const radius=e.r||((big?1.44:.441))
+        const big=e.kind!=='kill'||e.type==='queen'||e.type==='boss'
+        const radius=e.r||(e.type==='boss'?3:big?1.44:.441)
         const c=e.orbital||e.plasma||e.slow?0x42caff:0xff892d
         if(e.orbital){
           for(let s=1;s<=3;s++)light.line([x,0,z],[x,16,z],s*.546*fade,c,fade*.81)

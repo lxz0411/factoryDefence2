@@ -31,8 +31,10 @@ def run(page):
         page.screenshot(path=str(ROOT / '.checks' / ('guide-' + name + '.png')))
 
     def follow(target):
-        expect(focus).to_be_visible()
         expect(focus).to_have_attribute('data-target',str(target))
+        if loc('#guideLocate').is_visible():
+            loc('#guideLocate').click()
+        expect(focus).to_be_visible()
         assert evaluate('()=>probe.game.nextIn===null')
         assert not any(s in loc('#missionText').inner_text() for s in ['敌袭','倒计时','教学'])
         x,y,hit = focus.evaluate('''el=>{
@@ -84,14 +86,19 @@ def run(page):
     shot('grid')
     follow(foundry)
     follow('pipeLayer')
+    page.wait_for_function('()=>probe.world.topView')
     follow(mine)
     shot('port')
     follow(foundry)
     follow(core)
     page.wait_for_function('()=>probe.game.phase==="prep"')
+    page.wait_for_function('()=>!probe.pipeCamera.transition')
     expect(loc('#missionText')).to_contain_text('西侧敌袭')
-    expect(focus).to_be_hidden()
+    expect(focus).to_have_attribute('data-target','card-gun')
+    expect(loc('#arrival')).to_be_hidden()
     shot('alert')
+    loc('#guideSkip').click()
+    key('f')
     print('PASS guided picks solely from the spotlight, offscreen recovery, port path and alert',flush=True)
 
     pick(3,-2)
@@ -159,6 +166,7 @@ def run(page):
     follow('card-foundry')
     follow(foundry)
     follow('pipeLayer')
+    page.wait_for_function('()=>probe.world.topView')
     follow(mine)
     follow(foundry)
     follow(core)

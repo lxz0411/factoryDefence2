@@ -43,6 +43,7 @@ function tutorial(g){
   }
   for(let j=0;j<30/TICK&&g.phase==='tutorial';j++)g.step()
   if(g.phase!=='prep')throw Error('No alloy arrived at the core')
+  g.skipGuide()
 }
 // Spend prep time on the towers covering the busiest turns. Later stages
 // reserve alloy for the next expansion, even if another refit could fit.
@@ -52,7 +53,7 @@ const preferred={
   arc:['chain','surge','nova'],
   rail:['wide','charger','impact']
 }
-const focuses=[idOf(1,-2),idOf(-3,0),idOf(4,-1),idOf(1,3),idOf(-2,0),idOf(-2,-3)]
+const focuses=[idOf(1,-2),idOf(-3,0),idOf(4,-1),idOf(1,3),idOf(-2,0)]
 function refit(g,seconds){
   const stage=g.wave+1
   const reserve=[0,95,300,95,90,40,185,100,155,125,150,90,80,55,0,0][stage]
@@ -67,9 +68,9 @@ function refit(g,seconds){
         if(error)throw Error(error)
       }
       if(j%15)continue
-      const cap=focuses.includes(b.i)?Math.min(15,stage+2):Math.min(9,Math.max(1,stage-4))
+      const cap=focuses.includes(b.i)?Math.min(10,Math.ceil((stage+2)*.65)):Math.min(6,Math.max(1,Math.round((stage-4)*.65)))
       // Leave one last specialization for players to complete in the drill.
-      if(b.i===idOf(1,-2)&&b.level===14)continue
+      if(b.i===idOf(1,-2)&&b.level===9)continue
       if(b.level>=cap||upgradeTime(b)>seconds-j*TICK-.1)continue
       if(g.stock.metal<levelCost(b)+reserve)continue
       const error=g.upgrade(b.i)

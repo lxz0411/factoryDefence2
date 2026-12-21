@@ -185,7 +185,28 @@ export class Kit {
     return geo
   }
 }
-export function meshKit(fn){const g=new Kit(); fn(g); return g.make()}
+// At strategic zoom the edge bevels are smaller than a pixel. Reuse each
+// actual blueprint and paint scheme with simpler primitives at that scale.
+class OverviewKit extends Kit {
+  box(x,y,z,w,h,d,c,bevel,e){return super.box(x,y,z,w,h,d,c,0,e)}
+  cyl(x,y,z,r,h,c,n=16,rt=r,e=0,a=0){
+    const sides=r>.22?8:r>.09?6:4
+    return super.cyl(x,y,z,r,h,c,Math.min(n,sides),rt,e,a)
+  }
+  bar(a,b,r,c,n,e){return super.beam(a,b,r*1.8,r*1.8,c,e)}
+  sphere(x,y,z,rx,ry,rz,c,e){
+    return this.put(primitive('oct',()=>new T.OctahedronGeometry()),x,y,z,rx,ry,rz,c,e)
+  }
+  torus(x,y,z,r,tube,c,e){return this.band(x,y,z,r-tube,r+tube,tube*1.6,c,e,10)}
+  band(x,y,z,inner,outer,h,c,emit=0,n=32,from=0,span=TAU){
+    return super.band(x,y,z,inner,outer,h,c,emit,Math.min(n,Math.ceil(span*1.86)),from,span)
+  }
+}
+export function meshKit(fn,distant=false){
+  const g=distant?new OverviewKit():new Kit()
+  fn(g)
+  return g.make()
+}
 
 export function feet(g,top=P.steel) {
   g.box(0,.064,0,.92,.16,.9,P.void,.13)

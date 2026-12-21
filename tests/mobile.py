@@ -23,6 +23,15 @@ def mobile(t, url, prefix):
     if url.startswith('http'):
         assert response.status==200 and response.headers['content-encoding']=='gzip'
 
+    def guide(index):
+        spot=t.locator('#focusTarget')
+        expect(spot).to_have_attribute('data-target',str(index))
+        if t.locator('#guideLocate').is_visible():
+            t.locator('#guideLocate').tap()
+        expect(spot).to_be_visible()
+        x,y=spot.evaluate('el=>{let r=el.getBoundingClientRect();return [r.left+r.width*.5,r.top+r.height*.5]}')
+        t.touchscreen.tap(x,y)
+
     t.wait_for_selector('#card-mine')
     assert t.evaluate('typeof window.probe')=='undefined'
 
@@ -35,16 +44,21 @@ def mobile(t, url, prefix):
     t.wait_for_function('()=>document.querySelector("#tools").getBoundingClientRect().top>innerHeight-1')
     t.locator('#dockToggle').tap()
     t.locator('#card-mine').tap()
-    t.touchscreen.tap(352,442)
+    guide(615)
     expect(t.locator('#missionTitle')).to_contain_text('建造合金炉')
     t.locator('#card-foundry').tap()
-    t.touchscreen.tap(301,418)
+    guide(613)
     t.locator('#pipeLayer').tap()
-    t.touchscreen.tap(352,442)
-    t.touchscreen.tap(301,418)
-    t.touchscreen.tap(195,422)
+    expect(t.locator('#topView')).to_have_attribute('aria-pressed','true')
+    guide(615)
+    guide(613)
+    guide(684)
     expect(t.locator('#missionTitle')).to_contain_text('等待首批合金')
     expect(t.locator('#arrival')).to_be_hidden()
+    expect(t.locator('#missionText')).to_contain_text('西侧敌袭',timeout=30000)
+    expect(t.locator('#arrival')).to_be_hidden()
+    t.locator('#guideSkip').tap()
+    t.locator('#home').tap()
     expect(t.locator('#missionTitle')).to_contain_text('开采赤铁矿', timeout=30000)
     expect(t.locator('#arrival')).to_be_visible()
     t.locator('#card-mine').tap()
@@ -54,24 +68,25 @@ def mobile(t, url, prefix):
     t.touchscreen.tap(89,426)
     expect(t.locator('#missionTitle')).to_contain_text('铺设地下管线')
     t.locator('#pipeLayer').tap()
+    expect(t.locator('#topView')).to_have_attribute('aria-pressed','true')
     t.touchscreen.tap(48,434)
     t.touchscreen.tap(89,426)
     t.touchscreen.tap(195,422)
     expect(t.locator('#missionText')).to_contain_text('已铺 10 段')
     t.locator('#surface').tap()
+    t.wait_for_timeout(650)
     expect(t.locator('#missionTitle')).to_contain_text('架设机枪塔')
     t.locator('#card-gun').tap()
     t.touchscreen.tap(130,418)
     expect(t.locator('#missionTitle')).to_contain_text('准备迎击虫群')
     t.touchscreen.tap(130,418)
     t.locator('#upgrade').tap()
-    expect(t.locator('#inspect .panelHead')).to_contain_text('LV. 2 / 15',timeout=15000)
+    expect(t.locator('#inspect .panelHead')).to_contain_text('LV. 2 / 10',timeout=15000)
     shot('level2')
-    for i in range(3,6):
-        t.locator('#upgrade').tap()
-        expect(t.locator('#inspect .panelHead')).to_contain_text('LV. '+str(i)+' / 15',timeout=16000)
+    t.locator('#upgrade').tap()
+    expect(t.locator('#inspect .panelHead')).to_contain_text('LV. 3 / 10',timeout=16000)
     t.wait_for_timeout(3200)
-    shot('level5')
+    shot('level3')
     expect(t.locator('#arrival')).to_be_visible()
     assert t.evaluate('''()=>{
       const a=document.querySelector('#inspect').getBoundingClientRect()
@@ -107,7 +122,7 @@ def mobile(t, url, prefix):
     shot('landscape')
     assert not errors,errors
     assert not external,external
-    print('PASS touch controls, production, Lv.5, matrix recovery, reactor upgrade, landscape drill and no third-party requests',flush=True)
+    print('PASS touch controls, production, Lv.3, matrix recovery, reactor upgrade, landscape drill and no third-party requests',flush=True)
 
 
 def run(url=(ROOT/'index.html').as_uri(),prefix='mobile'):

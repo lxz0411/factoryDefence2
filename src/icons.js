@@ -31,6 +31,7 @@ const paths = {
   pipe:'<path d="m2 15 10 5 10-5M2 19l10 5 10-5M3 10l9 4.5L21 10M3 7h5a4 4 0 0 1 4 4v1M12 11V9a4 4 0 0 1 4-4h5M3 5v4m18-6v4"/>',
   bend:'<path d="M4 20v-9a5 5 0 0 1 5-5h11m-5-4 5 4-5 4"/><circle cx="4" cy="20" r="2"/>',
   surface:'<path d="m2 9 10-5 10 5-10 5zm0 5 10 5 10-5M12 14v5"/>',
+  overhead:'<path d="M7 3H3v4m14-4h4v4M3 17v4h4m10 0h4v-4M12 3v11m-4-4 4 4 4-4M7 17h10"/>',
   sell:'<path d="m3 19 9-9m-1-4 2-2 8 8-2 2zM9 4l3-2 11 11-2 3M4 16l3 3-3 3-3-3zm9 3h9"/>',
   repair:'<path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6z"/>',
   repeat:'<path d="m16 2 4 4-4 4M4 11V9q0-3 3-3h13M8 22l-4-4 4-4m12-1v2q0 3-3 3H4"/>',

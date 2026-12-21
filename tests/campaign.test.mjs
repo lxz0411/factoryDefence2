@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/game/sim.js'
-import {BRANCHES} from '../src/game/skills.js'
+import {BRANCHES,tierCount} from '../src/game/skills.js'
 import {TARGET_WAVE,MAX_HP,DEFENSE,WEAPONS,idOf,TICK} from '../src/game/data.js'
 
 test('ordinary play can produce the training base and repel all fifteen waves',async()=>{
@@ -20,8 +20,8 @@ test('ordinary play can produce the training base and repel all fifteen waves',a
   for(const b of g.buildings.values())if(b.type==='beacon')assert.equal(b.level,1)
   assert.ok(DEFENSE.every(k=>g.count(k)>0))
   assert.ok(g.count('wall')>10)
-  assert.ok(g.guns.some(b=>b.level===15))
-  for(const b of g.guns)assert.equal(b.skills.length,Math.floor(b.level/5))
+  assert.ok(g.guns.some(b=>b.level===10))
+  for(const b of g.guns)assert.equal(b.skills.length,tierCount(b.level))
   const previous=g.kills
   g.startWave()
   let peak=0,attacks=0
@@ -44,14 +44,15 @@ test('ordinary play can produce the training base and repel all fifteen waves',a
   assert.ok(h.plan.count>640)
 })
 
-test('orbital fire deducts energy and imposes cooldown even in a supplied base',async()=>{
+test('orbital fire deducts ammo and energy and imposes cooldown even in a supplied base',async()=>{
   const {simulateCampaign}=await import('../tools/campaign.mjs')
   const g=Game.from(simulateCampaign().snapshot)
   assert.ok(g.strike(idOf(-8,0)))
   g.startWave()
-  const previous=g.stock.power
+  const previous=g.stock.power,ammo=g.stock.ammo
   assert.equal(g.strike(idOf(-8,0)),null)
-  assert.equal(g.stock.power,previous-WEAPONS.pulse.cost)
+  assert.equal(g.stock.power,previous-WEAPONS.pulse.power)
+  assert.equal(g.stock.ammo,ammo-WEAPONS.pulse.ammo)
   assert.match(g.strike(idOf(-8,0)),/冷却/)
   const h=Game.from(g.save())
   assert.equal(h.strikeCD,WEAPONS.pulse.cooldown)
@@ -73,7 +74,7 @@ test('long runs keep finite supplies, bounded packets, portable checkpoints, and
   while(g.phase==='combat'){g.step();g.drain()}
   assert.equal(g.phase,'victory')
   g.continueEndless()
-  assert.equal(g.nextIn,30)
+  assert.equal(g.nextIn,40)
   let maxSize=0
   for(let j=0;j<3600/TICK&&!g.ended;j++){
     g.step()
@@ -104,9 +105,9 @@ test('swarm scaling rewards upgrades without making one branch mandatory',async(
   for(const strategy of ['starter','left','right','mixed']){
     const g=Game.from(snapshot)
     for(const [j,b] of g.guns.entries()){
-      if(strategy==='starter')b.level=1
+      if(strategy==='starter'){b.level=1;b.xp=0}
       const side=strategy==='mixed'?j%2:strategy==='right'?1:0
-      b.skills=BRANCHES[b.type].slice(0,Math.floor(b.level/5)).map(pair=>pair[side])
+      b.skills=BRANCHES[b.type].slice(0,tierCount(b.level)).map(pair=>pair[side])
     }
     g.startWave()
     for(let i=0;i<90/TICK&&g.phase==='combat';i++){g.step();g.drain()}

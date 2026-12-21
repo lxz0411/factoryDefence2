@@ -1,12 +1,11 @@
 import {P,PI,TAU,sides,stripes,antenna,radiator} from './kit.js'
-import {SKILLS,BRANCHES} from '../game/skills.js'
+import {SKILLS,BRANCHES,tierCount,TOWER_LIMIT} from '../game/skills.js'
 
 // Every module is modelled in rotating head space, +Z towards the target.
 // Keep tiers on different hardpoints so all 8 loadouts per turret can coexist.
 export const ownerOf=Object.fromEntries(Object.entries(BRANCHES).flatMap(([type,pairs])=>
   pairs.flat().map(id=>[id,type])))
-// Keys for every reachable prefix: 2 options at level 5, 4 at 10 and 8 at
-// 15. Their thumbnails include the hardware already installed on the tower.
+// All 2, 4 and 8 reachable choices include the hardware already installed.
 export const loadoutKeys=Object.values(BRANCHES).flatMap(tiers=>{
   let paths=['']
   return tiers.flatMap(pair=>{
@@ -250,14 +249,14 @@ export function scaffold(g){
   g.band(0,.141,0,.534,.592,.051,P.amber,.58,8)
 }
 export function gradeBand(g,level){
-  const tier=Math.floor(level/5)
+  const tier=tierCount(level)
   const color=[P.cyan,P.amber,P.violet,P.mint][tier]
   g.band(0,.315,0,.362,.389,.043,P.black,0,20)
   // Graduated high-visibility collar. One illuminated notch per level.
-  for(let i=0;i<15;i++){
+  for(let i=0;i<TOWER_LIMIT;i++){
     const lit=i<level
-    const angle=TAU*i/15+PI/15
-    g.band(0,.383,0,.323,.388,.024,lit?color:P.black,lit?.86:0,4,angle,TAU/15*.77)
+    const angle=(TAU*i+PI)/TOWER_LIMIT
+    g.band(0,.383,0,.323,.388,.024,lit?color:P.black,lit?.86:0,4,angle,TAU/TOWER_LIMIT*.77)
   }
   g.repeat(4,.389,.337,k=>{
     k.box(0,0,0,.232,.115,.059,P.dark,.012)

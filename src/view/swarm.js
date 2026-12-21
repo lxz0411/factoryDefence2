@@ -4,7 +4,8 @@ const shells={
   swift:[0xbc4c18,0xff911c,0xffed69],
   swarm:[0x9b2037,0xfa2536,0xff936a],
   brute:[0x464153,0xe53e31,0xff8d33],
-  queen:[0x691d42,0xf63468,0xffbf5c]
+  queen:[0x691d42,0xf63468,0xffbf5c],
+  boss:[0x65152b,0xff3f20,0xffd473]
 }
 
 // A tapered triangular blade: wide at the hinge, sharp at the free tip.
@@ -28,7 +29,57 @@ function plate(g,x,y,z,w,h,d,c,light=0) {
     prev=p
   }
 }
+// The same chitin plates, jointed legs and mandibles as its brood. A flared
+// mantle and a bright crown around the dorsal eye read from straight above.
+function tyrant(g){
+  const dark=0x281528,red=0xb51e31,rim=0xe46131,gold=0xffc34c
+  g.sphere(0,.247,-.08,.246,.202,.323,dark,0,14)
+  g.pebble(0,.286,.163,.203,.142,.176,0x54132a,1)
+  g.pebble(0,.325,-.176,.241,.196,.247,0x6a1224,1)
+  for(const s of sides){
+    for(let j=0;j<4;j++){
+      const z=.125-j*.12,y=.298+.033*Math.sin(j*1.09)
+      plate(g,.168*s,y,z,.114,.112,.141,j%2?0x78142a:red)
+      fang(g,[s*.13,y+.092,z+.051],[s*.278,y+.093,z-.077],.035,rim,.42)
+      fang(g,[s*.203,y+.048,z],[s*.309,y+.132,z-.165],.053,dark)
+    }
+    // Three swept blades per wing, with a glowing inner seam.
+    for(let j=0;j<3;j++){
+      const root=[s*(.129+j*.019),.345,.104-.116*j]
+      const tip=[s*(.552-.062*j),.424+.066*j,-.176-.194*j]
+      const ridge=[s*(.244+j*.016),.439,.083-.129*j]
+      fang(g,root,tip,.144,0x3b1a30)
+      fang(g,ridge,tip,.084,j===1?0xa52332:0x871832)
+      fang(g,[ridge[0],ridge[1]+.046,ridge[2]],tip,.031,j===1?gold:rim,1.28)
+      fang(g,[s*.258,.385,.115-j*.104],[s*(.392+.04*j),.356,.083-j*.117],.041,red,.38)
+    }
+    // Forward horns and two scythe arms.
+    plate(g,s*.095,.322,.218,.09,.08,.123,red)
+    fang(g,[s*.079,.365,.227],[s*.173,.551,.371],.07,0x3e1831)
+    fang(g,[s*.133,.48,.312],[s*.17,.568,.387],.037,gold,1.12)
+    g.bar([s*.136,.22,.101],[s*.345,.284,.203],.057,dark,7)
+    plate(g,s*.348,.283,.204,.125,.137,.147,red)
+    fang(g,[s*.365,.272,.22],[s*.365,.126,.462],.102,dark)
+    fang(g,[s*.394,.341,.204],[s*.37,.172,.47],.058,rim,.69)
+    fang(g,[s*.36,.157,.422],[s*.141,.08,.481],.058,gold,.92)
+    fang(g,[s*.082,.191,.26],[s*.118,.129,.369],.054,0x941729)
+    fang(g,[s*.121,.139,.353],[s*.059,.155,.396],.032,0xff9360,.58)
+    for(let j=0;j<3;j++)g.sphere(s*(.044+.045*j),.284+j*.012,.312-.031*j,.023,.024,.021,0xffec98,2.2,6)
+  }
+  g.sphere(0,.414,-.103,.202,.153,.204,dark,0,12)
+  g.torus(0,.501,-.103,.179,.022,0x8f3d35,0,20)
+  g.torus(0,.549,-.103,.135,.014,gold,1.48,20)
+  g.sphere(0,.56,-.103,.109,.107,.109,0xff4417,1.02,14)
+  g.sphere(0,.638,-.103,.047,.047,.063,0xffdc6a,2.35,9)
+  for(let j=0;j<9;j++){
+    const a=(j+1)*TAU/10
+    const x=Math.sin(a),z=Math.cos(a),h=.615-.109*z
+    fang(g,[x*.157,.47,z*.157-.103],[x*.283,h,z*.283-.103],.063,0x93162b)
+    fang(g,[x*.219,.479+(h-.47)*.48,z*.219-.103],[x*.302,h+.021,z*.302-.103],.037,gold,1.17)
+  }
+}
 export function carapace(g,type,low=false) {
+  if(type==='boss')return tyrant(g)
   const [base,light,eye]=shells[type]
   const queen=type==='queen'
   const brute=type==='brute'||queen
@@ -99,6 +150,18 @@ export function carapace(g,type,low=false) {
 }
 
 export function claws(g,type,set,low=false) {
+  if(type==='boss'){
+    for(let n=0;n<4;n++){
+      const s=(n%2?1:-1)*set,z=.178-n*.135
+      const knee=[s*(.323+.037*Math.sin(n)),.21,z*1.48]
+      const foot=[s*(.467-.019*n),.004,z*1.96]
+      g.beam([s*.127,.169,z],knee,.078,.063,0x541831)
+      plate(g,...knee,.083,.085,.066,0x921e31)
+      fang(g,knee,foot,.071,0x321426)
+      fang(g,[knee[0]+s*.038,.241,knee[2]],[foot[0],.069,foot[2]],.028,0xff6822,1)
+    }
+    return
+  }
   const brute=type==='brute'||type==='queen'
   for(let n=0;n<3;n++) {
     const s=(n%2?1:-1)*set,z=.114-n*.116

@@ -115,7 +115,7 @@ test('reactor bonus reaches every warehouse, active line, subsequent constructio
   a.buffer+=2
   assert.equal(shipment(g,m),undefined)
 })
-test('relay exploration can spend every matrix on small and large maps, even past tower Lv.15',()=>{
+test('relay exploration can spend every matrix on small and large maps, even past the tower limit',()=>{
   for(const seed of [712,142,146]){
     const g=onboard(new Game(seed))
     const crates=g.terrain.flatMap((v,i)=>v==='cache'?[i]:[])
@@ -160,7 +160,7 @@ test('core damage stacks with violet and local specialization while shells keep 
   for(const path of [pipePath(violet.i,power.i),pipePath(power.i,HOME)])
     assert.equal(g.layPipe(path).error,null)
   assert.equal(g.violet,true)
-  arc.level=10
+  arc.level=6
   arc.skills=['chain','surge']
   const expected=TYPES.arc.damage*(1+.18*9+.01*81)*1.5*1.25
   close(g.damageOf(arc),expected)
@@ -194,8 +194,8 @@ test('actual level one single-target fire over 120 volleys respects all three DP
     assert.equal(100000-g.stock[t.resource],b.done*t.consume)
     close(g.supply()[t.resource].usage,b.done*t.consume/(frames*TICK))
     rate[type]=(enemy.max-enemy.hp)/(frames*TICK)
-    for(let level=1;level<=15;level++){
-      const n=level-1
+    for(let level=1;level<=10;level++){
+      const n=[0,2,4,4+5/3,4+10/3,9,10.25,11.5,12.75,14][level-1]
       close(g.damageOf({...b,level}),t.damage*(1+.18*n+.01*n*n))
     }
   }

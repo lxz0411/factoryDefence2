@@ -51,8 +51,11 @@ def run(page):
     for key,x,z in [('1',5,-2),('0',3,-2),('p',5,-2),(None,3,-2),(None,0,0)]:
         if key:
             press(key)
+        if key=='p':wait('probe.world.topView')
         cell(x,z)
     wait("probe.game.phase==='prep'")
+    button('#guideSkip').click()
+    wait('!probe.pipeCamera.transition')
     button('#card-arc').hover()
     expect(button('#tooltip')).to_contain_text('电弧塔')
     for text in ['5 级','单体放电','范围减速','连锁','二选一']:
@@ -63,10 +66,12 @@ def run(page):
     press('2')
     cell(-3,3)
     press('p')
+    wait('probe.world.topView')
     cell(-4,3)
     cell(-3,3)
     cell(0,0)
     press('p')
+    wait('!probe.pipeCamera.transition')
     press('4')
     cell(-2,0)
     press('j')
@@ -89,7 +94,7 @@ def run(page):
     wait('probe.game.matrices===1')
     button('#coreAccess').click()
     expect(button('#inspect .panelHead')).to_contain_text('LV. 1')
-    expect(button('.coreLoot')).to_contain_text('核心矩阵 × 1')
+    expect(button('.coreLoot')).to_contain_text('矩阵核心 × 1')
     expect(button('#upgrade .price')).to_have_count(2)
     expect(button('#upgrade .price').first).to_have_text('100')
     expect(button('#upgrade.ready')).to_be_visible()
@@ -136,7 +141,7 @@ def run(page):
     wait('probe.world.matrixRail.visible && probe.world.dynamic.get("matrix").mesh.count===1')
     assert capacity()==expanded
     button('#reactorTag').click()
-    expect(button('.coreLoot')).to_contain_text('核心矩阵 × 0')
+    expect(button('.coreLoot')).to_contain_text('矩阵核心 × 0')
     button('#dismiss').click()
     press('t')
     press('t')

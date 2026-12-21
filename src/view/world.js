@@ -7,10 +7,11 @@ import {units,upgradeRing} from './buildings.js'
 import {ridge,deposit,cache,nest,wreck,waste} from './environment.js'
 import {carapace,claws} from './swarm.js'
 import {geologyTexture,fieldTexture} from './textures.js'
-import {solidVS,solidFS,groundVS,groundFS,PostFX,StaticPass} from './shaders.js'
+import {solidVS,solidFS,miniatureFS,groundVS,groundFS,PostFX,StaticPass} from './shaders.js'
 import {FX} from './fx.js'
 import {Subsurface,pipeArt,PIPE_PLANE} from './transport.js'
 import {FogVolume} from './fog.js'
+import {towerSteps} from '../game/skills.js'
 
 const dummy=new T.Object3D()
 const tint=new T.Color()
@@ -93,6 +94,8 @@ export class World{
     this.geometry=new Map()
     this.statics=new Map()
     this.dynamic=new Map()
+    this.rotatingParts=[]
+    this.animatedSites=[]
     this.yaws=new Map()
     this.pop=new Map()
     this.kick=new Map()
@@ -117,6 +120,7 @@ export class World{
       gridStrength:{value:1},ghost:{value:0},ghostTint:{value:new T.Vector3(.087,.86,.93)}
     }
     this.solid=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:solidFS})
+    this.miniature=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:miniatureFS})
     this.ghost=new T.ShaderMaterial({
       uniforms:{...this.u,ghost:{value:1}},vertexShader:solidVS,fragmentShader:solidFS,
       transparent:true,depthWrite:false
@@ -143,6 +147,12 @@ export class World{
     if(shadow)m.layers.enable(2)
     this.scene.add(m)
     return m
+  }
+  rotating(key,fn,limit=256){
+    const near=this.geo(key,fn),far=meshKit(fn,true)
+    const batch=new Batch(this.scene,near,this.solid,limit,true)
+    this.dynamic.set(key,batch)
+    this.rotatingParts.push({mesh:batch.mesh,near,far})
   }
   construct(){
     this.hq=this.mesh('forge',reactor)
@@ -174,44 +184,37 @@ export class World{
       this.scene.add(group)
       this.ghosts[key]=group
       group.visible=false
-      this.dynamic.set(key,new Batch(this.scene,base,this.solid,key==='wall'?1400:256,true))
-      this.dynamic.get(key).mesh.layers.disable(0)
-      this.dynamic.get(key).mesh.layers.enable(3)
-      if(top)this.dynamic.set(key+'-top',new Batch(this.scene,top,this.solid,256,true))
+      this.staticBatch(key,u.base,key==='wall'?1400:256)
+      if(top)this.rotating(key+'-top',u.top)
     }
     for(const ore of Object.keys(ORES)){
       if(ore==='titanium')continue
       const key='mine-'+ore
-      const rig=new Batch(this.scene,this.geo(key,g=>units.mine.base(g,ore)),this.solid,80,true)
-      rig.mesh.layers.disable(0)
-      rig.mesh.layers.enable(3)
-      this.dynamic.set(key,rig)
-      this.dynamic.set(key+'-top',new Batch(this.scene,this.geo(key+'-top',g=>units.mine.top(g,ore)),this.solid,80,true))
+      this.staticBatch(key,g=>units.mine.base(g,ore),80)
+      this.rotating(key+'-top',g=>units.mine.top(g,ore),80)
     }
     for(const type of Object.keys(BUGS))for(const low of [false,true]){
-      if(low&&type==='queen')continue
+      if(low&&(type==='queen'||type==='boss'))continue
+      const limit=type==='boss'?1:type==='queen'?4:860
       const key=(low?'far-':'')+type
       const body=this.geo('bug-'+key,k=>carapace(k,type,low))
-      this.dynamic.set('bug-'+key,new Batch(this.scene,body,this.solid,860,false,true))
+      const material=low?this.miniature:this.solid
+      this.dynamic.set('bug-'+key,new Batch(this.scene,body,material,limit,false,true))
       for(const s of [-1,1]){
         const legs=this.geo('leg'+s+key,k=>claws(k,type,s,low))
-        this.dynamic.set('leg'+s+key,new Batch(this.scene,legs,this.solid,860))
+        this.dynamic.set('leg'+s+key,new Batch(this.scene,legs,material,limit))
       }
     }
     for(const id of Object.keys(ownerOf)){
-      const part=this.geo('mod-'+id,g=>moduleArt(g,id))
-      this.dynamic.set('mod-'+id,new Batch(this.scene,part,this.solid,256,true))
+      this.rotating('mod-'+id,g=>moduleArt(g,id))
     }
-    this.dynamic.set('scaffold',new Batch(this.scene,this.geo('scaffold',scaffold),this.solid,256))
+    this.staticBatch('scaffold',scaffold,256,false)
     for(let j=2;j<=TYPES.arc.maxLevel;j++){
-      const band=this.geo('grade'+j,g=>gradeBand(g,j))
-      this.dynamic.set('grade'+j,new Batch(this.scene,band,this.solid,580))
+      this.staticBatch('grade'+j,g=>gradeBand(g,j),580,false)
     }
     this.wallPlan=new Batch(this.scene,this.unitArt.wall.base,this.ghost,SIZE*SIZE)
     for(const lv of [2,3]){
-      const ring=new Batch(this.scene,this.geo('level'+lv,g=>upgradeRing(g,lv)),this.solid,580)
-      ring.mesh.layers.set(3)
-      this.dynamic.set('level'+lv,ring)
+      this.staticBatch('level'+lv,g=>upgradeRing(g,lv),580,false)
     }
   }
   createThumbs(){
@@ -339,6 +342,7 @@ export class World{
   }
 
   cameraUpdate(){
+    this.cameraMoved=true
     this.staticPass.dirty=true
     this.lastPick=null
     this.scale=Math.min(this.width/(this.width/this.height<.89?13.25:18.6),this.height/12.72)*this.zoom
@@ -352,6 +356,8 @@ export class World{
     this.right.set(ca,0,-sa)
     this.up.set(-sa*sp,cp,-ca*sp)
     this.eye.set(sa*cp,sp,ca*cp)
+    // At the pole a fixed world-up vector would lose the camera's yaw.
+    cam.up.copy(this.up)
     cam.position.copy(this.eye).multiplyScalar(60).add(new T.Vector3(this.focusX,0,this.focusZ))
     cam.lookAt(this.focusX,0,this.focusZ)
     cam.updateProjectionMatrix()
@@ -415,8 +421,9 @@ export class World{
     return best
   }
   onScreen(x,z,margin=0) {
-    const p=this.project(x,0,z),m=this.scale*margin
-    return p.x>=-m&&p.x<=this.width+m&&p.y>=-m&&p.y<=this.height+m
+    const dx=x-this.focusX,dz=z-this.focusZ
+    return Math.abs(dx*this.right.x+dz*this.right.z)<=this.width/(2*this.scale)+margin&&
+      Math.abs(dx*this.up.x+dz*this.up.z)<=this.height/(2*this.scale)+margin
   }
   panTo(x,z) {
     this.focusX=clamp(x,-R,R)
@@ -429,7 +436,16 @@ export class World{
   }
   orbit(yaw,pitch){
     this.yaw=(this.yaw+yaw)%TAU
-    this.pitch=clamp(this.pitch+pitch,.485,1.463)
+    this.pitch=clamp(this.pitch+pitch,.485,Math.PI/2)
+    this.cameraUpdate()
+  }
+  get topView(){return this.pitch===Math.PI/2}
+  toggleTopView(){
+    if(this.topView)this.pitch=this.lastTilt??.936
+    else{
+      this.lastTilt=this.pitch
+      this.pitch=Math.PI/2
+    }
     this.cameraUpdate()
   }
   zoomBy(factor,px=this.width*.5,py=this.height*.5) {
@@ -501,13 +517,28 @@ export class World{
         this.staticBatch('debris'+n,g=>waste(g,seed),90,false).add(x,0,z,a)
       }
     }
+    // Rebuild foundations, grade bands and scaffolds only on a world edit.
+    // Camera motion reuses the same instance buffers and picking IDs.
+    this.animatedSites.length=0
+    for(const b of game.buildings.values()){
+      const x=X(b.i),z=Z(b.i),spec=units[b.type]
+      const key=b.type==='mine'&&game.terrain[b.i]!=='titanium'?'mine-'+game.terrain[b.i]:b.type
+      this.statics.get(key).selectable(b.i,x,0,z)
+      if(b.upgrade)this.statics.get('scaffold').add(x,0,z)
+      if(b.level>1){
+        const grade=TYPES[b.type].resource?'grade'+b.level:'level'+b.level
+        this.statics.get(grade).add(x,0,z)
+      }
+      if(spec.top)this.animatedSites.push({b,spec,x,z,head:this.dynamic.get(key+'-top'),
+        mods:b.skills?.map(id=>this.dynamic.get('mod-'+id))||[]})
+    }
     for(const b of this.statics.values())b.end()
     this.routes=game.routes()
     this.routeWave=game.plan.wave
   }
   addEffects(list) {
     for(const e of list) {
-      if(e.kind==='build')this.pop.set(e.i,0)
+      if(e.kind==='build'&&e.type!=='wall')this.pop.set(e.i,0)
       if(e.kind==='sell'){
         this.yaws.delete(e.i)
         this.kick.delete(e.i)
@@ -538,8 +569,15 @@ export class World{
       const a=this.matrixRail.rotation.y+TAU*j/count
       this.dynamic.get('matrix').selectable(HOME,.85*Math.sin(a),1.637,.85*Math.cos(a),a,Math.min(1,17/count))
     }
-    for(const b of g.buildings.values()){
-      const x=X(b.i),z=Z(b.i),spec=units[b.type]
+    const far=this.scale<(this.software||!this.midMode?49:40)
+    if(this.distant!==far){
+      this.distant=far
+      for(const p of this.rotatingParts){
+        p.mesh.geometry=far?p.far:p.near
+        p.mesh.material=far?this.miniature:this.solid
+      }
+    }
+    for(const {b,x,z,spec,head,mods} of this.animatedSites){
       const h=this.pop.get(b.i)
       let k=1
       if(h!==undefined){
@@ -548,14 +586,7 @@ export class World{
         if(v>=1)this.pop.delete(b.i)
         else this.pop.set(b.i,v)
       }
-      const key=b.type==='mine'&&g.terrain[b.i]!=='titanium'?'mine-'+g.terrain[b.i]:b.type
-      this.dynamic.get(key).selectable(b.i,x,0,z)
-      if(b.upgrade)this.dynamic.get('scaffold').add(x,0,z)
-      if(b.level>1){
-        const grade=TYPES[b.type].resource?'grade'+b.level:'level'+b.level
-        this.dynamic.get(grade).add(x,0,z)
-      }
-      if(!spec.top)continue
+      if(!this.shadowDirty&&!this.onScreen(x,z,2))continue
       let yaw=0,pitch=0
       let last=this.yaws.get(b.i)??(spec.speed?0:b.yaw)
       if(spec.speed) {
@@ -576,18 +607,19 @@ export class World{
         recoil.age+=dt*5.83
         if(recoil.age>=1)this.kick.delete(b.i)
       }
-      const growth=TYPES[b.type].resource?1+(b.level-1)*.0075:1
-      const head=[b.i,x+u-Math.sin(yaw)*offset,v*k-offset*.302,z+w-Math.cos(yaw)*offset,yaw,k*growth,pitch]
-      this.dynamic.get(key+'-top').selectable(...head)
-      for(const id of b.skills||[])this.dynamic.get('mod-'+id)?.selectable(...head)
+      const growth=TYPES[b.type].resource?1+towerSteps(b.level)*.0075:1
+      const px=x+u-Math.sin(yaw)*offset,py=v*k-offset*.302,pz=z+w-Math.cos(yaw)*offset
+      head.selectable(b.i,px,py,pz,yaw,k*growth,pitch)
+      for(const part of mods)part?.selectable(b.i,px,py,pz,yaw,k*growth,pitch)
     }
     const lod=this.software||!this.midMode?57:34
     for(const e of g.enemies){
-      if(!g.visible(e)||!this.onScreen(e.x,e.z,1.5))continue
+      if(!g.visible(e)||!this.onScreen(e.x,e.z,e.type==='boss'?3:1.5))continue
       const s=BUGS[e.type].size,cycle=t*e.speed*14+e.id*7.831
-      const key=(this.scale*s<lod&&e.type!=='queen'?'far-':'')+e.type
+      const key=(this.scale*s<lod&&e.type!=='queen'&&e.type!=='boss'?'far-':'')+e.type
       const stride=Math.sin(cycle)
-      if(e.hurt>0)tint.setRGB(3.2,2.83,2.54)
+      if(e.hurt>0&&e.type==='boss')tint.setRGB(1.55,1.17,1.08)
+      else if(e.hurt>0)tint.setRGB(3.2,2.83,2.54)
       else if(e.slow>0)tint.setRGB(.51,1.43,2.46)
       else tint.setRGB(1,1,1)
       this.dynamic.get('bug-'+key).add(e.x,.022+Math.abs(stride)*.019,e.z,e.yaw,s,.04*stride,.04*stride,tint)
@@ -640,7 +672,11 @@ export class World{
       this.scene.overrideMaterial=null
     }
     this.shadowDirty=false
-    this.staticPass.bind(this.software||!this.midMode,r,this.scene,this.camera)
+    // While panning, drawing directly avoids an extra full-screen pass.
+    // At rest, keep the lit terrain and its depth even on hardware WebGL.
+    const cache=!this.cameraMoved&&(this.software||!this.midMode||game.buildings.size>=18)
+    this.staticPass.bind(cache,r,this.scene,this.camera)
+    this.cameraMoved=false
     this.fog.render(this,game)
     let scene=this.scene
     if(ui.underground){

@@ -205,15 +205,15 @@ test('a player who dismantles the last titanium mine can recover from zero alloy
   assert.equal(g.stock.metal,TYPES.mine.cost)
   build(g,'mine',5,-2)
 })
-test('a finale brings a dense four-way swarm and escorted queens before the tail',()=>{
+test('a finale brings a dense four-way swarm and a single escorted boss before the tail',()=>{
   const g=isolated()
   const s=g.save()
   s.wave=14
   const end=Game.from(s)
   assert.equal(end.plan.sources.length,4)
-  assert.equal(end.plan.mix.queen,3)
+  assert.equal(end.plan.mix.boss,1)
   assert.ok(end.plan.count>=600)
-  assert.ok(end.plan.list.find(e=>e.type==='queen').t<end.plan.span*.67)
+  assert.ok(end.plan.list.find(e=>e.type==='boss').t<end.plan.span*.67)
   assert.ok(end.plan.list.every((e,k)=>!k||end.plan.list[k-1].t<=e.t))
 })
 
@@ -253,7 +253,7 @@ test('sustainable output excludes unpowered production and accounts for ore rate
   g.upgrade(p.i)
   assert.equal(g.supply().power.output,0)
   tick(g,p.upgrade.duration)
-  assert.equal(g.supply().power.output,12.5)
+  assert.ok(Math.abs(g.supply().power.output-21.5)<1e-8)
   g.upgrade(c.i)
   assert.equal(g.supply().power.output,0)
   tick(g,c.upgrade.duration)

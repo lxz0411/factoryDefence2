@@ -66,7 +66,7 @@ test('a miner under construction contributes no power bonus or new ore, and keep
   add(g,at(-7,0),'beacon')
   const m=add(g,at(-9,-2),'mine'),f=add(g,at(-9,-3),'power')
   join(g,m.i,f.i,HOME)
-  step(g,1)
+  step(g,m.cycle/2)
   assert.ok(g.violet&&f.boost)
   const {progress}=m
   const first=begin(g,m)
@@ -94,7 +94,7 @@ test('a miner under construction contributes no power bonus or new ore, and keep
 test('dispatched packets arrive during construction and are never charged or delivered twice',()=>{
   const g=isolated(),m=add(g,at(4,1),'mine'),f=add(g,at(3,2),'power')
   join(g,m.i,f.i,HOME)
-  step(g,1.7)
+  step(g,m.cycle+.1)
   assert.equal(f.incoming,2)
   const seconds=begin(g,f)
   step(g,seconds)

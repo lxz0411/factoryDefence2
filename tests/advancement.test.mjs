@@ -52,6 +52,8 @@ test('no raid, no free facilities or progression before an actual alloy delivery
   assert.equal(copy.phase,'tutorial')
   lay(copy,alt,HOME)
   for(let i=0;i<20/TICK&&copy.phase==='tutorial';i++)copy.step()
+  assert.equal(copy.nextIn,null)
+  copy.skipGuide()
   assert.equal(copy.nextIn,FIRST_PREP)
   assert.equal(copy.phase,'prep')
   assert.ok(copy.routes().length)
@@ -114,14 +116,14 @@ test('timed work uses simulation seconds, survives a checkpoint, stops consumpti
   wait(h,1)
   assert.ok(h.guns[0].done>fired)
 })
-test('all 4 towers have three irreversible forks, rising durations and a hard cap of 15',()=>{
+test('all 4 towers have three irreversible forks, rising durations and a hard cap of 10',()=>{
   const all=new Set()
   for(const type of DEFENSE)for(const side of [0,1]){
     const g=isolated(),b=place(g,type)
     g.stock.metal=5000
     g.nextIn=1000
     let last=0
-    for(let j=1;j<15;j++){
+    for(let j=1;j<10;j++){
       assert.equal(choicesFor(b).length,0)
       assert.ok(g.chooseSkill(b.i,'chain'))
       const time=upgradeTime(b),dmg=g.damageOf(b),r=rangeOf(b),rate=fireRate(b)
@@ -134,7 +136,7 @@ test('all 4 towers have three irreversible forks, rising durations and a hard ca
       assert.equal(b.level,j+1)
       assert.ok(g.damageOf(b)>dmg&&rangeOf(b)>r&&fireRate(b)<rate&&fireRate(b)>0)
       const pair=choicesFor(b)
-      if((j+1)%5===0){
+      if([3,6,10].includes(j+1)){
         assert.equal(pair.length,2)
         assert.ok(g.upgrade(b.i))
         assert.ok(g.chooseSkill(b.i,'unknown'))
@@ -156,11 +158,11 @@ test('all 4 towers have three irreversible forks, rising durations and a hard ca
 function dummy(x,z,type='crawler'){
   return {x,z,from:at(Math.round(x),Math.round(z)),to:at(-2,0),progress:0,hp:5000,max:5000,type,slow:0,speed:1}
 }
-test('unmodified arc is single target. Its level 5 modules slow an area or chain to exactly three',()=>{
+test('unmodified arc is single target. Its level 3 modules slow an area or chain to exactly three',()=>{
   for(const skill of [null,'frost','chain']){
     const g=isolated(),b=place(g,'arc')
     if(skill){
-      b.level=5
+      b.level=3
       assert.equal(g.chooseSkill(b.i,skill),null)
     }
     g.stock.power=6
@@ -175,7 +177,7 @@ test('unmodified arc is single target. Its level 5 modules slow an area or chain
 
 function shot(type,mods,targets){
   const g=isolated(),b=place(g,type)
-  b.level=15
+  b.level=10
   b.skills=mods
   g.stock[TYPES[type].resource]=1000
   g.enemies=targets
@@ -264,7 +266,7 @@ test('magnetic rails test beam width, extra lanes, heavy targets, charging and r
   const [target,side,deep]=[dummy(-5,0),dummy(-5,1.8),dummy(-11,0)]
   // Aim the optic along explored cells in a synthetic long lane.
   const g=isolated(),b=place(g,'rail')
-  b.level=15
+  b.level=10
   b.skills=['optic','charger','impact']
   g.seen[deep.from]=1
   g.stock.power=12

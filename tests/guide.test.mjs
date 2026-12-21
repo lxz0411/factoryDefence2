@@ -44,10 +44,14 @@ test('guide follows each actual choice, not elapsed time, and only reports a thr
     g.step()
   }
   a.underground=false
-  assert.equal(g.nextIn,FIRST_PREP)
+  assert.equal(g.nextIn,null)
   const warning=guideCue(a)
   assert.equal(warning.alert,true)
   assert.match(warning.text,/指挥官！.*西侧.*敌袭/)
+  assert.equal(warning.target,'card-gun')
+  assert.equal(g.startWave(),false)
+  g.skipGuide()
+  assert.equal(g.nextIn,FIRST_PREP)
   g.startWave()
   assert.equal(guideCue(a),null)
 })

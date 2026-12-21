@@ -1,6 +1,12 @@
 // The save contains the three chosen IDs in tier order. A pending fork
 // belongs to the tower, so it cannot be lost by closing a panel or reloading.
-export const TIERS=[5,10,15]
+export const TIERS=[3,6,10]
+export const TOWER_LIMIT=TIERS.at(-1)
+export const killsNeeded=b=>40*b.level
+// Preserve the original firing stats exactly at the three specializations.
+// Between them, interpolate along the old 14-step curve.
+export const towerSteps=level=>level<=3?2*(level-1):level<=6?4+5*(level-3)/3:9+5*(level-6)/4
+export const tierCount=level=>TIERS.filter(tier=>tier<=level).length
 export const BRANCHES={
   gun:[['burst','pierce'],['ricochet','rotor'],['grenade','execute']],
   mortar:[['fuse','chamber'],['stasis','echo'],['cluster','siege']],
@@ -32,7 +38,7 @@ export const SKILLS={
 
   wide:mod('扩束磁轨','#85e9ff','贯穿束宽由 0.98 格增加至 1.8 格。'),
   optic:mod('远距校准','#f2b6ff','攻击距离增加 2 格，延长贯穿路径。'),
-  hunter:mod('裂甲猎手','#ffac72','命中重甲虫和巢母时造成 2 倍伤害。'),
+  hunter:mod('裂甲猎手','#ffac72','命中有护甲的虫群时造成 2 倍伤害。'),
   charger:mod('超导蓄能','#73efdb','充能冷却时间缩短 32%。'),
   fork:mod('并行炮轨','#a4c6ff','两侧各增加一道平行射束，造成 70% 伤害。'),
   impact:mod('奇点冲击','#f699ff','锁定位置发生半径 2.3 格的爆震，追加 115% 伤害。')
@@ -44,13 +50,13 @@ export function choicesFor(b){
   return b&&BRANCHES[b.type]&&b.level>=TIERS[n]?BRANCHES[b.type][n]:[]
 }
 export function upgradeTime(b){
-  const n=b.level-1
+  const n=towerSteps(b.level)
   if(BRANCHES[b.type])return Math.round((2+.5*n+.05*n*n)*10)/10
   return b.type==='wall'||b.type==='beacon'||b.level>=3?0:3*b.level
 }
 export const burstSize=b=>b.type==='gun'?(has(b,'burst')?5:3):1
 export const blastRadius=b=>has(b,'fuse')?2.35:1.65
 export function damageScale(b){
-  const n=b.level-1
+  const n=towerSteps(b.level)
   return (1+.18*n+.01*n*n)*(has(b,'chamber')?1.45:1)*(has(b,'siege')?1.55:1)*(has(b,'surge')?1.5:1)
 }

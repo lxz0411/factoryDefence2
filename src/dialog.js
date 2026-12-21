@@ -1,12 +1,13 @@
 import {icon,stockIcon} from './icons.js'
 import {panelHeader} from './layout.js'
 import {SKILLS,BRANCHES,TIERS} from './game/skills.js'
-import {TYPES,BUGS,ORES} from './game/data.js'
+import {TYPES,BUGS,ORES,PREP,WEAPONS,REPAIR} from './game/data.js'
 
 const drillButton=active=>active?
   `<button id="returnGame" class="lightButton drillBtn">${icon('arrow')} 结束演练，返回战役</button>`:
   `<button id="practice" class="lightButton drillBtn">${icon('defense')} 终局演练 <small>第 15 波 · 640 只敌人 · 保留战役存档</small>${icon('chevron')}</button>`
 export function manual(tab,images,training,game){
+  const pulse=WEAPONS.pulse
   const item=(pic,title,body)=>`<div class="guideItem">${images[pic]?`<img src="${images[pic]}" alt="">`:pic.startsWith('0')?'<em>'+pic+'</em>':icon(pic)}<div><h3>${title}</h3><p>${body}</p></div></div>`
   const fieldNotes=([key,tiers])=>{
     const level=Math.max(0,...(game?.guns||[]).filter(b=>b.type===key).map(b=>b.level))
@@ -17,10 +18,10 @@ export function manual(tab,images,training,game){
   }
   const pages=[
     ()=>[
-      item('01','搭建第一条合金产线','跟随工程副官岚的标记，在金色钛金矿上部署采矿机，再在附近的空地建造合金炉。点通讯框也能快速选取设备。'),
-      item('02','铺设地下管线','在生产设施中选地下管线，或按 P。点选矿机、合金炉，再点核心。也可分别拖动两段管线。跟随箭头能看清货物的运输方向。'),
-      item('03','在 90 秒内布防','在左边橙色矿脉上放采矿机，接到弹药厂，再接回核心。按 P 返回地表，在红色进攻路线旁建机枪塔。也可用蓝晶矿经发电站为电弧塔供电。'),
-      item('04','迎击与扩张','首波在警报后 90 秒自动入侵，后续每波间隔 30 秒。Enter 提前迎敌，空格暂停。选择炮塔按 U 升级，升级期间停火。用视野塔探雾，守住 15 波后可转入无尽模式。')
+      item('01','搭建第一条合金产线','在金色钛金矿上部署采矿机，再在附近的空地建造合金炉。拖动地图寻找副官标记的地块。目标离开画面时，可点通讯框内的「定位目标」。'),
+      item('02','铺设地下管线','选择地下管线或按 P 进入俯视。依次点矿机、合金炉和核心，也可分别拖出两段管线。按住 Shift 拖动可平移地图。再按 P 返回原视角。'),
+      item('03','部署机枪塔','沿红线架设机枪塔。再开采橙色赤铁矿，依次接通矿机、弹药厂和核心，机枪塔就能自动迎敌。蓝晶矿经发电站加工，可供电弧塔使用。'),
+      item('04','探雾与扩张',`虫群从红色虚线标出的雾区来袭。沿路部署视野塔，找到虫巢，回收矩阵核心并升级基地。每波之间有 ${PREP} 秒整备，Enter 提前迎敌。按空格暂停后仍可建造、布墙和下达升级指令。恢复战斗后施工继续。`)
     ].join(''),
     ()=>[
       `<div class="oreAtlas">${Object.entries(ORES).map(([key,o])=>
@@ -29,32 +30,35 @@ export function manual(tab,images,training,game){
       item('ammo','弹药厂　2 赤铁矿 → 12 弹药','机枪塔和榴弹炮共用弹药。管线中的货物已预留仓位。仓库能装下下一整批成品时，工厂会自动恢复生产。'),
       item('power','发电站　2 蓝晶矿 → 20 电能','紫晶矿产出双倍蓝晶。接通紫晶矿机、发电站和核心后，能量塔增伤 25%。'),
       item('foundry','合金炉　2 钛金矿 → 3 合金','击杀敌人、守住一波和回收补给箱也能获得合金。'),
-      item('core','核心基地','点击上方物资查看库存和运输情况。仓位吃紧时，点核心基地，使用合金和核心矩阵扩容。'),
-      item('upgrade','设施状态与升级','红色感叹号表示被动停工，点设施查看原因。黄色圆点表示手动停机。设施面板底部可以升级、停机或拆除。矿机和工厂升至 2 级、3 级分别停工 3 秒、6 秒，完工后保留原有加工进度。'),
+      item('core','核心基地','点击上方物资查看库存和运输情况。仓位吃紧时，点核心基地，使用合金和矩阵核心扩容。'),
+      item('upgrade','设施状态与升级','右上角的黄色叹号表示仓库已满。红色叹号表示其他被动停工，黄色圆点表示手动停机。点设施查看原因。矿机和工厂升至 2 级、3 级分别停工 3 秒、6 秒，完工后接着上次的进度生产。'),
       item('pipe','地下管线　1 合金 / 段','选生产设施里的地下管线或按 P。点选两端或拖动铺管，竖井上下两端都可选。按 R 更换拐角，按 X 拆管，全额退回合金。管线可穿过地形和建筑，交汇处相通，允许共用。断管时这条线路的在途物资会丢失。')
     ].join(''),
     ()=>[
-      item('upgrade','防御塔升级与特化','选中炮塔按 U 升级。施工期间无法开火，记得安排其他炮塔掩护。塔顶出现绿色箭头时，点击选择一项永久特化。'),
+      item('upgrade','防御塔升级与特化','每座塔独立累计击杀。第 1 级击杀 40 只就能立即免费晋升，之后每级多需 40 只。也可按 U 花合金升级，施工期间停火。第 3、6、10 级点击绿色箭头选取特化。'),
       ...Object.entries(BRANCHES).map(fieldNotes),
       item('wall','防护墙与迷宫','按住左键拖动预览，松开铺墙，Esc 取消。绕行格数按本波受影响最大的一路计算。封路或被占用的格子会自动跳过。按 X 后拖动可快速拆墙，拆墙全额返还合金。'),
-      item('beacon','探索与补给','沿迷雾边缘接力部署视野塔，寻找稀有矿和虫巢。点击遗落补给箱回收核心矩阵、合金和弹药。'),
-      item('bolt','轨道打击','战斗时按 Z，点击视野内的目标。消耗 40 电能，打击半径 2.7 格，造成 350 点无视护甲的伤害，冷却 17 秒。')
+      item('beacon','探索与补给','沿迷雾边缘接力部署视野塔，寻找稀有矿和虫巢。点击遗落补给箱回收矩阵核心、合金和弹药。'),
+      item('repair','核心抢修',`点选核心，每次最多恢复 ${REPAIR.amount} 耐久。首次消耗 ${REPAIR.base} 合金，此后每次多花 ${REPAIR.increment} 合金。维修冷却 ${REPAIR.cooldown} 秒。`),
+      item('bolt','轨道打击',`交战时按 Z，点击视野内的目标。消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能，打击半径 ${pulse.radius} 格，造成 ${pulse.damage} 点无视护甲的伤害，冷却 ${pulse.cooldown} 秒。`)
     ].join(''),
     ()=>Object.entries(BUGS).map(([k,b])=>item(k,b.name+'　·　突破伤害 '+b.hit,({
       crawler:'普通近战单位，适合用机枪塔点杀。',swift:'移动速度快。用防护墙拉长路线，给机枪塔留出射击时间。',
       brute:'坚硬甲壳削减 55% 机枪伤害。磁轨炮可贯穿并无视护甲。',
       swarm:'个体脆弱，成群出现。将虫群引向长廊，集中用榴弹和电弧清场。',
-      queen:'每逢第 5 波出现，抵抗大部分减速。用磁轨炮瞄准高血量目标，配合轨道打击。'
+      queen:'第 5、10 波出现的重甲精英。它能抵抗减速，适合用磁轨炮集中攻击。',
+      boss:'第 15 波的虫群首领，背甲中央有一只炽热的金色巨眼。在它的行进路线上布墙，配合高血量优先和轨道打击集中火力。'
     })[k])).join('')+'<p>第 1、4、7、10 波依次激活西、北、东、南虫巢。血量随波次增长，点开波次下方的情报可查看实际数值。</p>',
     ()=>`<div class="shortcuts">${[
-      ['移动镜头','W A S D / 拖动'],['缩放视角','滚轮 / 双指'],['旋转镜头','Q E / 右键拖动'],['回到基地','F'],
-      ['切换俯角','R / 右键上下拖动'],['观战模式','C'],['全局视角','B'],['快速定位','点击雷达'],
+      ['移动镜头','W A S D / 左键拖动'],['缩放视角','滚轮 / 双指'],['旋转镜头','Q E / 中键拖动'],['回到基地','F'],
+      ['垂直俯视 / 恢复倾角','Y'],['切换俯角','R / 中键上下拖动'],['观战模式','C'],['全局视角','B'],['快速定位','点击雷达'],
+      ['替代中键转向','Alt + 左键拖动'],['布墙或铺管时移动','Shift + 左键拖动'],
       ['选择建筑','1 至 9、0'],['查看地块','左键'],['取消选择','右键 / Esc'],['连续建造','按住 Shift'],
       ['收起 / 展开设施','J'],['切换地下管线','P'],['铺管时换拐角','R'],['升级建筑','U'],['拆建筑 / 管线','X'],['轨道打击','Z'],['显示路线','V'],['切换网格','G'],['提前迎敌','Enter'],
       ['战术暂停','空格'],['切换倍速','T'],['切换音效','M'],['指挥手册','H']
     ].map(([a,b])=>`<span>${a}<kbd>${b}</kbd></span>`).join('')}</div><p class="note">${icon('info')}触控设备可轻触建筑、拖动地图、双指缩放，点击底部建造提示即可取消当前工具。</p>`
   ]
-  const replay=training?'':`<button id="replay" class="lightButton drillBtn">${icon('factory')} 重温开局引导 <small>与岚一起搭建合金产线 · 保留战役存档</small>${icon('chevron')}</button>`
+  const replay=training?'':`<button id="replay" class="lightButton drillBtn">${icon('factory')} 重温开局引导 <small>从开采到抵御虫群、探雾扩建 · 保留战役存档</small>${icon('chevron')}</button>`
   return panelHeader('指挥手册','help')+`<div class="tabs">${['快速上手','工厂物流','防御部署','敌人图鉴','操作'].map((n,i)=>`<button class="${tab===i?'on':''}" data-manual="${i}">${n}</button>`).join('')}</div><div class="guide">${pages[tab]()}${tab===0?replay+drillButton(training):''}</div>`
 }
 

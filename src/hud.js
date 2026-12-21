@@ -1,8 +1,9 @@
 import {guideCue,moveFocus} from './guide.js'
 import {Signals} from './signals.js'
-import {layout,toolTip,buildingDetail,statusText,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal} from './layout.js'
+import {layout,toolTip,buildingDetail,statusText,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal,strikePrice} from './layout.js'
 import {manual,settingsScreen,resultScreen,newScreen} from './dialog.js'
 import {radar} from './radar.js'
+import {invasionTracks} from './view/invasion.js'
 import {icon,stockIcon} from './icons.js'
 import {objective} from './game/sim.js'
 import {choicesFor} from './game/skills.js'
@@ -27,6 +28,16 @@ export class HUD{
     this.signals=new Signals(byId('worldNotes'))
     this.bars=[]
     this.previous={}
+    // Record pane sizes when they change instead of synchronously measuring
+    // the DOM during every frame of camera rotation.
+    this.panes={}
+    this.observer=new ResizeObserver(entries=>{
+      for(const {target} of entries){
+        this.panes[target.id]={left:target.offsetLeft,top:target.offsetTop,
+          right:target.offsetLeft+target.offsetWidth,bottom:target.offsetTop+target.offsetHeight}
+      }
+    })
+    for(const id of ['mission','threat','inspect'])this.observer.observe(byId(id))
     this.tooltip=null
     this.resize()
   }
@@ -63,7 +74,7 @@ export class HUD{
       this.root.classList.toggle('underground',a.underground)
       this.root.classList.toggle('dockHidden',s.dockHidden)
       this.root.classList.toggle('reduced',s.reduced)
-      this.root.classList.toggle('intro',g.phase==='tutorial')
+      this.root.classList.toggle('intro',g.teaching)
       byId('tools').inert=!!s.dockHidden
       byId('dockToggle').setAttribute('aria-expanded',String(!s.dockHidden))
       html('dockToggle',icon(s.dockHidden?'up':'down')+(s.dockHidden?'展开设施':'收起设施')+'<kbd>J</kbd>')
@@ -75,7 +86,7 @@ export class HUD{
         html('watchPause',icon(a.paused?'play':'pause'))
         txt('watchHealth',g.hp+' / '+MAX_HP)
         txt('watchSpeed',a.speed+'×')
-        txt('watchWave',g.phase==='tutorial'?'合金产线教学':'第 '+g.plan.wave+' 波'+(g.phase==='combat'?'　剩余 '+(g.plan.count-g.spawned+g.enemies.length):'　'+remaining(g)+' 秒后入侵'))
+        txt('watchWave',g.teaching&&g.phase!=='combat'?objective(g).title:'第 '+g.plan.wave+' 波'+(g.phase==='combat'?'　剩余 '+(g.plan.count-g.spawned+g.enemies.length):'　'+remaining(g)+' 秒后入侵'))
         return
       }
       document.body.classList.remove('noCursor')
@@ -86,16 +97,33 @@ export class HUD{
       txt('speedValue',a.speed+'×')
       flag('speed','fast',a.speed>1)
       flag('paths','on',s.paths)
+      flag('topView','active',w.topView)
+      const top=byId('topView')
+      top.setAttribute('aria-pressed',String(w.topView))
+      const caption=top.querySelector('b')
+      const label=w.topView?'还原':'俯视'
+      if(caption.textContent!==label)caption.textContent=label
       flag('sell','active',a.tool==='sell')
+      byId('sell').disabled=!g.canDismantle
       flag('orbital','active',a.tool==='pulse')
-      flag('orbital','empty',g.phase!=='combat'||g.stock.power<WEAPONS.pulse.cost||g.strikeCD>0)
+      flag('orbital','empty',!!g.strikeIssue())
+      flag('orbital','lowAmmo',g.stock.ammo<WEAPONS.pulse.ammo)
+      flag('orbital','lowPower',g.stock.power<WEAPONS.pulse.power)
       byId('paths').setAttribute('aria-pressed',s.paths)
-      html('strikeInfo',g.strikeCD>0&&g.phase==='combat'?'冷却 '+Math.ceil(g.strikeCD)+' 秒':icon('bolt')+' 40 电能')
+      html('strikeInfo',g.strikeCD>0&&g.phase==='combat'?'冷却 '+Math.ceil(g.strikeCD)+' 秒':strikePrice)
       this.stocks(g)
       this.wave(g)
       const goal=objective(g)
+      this.hintOre=goal.ore
       this.cue=guideCue(a,goal)
-      hide('guideReturn',!a.training?.guide)
+      hide('guideReturn',!a.training?.guide||s.folded||g.lesson==='debrief')
+      hide('guideSkip',!g.teaching||!!a.training||s.folded||g.lesson==='debrief')
+      hide('guideAdvance',!this.cue?.advance||s.folded)
+      if(this.cue?.advance){
+        const label=a.training?.guide&&g.lesson==='debrief'?'完成教学':this.cue.advance
+        const button=byId('guideAdvance').firstElementChild
+        if(button.textContent!==label)button.textContent=label
+      }
       if(a.training&&!a.training.guide){
         goal.title='终局演练'
         goal.text='已击退 '+(g.kills-a.training.kills)+' / 640　·　点击返回战役'
@@ -110,7 +138,7 @@ export class HUD{
           goal.num=11
         }
       }
-      const tutorial=g.phase==='tutorial'
+      const tutorial=g.teaching
       const radio=!!this.cue,alert=!!this.cue?.alert
       flag('mission','radio',radio)
       flag('mission','distress',alert)
@@ -124,7 +152,8 @@ export class HUD{
       txt('missionTitle',goal.title)
       html('missionText',goal.text.replace('橙色矿脉','<em>橙色矿脉</em>'))
       const inFirst=goal.num<=5
-      html('stage',alert?'紧急通讯':goal.num<11?'<b>'+digits(inFirst?goal.num:goal.num-5)+'</b> / 05':'')
+      const channel={alloy:'合金生产',defense:'弹药补给',battle:'防线交战',thanks:'战后通讯',scout:'侦察任务',found:'侦察报告',cache:'信号追踪',matrix:'核心扩建',debrief:'防线整备'}
+      html('stage',alert?'紧急通讯':radio?channel[g.lesson]:goal.num<11?'<b>'+digits(inFirst?goal.num:goal.num-5)+'</b> / 05':'')
       html('foldArrow',icon(s.folded?'down':'up'))
       hide('objective',s.folded)
       for(const key of ORDER){
@@ -141,10 +170,10 @@ export class HUD{
       byId('hpFill').style.background=g.hp<400?'var(--red)':''
       this.inspect()
       this.active()
-      radar(byId('minimap'),w,g,w.t)
       if(this.tooltip?.dataset.stock||this.tooltip?.dataset.tool)this.showTip(this.tooltip)
     }
     if(a.watch)return
+    radar(byId('minimap'),w,g,byId('radarPlate'),s.paths)
     moveFocus(this)
     if(a.underground){
       hide('pointerTip',true)
@@ -168,6 +197,16 @@ export class HUD{
     this.previous.chain=chain
     this.anchors(w,g,a)
     this.pointerHint(a)
+  }
+  locateGuide(){
+    const target=this.cue?.target
+    if(typeof target!=='number')return
+    const w=this.app.world
+    const bottom=byId('mission').getBoundingClientRect().top/this.scale
+    const top=(this.width<770?145:80)+(this.app.paused?54:0)
+    const aimY=(top+bottom)*.5
+    w.panTo(X(target),Z(target))
+    w.pan(0,w.height*.5-aimY*this.scale)
   }
   pipePanel(a){
     const p=a.preview,g=a.game,anchor=a.pipeAnchor??a.drag?.pipeStart
@@ -208,10 +247,24 @@ export class HUD{
     txt('amount-matrix',g.matrices)
     const ready=g.matrices>0&&g.stock.metal>=g.coreCost
     flag('coreAccess','ready',ready)
-    byId('coreAccess').dataset.hint=ready?'核心可升级 · 点击查看':'核心矩阵 · 点击管理核心基地'
+    byId('coreAccess').dataset.hint=ready?'核心可升级 · 点击查看':'矩阵核心 · 点击管理核心基地'
   }
   wave(g){
-    const tutorial=g.phase==='tutorial'
+    const boss=g.phase==='combat'&&g.plan.mix.boss&&g.enemies.find(e=>e.type==='boss'&&e.hp>0)
+    const bar=byId('bossBar')
+    if(boss){
+      const hp=Math.ceil(boss.hp),ratio=boss.hp/boss.max
+      const gate=NESTS.find(n=>n.i===boss.gate)
+      txt('bossBearing',(gate?gate.dir+'侧':'')+(g.visible(boss)?'':' · 雾区'))
+      txt('bossHealth',hp+' / '+boss.max)
+      txt('bossPercent',Math.ceil(100*ratio)+'%')
+      bar.setAttribute('aria-valuemax',boss.max)
+      bar.setAttribute('aria-valuenow',hp)
+      byId('bossFill').style.transform=byId('bossLag').style.transform='scaleX('+ratio+')'
+    }
+    bar.hidden=!boss
+    this.root.classList.toggle('bossActive',!!boss)
+    const tutorial=g.teaching&&g.phase!=='combat'
     hide('threat',tutorial)
     if(tutorial)return
     const combat=g.phase==='combat'
@@ -226,7 +279,7 @@ export class HUD{
     byId('startWave').disabled=this.app.paused
     const direction=['','西侧来袭','西、北两侧','三面来袭','四面来袭'][plan.sources.length]
     const names=Object.keys(plan.mix)
-    const who=names.length===1?BUGS[names[0]].name:plan.mix.queen?'巢母波次':'混合虫群'
+    const who=names.length===1?BUGS[names[0]].name:plan.mix.boss?'终局虫潮':plan.mix.queen?'巢母波次':'混合虫群'
     html('foe','<span>'+icon('compass')+direction+'</span><span>'+who+' <b>× '+plan.count+'</b></span>')
     flag('threat','combat',combat)
     hide('waveActions',combat)
@@ -246,7 +299,7 @@ export class HUD{
     const wall=a.preview?.filled
     const guidance=wall?('预铺 '+wall.length+' 格　·　'+a.preview.price+' 合金'+(a.preview.detour?'　·　绕行 +'+a.preview.detour+' 格':'')+(a.preview.skipped.length?'　·　跳过 '+a.preview.skipped.length+' 格':'')):short?'点击取消':({
       mine:'点击矿脉部署',ammo:'接通铁矿机 · 3 段内加速',power:'接通晶矿机 · 3 段内加速',foundry:'接通钛金矿机 · 3 段内加速',
-      sell:'点击回收 · 拖动可连续拆墙',pulse:'选择目标区域',wall:'按住拖动连续布墙',
+      sell:'点击回收 · 拖动可连续拆墙',pulse:a.paused?'恢复战斗后可发射':'选择目标区域',wall:'左键拖动布墙 · Shift 拖动地图',
       beacon:'在已照亮的边缘接力探索'
     })[t]||'点击部署 · 按住 Shift 连续建造'
     html('activeTool','<b>'+name+'</b> '+guidance+icon('close'))
@@ -313,27 +366,43 @@ export class HUD{
       el.hidden=p.x<0||p.x>w.width||p.y<(91+extra)*this.scale||p.y>w.height
     }
     const core=byId('reactorTag')
-    at(core,0,3.54,0,9,102)
-    if(w.zoom<.71||a.tool||a.selected===HOME||this.width<770||a.underground)core.hidden=true
+    at(core,0,3.54,0,9+Math.max(0,1.84-3.54*w.up.y)*w.scale/this.scale,102)
+    if(w.zoom<.71||a.tool||this.cue?.target===HOME||a.selected===HOME||this.width<770||a.underground)core.hidden=true
     // Measure in HUD coordinates instead of forcing DOM layout during orbit.
     // Reserve the reactor bar first, then lift closely aligned resource tags.
     const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:103,h:47}]
     this.signals.place(this,g,w,a,occupied)
     let num=0
-    const pin=(i,y,label,color,warn=false)=>{
-      if(!w.onScreen(X(i),Z(i),1))return
-      const point=w.project(X(i),y,Z(i))
+    const pin=(i,y,label,color,warn=false,bearing=null)=>{
+      const x=bearing?bearing[0]:X(i),z=bearing?bearing[2]:Z(i)
+      if(!w.onScreen(x,z,1))return
+      const point=w.project(x,y,z)
       if(point.x<0||point.x>w.width)return
       const half=16+label.length*6.5
       const px=clamp(point.x/this.scale,half+3,this.width-half-3)
-      const base=point.y/this.scale-13
+      const base=point.y/this.scale-13-(bearing?0:Math.max(0,.61-y*w.up.y)*w.scale/this.scale)
       let py=base
+      const nav=this.width<770?158:99
+      if(bearing){
+        // Fog labels have no map pin. Slide them clear of the HUD while
+        // keeping their dashed bearing fixed to the grid.
+        if(base<0||base>this.height)return
+        py=Math.max(nav+18,py)
+        for(const id of ['mission','threat','inspect']){
+          const rect=this.panes[id]
+          if(!rect||byId(id).hidden||id==='mission'&&g.teaching)continue
+          if(px+half>rect.left-5&&px-half<rect.right+5&&py>rect.top-4&&py-27<rect.bottom+4){
+            py=rect.bottom+36
+          }
+        }
+        if(py-base>175||py>this.height-210)return
+      }
       for(let k=0;k<3;k++){
         const overlap=occupied.find(o=>Math.abs(o.x-px)<o.half+half+4&&py>o.y-o.h-3&&py-26<o.y+3)
         if(!overlap)break
         py=overlap.y-overlap.h-4
       }
-      if(py<(this.width<770?158:99)||base-py>74||py>this.height) return
+      if(py<nav||base-py>74||py>this.height) return
       occupied.push({x:px,y:py,half,h:26})
       let el=this.marks[num]
       if(!el) {
@@ -342,7 +411,8 @@ export class HUD{
         this.marks.push(el)
       }
       num++
-      el.className='pin'+(warn?' warn':'')
+      const cls='pin'+(bearing?' bearing':warn?' warn':'')
+      if(el.className!==cls)el.className=cls
       if(el.textContent!==label)el.textContent=label
       el.style.setProperty('--pin',color)
       el.style.left=px+'px'
@@ -353,6 +423,13 @@ export class HUD{
     }
     for(const b of g.buildings.values()){
       if(b.upgrade&&g.seen[b.i])pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
+    }
+    if(!a.underground&&!g.ended&&a.panel!=='inventory'&&a.prefs.paths&&w.routes?.length){
+      for(const {approach} of invasionTracks(a.preview?.routes||w.routes,g.seen)){
+        if(!approach?.tag)continue
+        const p=approach.point(-Math.min(1.26,approach.length*.6))
+        pin(null,.33,approach.tag+'侧雾区 · 虫巢未定位','#ff705a',false,p)
+      }
     }
     if(a.underground){
       const goal=objective(g)
@@ -382,7 +459,7 @@ export class HUD{
     for(let j=num;j<this.marks.length;j++)this.marks[j].hidden=true
     let m=0
     for(const e of g.enemies){
-      if((e.hp>=e.max&&e.type!=='queen')||!g.visible(e)||!w.onScreen(e.x,e.z))continue
+      if((e.hp>=e.max&&e.type!=='queen'&&e.type!=='boss')||!g.visible(e)||!w.onScreen(e.x,e.z))continue
       let bar=this.bars[m]
       if(!bar){
         bar=document.createElement('div')
@@ -391,8 +468,8 @@ export class HUD{
         this.bars.push(bar)
       }
       m++
-      bar.className='mobHP'+(e.type==='queen'?' boss':'')
-      at(bar,e.x,.536*BUGS[e.type].size,e.z,4)
+      bar.className='mobHP'+(e.type==='queen'?' elite':e.type==='boss'?' boss':'')
+      at(bar,e.x,(e.type==='boss'?.79:.536)*BUGS[e.type].size,e.z,4)
       bar.firstChild.style.width=100*e.hp/e.max+'%'
     }
     for(let j=m;j<this.bars.length;j++)this.bars[j].hidden=true
@@ -400,7 +477,7 @@ export class HUD{
   pointerHint(app) {
     const p=app.pointer,g=app.game,i=app.hover,t=app.tool
     const el=byId('pointerTip')
-    if(g.phase==='tutorial'&&(!app.preview?.error||i===this.cue?.target)||i==null||!p||p.touch||(app.drag&&!app.drag.wallPath)||app.modal||(!t&&performance.now()-app.lastMotion>1900)){el.hidden=true;return}
+    if(g.teaching&&(!app.preview?.error||i===this.cue?.target)||i==null||!p||p.touch||(app.drag&&!app.drag.wallPath)||app.modal||(!t&&performance.now()-app.lastMotion>1900)){el.hidden=true;return}
     let text='',cls=''
     if(t){
       if(app.preview?.error){text=app.preview.error;cls='error'}
@@ -426,7 +503,7 @@ export class HUD{
         text=TYPES[b.type].name+(TYPES[b.type].maxLevel===1?'':'  Lv.'+b.level)+'　·　'+action
       }
       else if(ORES[g.terrain[i]])text=ORES[g.terrain[i]].name+'　·　点击开采'
-      else if(g.terrain[i]==='cache')text='遗落补给箱　·　回收核心矩阵、合金和弹药'
+      else if(g.terrain[i]==='cache')text='遗落补给箱　·　回收矩阵核心、合金和弹药'
       else if(g.terrain[i])text=TERRAIN[g.terrain[i]].name
       else if(CORE.includes(i))text='核心基地 Lv.'+g.coreLevel+'　·　升级与修复'
     }else if(!g.seen[i])text='战争迷雾'

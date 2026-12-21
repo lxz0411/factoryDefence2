@@ -1,7 +1,7 @@
 import {X,Z,R,SIZE,NESTS,ORES,HOME,clamp} from './game/data.js'
 
 const tau=Math.PI*2
-const northOffset=0
+const frames=new WeakMap()
 const HALF=110
 const STEP=3.54
 
@@ -17,7 +17,7 @@ export function moveOnMap(e,canvas,world){
   world.panTo(u*ca+v*sa,-u*sa+v*ca)
 }
 
-export function radar(canvas,w,g,t){
+function paintMap(canvas,routes,g){
   const c=canvas.getContext('2d')
   c.setTransform(2,0,0,2,220,220)
   c.clearRect(-110,-110,220,220)
@@ -40,7 +40,6 @@ export function radar(canvas,w,g,t){
     ring(101,'#72d3e6',2.1,a-.089,a+.089)
   }
   c.save()
-  c.rotate(w.yaw)
   for(let j=0;j<72;j++){
     const k=j%9===0?6:j%3===0?3:1.6
     line(0,-98,0,-98+k,j%9===0?'#aed4dfca':'#557888ae',j%9?1:1.5)
@@ -55,7 +54,6 @@ export function radar(canvas,w,g,t){
   for(let j=1;j<=3;j++) ring(j*24,'#739bb128',.7)
   c.save()
   c.beginPath();c.arc(0,0,89,0,tau);c.clip()
-  c.rotate(w.yaw)
   for(let j=-24;j<=24;j+=4){
     const v=j*STEP
     line(v,-97,v,97,'#57829633',.68)
@@ -75,8 +73,8 @@ export function radar(canvas,w,g,t){
       disk(1.78,col,x,z)
     }
   }
-  if(w.routes){
-    for(const path of w.routes){
+  if(routes){
+    for(const path of routes){
       c.beginPath()
       let begun=false
       for(const i of path){
@@ -98,29 +96,60 @@ export function radar(canvas,w,g,t){
     disk(4,'#351622',n.x*STEP,n.z*STEP)
     disk(2.8,'#ff4758',n.x*STEP,n.z*STEP)
   }
-  for(const e of g.enemies) if(g.visible(e))disk(2,e.type==='queen'?'#ff44ce':'#ff5347',e.x*STEP,e.z*STEP)
-  c.strokeStyle='#9eeeffbd';c.lineWidth=1.21;c.fillStyle='#8ddfff17'
-  c.beginPath()
-  const bounds=[[0,0],[w.width,0],[w.width,w.height],[0,w.height]]
-  for(const [j,[a,b]] of bounds.entries()) {
-    const pt=w.unproject(a,b)
-    j?c.lineTo(pt.x*STEP,pt.z*STEP):c.moveTo(pt.x*STEP,pt.z*STEP)
+  c.restore()
+}
+
+// The terrain and its compass ticks share one cached plate. Rotating it in
+// the compositor leaves only contacts, north and the viewport to draw.
+export function radar(canvas,w,g,plate,showPaths=true){
+  const prev=frames.get(canvas)
+  const routes=showPaths?w.routes:null
+  const dirty=!prev||prev.game!==g||prev.seen!==g.seen||prev.revision!==g.revision||prev.routes!==routes
+  if(dirty)paintMap(plate,routes,g)
+  if(!prev||prev.yaw!==w.yaw)plate.style.transform='rotate('+w.yaw+'rad)'
+  if(!dirty&&prev.yaw===w.yaw&&prev.pitch===w.pitch&&prev.scale===w.scale&&
+     prev.width===w.width&&prev.height===w.height&&prev.x===w.focusX&&prev.z===w.focusZ&&
+     prev.combat===(g.phase==='combat')&&(!prev.combat||prev.time===g.time))return
+  frames.set(canvas,{game:g,revision:g.revision,routes,seen:g.seen,time:g.time,
+    yaw:w.yaw,pitch:w.pitch,scale:w.scale,width:w.width,height:w.height,x:w.focusX,z:w.focusZ,combat:g.phase==='combat'})
+  const c=canvas.getContext('2d')
+  c.setTransform(2,0,0,2,220,220)
+  c.clearRect(-110,-110,220,220)
+  const disk=(r,fill,x=0,y=0)=>{
+    c.fillStyle=fill;c.beginPath();c.arc(x,y,r,0,tau);c.fill()
   }
-  c.closePath();c.stroke();c.fill()
-  if(!w.reduced){
+  c.save()
+  c.beginPath();c.arc(0,0,89,0,tau);c.clip()
+  if(g.enemies.length){
     c.save()
-    c.rotate(t*.55)
-    const sweep=c.createConicGradient(0,0,0)
-    sweep.addColorStop(0,'#4ddbf600')
-    sweep.addColorStop(.86,'#4ddbf600')
-    sweep.addColorStop(1,'#4ddbf634')
-    disk(90,sweep)
-    line(0,0,90,0,'#61e1ff66')
+    c.rotate(w.yaw)
+    c.beginPath()
+    let boss
+    const queens=[]
+    for(const e of g.enemies){
+      if(!g.visible(e))continue
+      if(e.type==='boss'){boss=e;continue}
+      if(e.type==='queen'){queens.push(e);continue}
+      const x=e.x*STEP,y=e.z*STEP
+      c.moveTo(x+2,y);c.arc(x,y,2,0,tau)
+    }
+    c.fillStyle='#ff5347';c.fill()
+    for(const queen of queens)disk(3,'#ff44ce',queen.x*STEP,queen.z*STEP)
+    if(boss){
+      const x=boss.x*STEP,z=boss.z*STEP
+      disk(6,'#351218',x,z)
+      disk(5,'#ffb639',x,z)
+      disk(3,'#ee2f27',x,z)
+    }
     c.restore()
   }
-  c.rotate(-w.yaw)
+  const [cx,cy]=radarPoint(w,w.focusX*STEP,w.focusZ*STEP)
+  const width=w.width/w.scale*STEP,height=w.height/(w.scale*Math.sin(w.pitch))*STEP
+  c.strokeStyle='#9eeeffbd';c.lineWidth=1.21;c.fillStyle='#8ddfff17'
+  c.strokeRect(cx-width/2,cy-height/2,width,height)
+  c.fillRect(cx-width/2,cy-height/2,width,height)
   disk(6.5,'#0c3246')
-  ring(5,'#b5f7ff',1.3)
+  c.beginPath();c.arc(0,0,5,0,tau);c.lineWidth=1.3;c.strokeStyle='#b5f7ff';c.stroke()
   disk(2.5,'#65eaff')
   c.restore()
   const a=w.yaw-Math.PI/2,ca=Math.cos(a),sa=Math.sin(a)

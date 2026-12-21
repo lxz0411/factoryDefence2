@@ -32,8 +32,29 @@ test('distant brood keep distinct silhouettes with a lower triangle budget',()=>
     const full=check(g=>carapace(g,key,false))+2*check(g=>claws(g,key,1,false))
     const low=check(g=>carapace(g,key,true))+2*check(g=>claws(g,key,1,true))
     assert.ok(low<=full)
-    if(key!=='queen')assert.ok(low<185,key+' has '+low+' distant triangles')
+    if(key!=='queen'&&key!=='boss')assert.ok(low<185,key+' has '+low+' distant triangles')
   }
+})
+test('distant rotating heads retain the full silhouette while avoiding subpixel bevels',()=>{
+  const all=[...Object.values(units).map(u=>u.top).filter(Boolean),
+    ...Object.keys(SKILLS).map(id=>g=>moduleArt(g,id))]
+  let near=0,far=0
+  for(const fn of all){
+    const a=meshKit(fn),b=meshKit(fn,true)
+    near+=a.attributes.position.count
+    far+=b.attributes.position.count
+    assert.ok(b.attributes.position.count>0)
+    for(const attr of Object.values(b.attributes)){
+      assert.equal(attr.count,b.attributes.position.count)
+      assert.ok(attr.array.every(Number.isFinite))
+    }
+    a.computeBoundingBox()
+    b.computeBoundingBox()
+    for(const bound of ['min','max']){
+      assert.ok(a.boundingBox[bound].distanceTo(b.boundingBox[bound])<.089)
+    }
+  }
+  assert.ok(far<.57*near,[far,near])
 })
 test('wreck silhouettes, ore and exposed ridge geometry stay finite for every variant',()=>{
   const types=['iron','crystal','violet','titanium']
@@ -49,7 +70,7 @@ test('the tilted orbital camera keeps pointer picking and cursor-based zoom alig
   w.center()
   for(const [x,y] of [[-.34,.25],[.51,7],[3,-9],[.2,.407]]){
     w.orbit(x,y)
-    assert.ok(w.pitch>=.45&&w.pitch<Math.PI/2)
+    assert.ok(w.pitch>=.45&&w.pitch<=Math.PI/2)
     const pt=w.project(-3,0,1)
     const prev=w.tileAt(pt.x,pt.y)
     w.zoomBy(1.115,pt.x,pt.y)
@@ -57,6 +78,30 @@ test('the tilted orbital camera keeps pointer picking and cursor-based zoom alig
     assert.ok(Math.abs(p.x+3)+Math.abs(p.z-1)<1e-6)
     assert.equal(prev,w.tileAt(pt.x,pt.y))
   }
+})
+test('true overhead view keeps yaw, exact orthographic picking and returns to the prior tilt',()=>{
+  const w=Object.create(World.prototype)
+  Object.assign(w,{width:1239,height:827,right:new Vector3(),up:new Vector3(),eye:new Vector3(),
+    camera:new OrthographicCamera(-1,1,1,-1,.1,150),staticPass:{}})
+  w.center()
+  w.panTo(-4.25,3.1)
+  w.zoomBy(1.39)
+  w.orbit(.71,-.21)
+  const pitch=w.pitch
+  w.toggleTopView()
+  assert.equal(w.pitch,Math.PI/2)
+  for(const yaw of [.1,1.7,-2.8,.021]){
+    w.orbit(yaw,0)
+    const p=w.project(-3,0,2)
+    const v=new Vector3(-3,3,2).project(w.camera)
+    assert.ok(Math.abs((v.x+1)*w.width*.5-p.x)+Math.abs((1-v.y)*w.height*.5-p.y)<1e-7)
+    assert.equal(w.tileAt(p.x,p.y),idOf(-3,2))
+    assert.equal(w.pipeAt(p.x,p.y,{buildings:new Map(),junctions:new Map()}),idOf(-3,2))
+  }
+  w.toggleTopView()
+  assert.equal(w.pitch,pitch)
+  assert.equal(w.focusX,-4.25)
+  assert.equal(w.focusZ,3.1)
 })
 test('fine shadows follow camera zoom and canvas resolution',()=>{
   const post=new PostFX({setRenderTarget(){},render(){}})
@@ -100,8 +145,31 @@ test('mining equipment keeps the color of the deposit visible after construction
   assert.equal(palettes.size,4)
 })
 
-import {visibleRuns,onRun,traceHead} from '../src/view/invasion.js'
+import {visibleRuns,onRun,traceHead,paintInvasion} from '../src/view/invasion.js'
 import {idOf,TOTAL} from '../src/game/data.js'
+test('fog approaches get tapered dashes, only a visible nest can emit an origin ring',()=>{
+  const path=Array.from({length:13},(_,k)=>idOf(-13+k,0))
+  const render=(seen)=>{
+    const rings=[],dashes=[]
+    const under={line(){},flat(){}}
+    const light={...under,glow(){},ring:(x,h,z)=>rings.push([x,z])}
+    const trail={line:(a,b,w,c,opacity)=>dashes.push([a,b,opacity]),glow(){}}
+    const w={routes:[path],onScreen:()=>true,scale:52}
+    paintInvasion({under,light,trail},w,{seen,phase:'prep'},.774)
+    return {rings,dashes}
+  }
+  const mask=new Uint8Array(TOTAL)
+  for(const i of path.slice(6))mask[i]=1
+  const hidden=render(mask)
+  assert.equal(hidden.rings.length,0)
+  assert.ok(hidden.dashes.length>=4)
+  assert.ok(hidden.dashes.every(([a,b])=>a[0]>=-10&&b[0]<=-7))
+  const clear=render(new Uint8Array(TOTAL).fill(1))
+  assert.deepEqual(clear.rings,[[-13,0]])
+  assert.equal(clear.dashes.length,0)
+  for(const i of path.slice(0,3))mask[i]=1
+  assert.deepEqual(render(mask).rings,[[-13,0]])
+})
 test('red sweep turns with the lane, advances in world units and never bridges hidden cells',()=>{
   const a=idOf(-5,-2)
   const path=[a,a+1,a+2,idOf(-3,-1),idOf(-3,0),idOf(-2,0),idOf(-1,0)]
@@ -121,7 +189,7 @@ import {BRANCHES,SKILLS} from '../src/game/skills.js'
 import {pipeArt,PIPE_PLANE} from '../src/view/transport.js'
 test('24 specialization models have distinct physical silhouettes on their own turret',()=>{
   check(scaffold)
-  for(let i=2;i<=15;i++)check(g=>gradeBand(g,i))
+  for(let i=2;i<=10;i++)check(g=>gradeBand(g,i))
   assert.equal(new Set(loadoutKeys).size,56)
   for(const id of Object.keys(SKILLS))assert.ok(previewKeys.includes(id))
   for(const key of loadoutKeys)assert.ok(previewKeys.includes(key))

@@ -1,7 +1,7 @@
 import {R,TOTAL,HOME,CORE,NEAR,NESTS,RANGE,dist2,random,idOf,X,Z,inside,rangeOf} from './data.js'
 
 // A small authored basin keeps the first hour predictable. Seeded outlying strata vary per expedition.
-export function terrainFor(seed) {
+export function terrainFor(seed,options={}) {
   const map=Array(TOTAL).fill(null)
   const rand=random(seed)
   const put=(t,points)=>points.forEach(([x,z])=>map[idOf(x,z)]=t)
@@ -66,7 +66,43 @@ export function terrainFor(seed) {
     if(!['ruins','ridge','pool'].includes(map[i]))continue
     if(basin[i]?!landmarks.has(i):retain()>.51)map[i]=null
   }
+  if(!options.legacy)spaceCaches(map,basin,options)
   return map
+}
+
+// Caches and open ground are both walkable. Move only hidden salvage,
+// leaving the starter basin, mineral deposits and enemy paths intact.
+function spaceCaches(map,basin,{cacheSites,occupied,seen,collected=[]}){
+  const keep=[],pending=[]
+  for(let i=0;i<TOTAL;i++){
+    if(map[i]!=='cache')continue
+    map[i]=null
+    if(cacheSites)continue
+    if(basin[i]==='cache'||seen?.[i]||collected.includes(i))keep.push(i)
+    else pending.push(i)
+  }
+  if(cacheSites){
+    for(const i of cacheSites)if(map[i]===null&&!occupied?.has(i))map[i]='cache'
+    return
+  }
+  const spaced=i=>keep.every(j=>dist2(i,j)>=49)
+  const move=[]
+  for(const i of pending)(spaced(i)?keep:move).push(i)
+  for(const old of move){
+    let best=-1,score=-1
+    for(let i=0;i<TOTAL;i++){
+      if(map[i]||seen?.[i]||occupied?.has(i)||dist2(i,HOME)<9.5**2||NESTS.some(n=>dist2(i,n.i)<8))continue
+      let gap=Infinity
+      for(const j of keep)gap=Math.min(gap,dist2(i,j))
+      if(!gap)continue
+      // Prefer the nearest place that fits. In a nearly fully explored old
+      // world, use the widest remaining gap instead of discarding a reward.
+      const value=Math.min(49,gap)*TOTAL*3-dist2(old,i)
+      if(value>score){score=value;best=i}
+    }
+    keep.push(best<0?old:best)
+  }
+  for(const i of keep)map[i]='cache'
 }
 
 export function visionFor(buildings,exclude=-1) {

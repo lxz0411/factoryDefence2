@@ -10,6 +10,7 @@ export function onboard(g=new Game(),f=furnace) {
   for(const path of [pipePath(gold,f),pipePath(f,HOME)])assert.equal(g.layPipe(path).error,null)
   for(let i=0;i<30/TICK&&g.phase==='tutorial';i++)g.step()
   assert.equal(g.phase,'prep')
+  g.skipGuide()
   return g
 }
 

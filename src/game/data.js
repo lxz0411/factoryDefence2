@@ -1,4 +1,4 @@
-import {has,TIERS,burstSize} from './skills.js'
+import {has,TIERS,burstSize,towerSteps} from './skills.js'
 // Simulation units are tiles and seconds. All authored locations use the reactor as origin.
 export const R = 18
 export const SIZE = R * 2 + 1
@@ -21,7 +21,8 @@ export const CORE_CAPACITY=40
 export const CORE_BONUS=5
 export const expandCapacity=(base,level)=>Math.round(base*(100+(level-1)*CORE_CAPACITY)/100)
 export const FIRST_PREP = 90
-export const PREP = 30
+export const PREP = 40
+export const REPAIR = {base:100,increment:50,amount:200,cooldown:20}
 export const MAX_HP = 1000
 export const idOf = (x,z) => (z+R)*SIZE+x+R
 export const X = i => (i%SIZE)-R
@@ -49,21 +50,21 @@ export const STOCK = {
   iron: {name:'赤铁矿', color:'#ff9859', info:'弹药厂内的赤铁矿总量。用地下管线从橙色矿机送入。'},
   crystal: {name:'蓝晶矿', color:'#69deff', info:'各发电站的原料总量。用地下管线送入蓝晶或紫晶。'},
   titanium:{name:'钛金矿',color:'#ffda60',info:'合金炉内储存的钛金矿。加工成合金后运回核心。'},
-  ammo: {name:'弹药', color:'#ffd56f', info:'弹药厂消耗赤铁矿制造。机枪塔和榴弹炮共享弹药库存。'},
+  ammo: {name:'弹药', color:'#ffd56f', info:'弹药厂消耗赤铁矿制造。机枪塔、榴弹炮和轨道打击共用。'},
   power: {name:'电能', color:'#60f1d2', info:'发电站消耗蓝晶矿生产。电弧塔、磁轨炮和轨道打击共用。'}
 }
 export const ORES = {
-  iron: {name:'赤铁矿', color:'#ff9651', product:'iron', amount:2, cycle:1.6, use:'供弹药厂制造弹药'},
-  crystal: {name:'蓝晶矿', color:'#5fddff', product:'crystal', amount:2, cycle:1.6, use:'为发电站提供原料'},
-  titanium: {name:'钛金矿', color:'#ffda60', product:'titanium', amount:2, cycle:2.6, use:'送入合金炉，冶炼建造合金'},
-  violet: {name:'紫晶矿', color:'#d599ff', product:'crystal', amount:4, cycle:1.6, use:'产出双倍蓝晶，接通发电回路时能量塔增伤 25%（不叠加）'}
+  iron: {name:'赤铁矿', color:'#ff9651', product:'iron', amount:2, cycle:.8, use:'供弹药厂制造弹药'},
+  crystal: {name:'蓝晶矿', color:'#5fddff', product:'crystal', amount:2, cycle:.8, use:'为发电站提供原料'},
+  titanium: {name:'钛金矿', color:'#ffda60', product:'titanium', amount:2, cycle:1.3, use:'送入合金炉，冶炼建造合金'},
+  violet: {name:'紫晶矿', color:'#d599ff', product:'crystal', amount:4, cycle:.8, use:'产出双倍蓝晶，接通发电回路时能量塔增伤 25%（不叠加）'}
 }
 export const TERRAIN = {
   ridge:{name:'玄武岩脊', desc:'不可建造。引导虫群绕行的天然屏障。'},
   pool:{name:'腐蚀池', desc:'强腐蚀地表，虫群和建筑都无法通行。'},
   ruins:{name:'旧城残骸', desc:'塌陷的工业遗址，不可通行或建造。'},
   nest:{name:'虫巢裂隙',desc:'敌人从裂隙中涌出，只能通过布防阻挡。'},
-  cache:{name:'遗落补给箱',desc:'回收核心矩阵、合金和弹药。'}
+  cache:{name:'遗落补给箱',desc:'回收矩阵核心、合金和弹药。'}
 }
 export const TYPES = {
   mine: {name:'采矿机', group:0, cost:40, color:'#ffc15d', desc:'放在矿脉上。按 P 铺设地下管线，把矿石送入对应的工厂。', detail:'矿石 → 对应工厂'},
@@ -89,17 +90,17 @@ export const CHAIN_TIME=.85
 export const LEVELS = [1,1.72,2.65]
 export function levelCost(b){
   const t=TYPES[b.type]
-  const factor=t.resource ? .15+.025*(b.level-1) : b.level===1 ? .85 : 1.3
+  const factor=t.resource ? .15+.025*towerSteps(b.level) : b.level===1 ? .85 : 1.3
   return Math.ceil(t.cost*factor/5)*5
 }
-export const radius = (type,lv=1) => TYPES[type]?.range ? TYPES[type].range+(type==='beacon'?0:(lv-1)*.095) : 0
+export const radius = (type,lv=1) => TYPES[type]?.range ? TYPES[type].range+(type==='beacon'?0:towerSteps(lv)*.095) : 0
 export const rangeOf = b => b.legacyRange??(radius(b.type,b.level)+(has(b,'reach')?1.6:has(b,'optic')?2:0))
 export function fireRate(b){
   const reload=has(b,'rotor') ? .62 : has(b,'charger') ? .68 : 1
-  return TYPES[b.type].cycle*reload/(1+.036*(b.level-1))
+  return TYPES[b.type].cycle*reload/(1+.036*towerSteps(b.level))
 }
 export const WEAPONS = {
-  pulse:{name:'轨道打击',damage:350,radius:2.7,cost:40,cooldown:17}
+  pulse:{name:'轨道打击',damage:3500,radius:2.7,ammo:100,power:100,cooldown:17}
 }
 export const NESTS = [
   {x:-13,z:0,start:1,dir:'西',code:'A'},
@@ -112,7 +113,8 @@ export const BUGS = {
   swift:{name:'疾行兽',hp:25,speed:2.12,hit:25,size:0.77,reward:1},
   brute:{name:'重甲虫',hp:172,speed:1.035,hit:70,size:1.25,reward:3,armor:0.55},
   swarm:{name:'裂群虫',hp:17,speed:1.68,hit:17,size:0.65,reward:0.45},
-  queen:{name:'巢母',hp:1275,speed:0.84,hit:300,size:2.15,reward:35,armor:0.38}
+  queen:{name:'巢母',hp:1275,speed:0.84,hit:300,size:2.15,reward:35,armor:0.38},
+  boss:{name:'蚀星暴君',hp:3300,speed:.58,hit:750,size:2.85,reward:105,armor:.44}
 }
 // Counts, deployment window and species mix. The last waves deliberately favor masses of light enemies.
 const WAVES=[
@@ -122,7 +124,7 @@ const WAVES=[
   [178,23,.19,.24,.29], [215,20,.16,.10,.65], [286,25,.21,.21,.38],
   [358,26,.23,.15,.41], [468,27,.18,.19,.44], [640,30,.12,.14,.56]
 ]
-export function wavePlan(wave) {
+export function wavePlan(wave,seed=712) {
   const endless = Math.max(0,wave-TARGET_WAVE)
   const [base,span,swift,brute,swarm]=WAVES[Math.min(wave,TARGET_WAVE)-1]
   const count=Math.min(860,base+endless*12)
@@ -130,16 +132,22 @@ export function wavePlan(wave) {
   const rnd=random(581+wave*93719)
   const list=[]
   const mix={}
-  const bosses=wave%5===0 ? Math.min(sources.length,Math.floor(wave/5)):0
+  const finale=wave===TARGET_WAVE
+  const queens=!finale&&wave%5===0?Math.min(sources.length,Math.floor(wave/5)):0
   const queenStart=Math.floor(count*.46)
+  // A separate seeded draw keeps the lane stable across retries without
+  // changing the positions or timings of the ordinary escort.
+  const gate=finale?sources[Math.floor(random(Math.imul(seed,0x9e3779b1))()*sources.length)]:null
   for(let k=0;k<count;k++){
     const r=rnd()
-    const type= k>=queenStart&&k<queenStart+bosses?'queen': r<swarm?'swarm': r<swarm+swift?'swift': r<swarm+swift+brute?'brute':'crawler'
-    const source=sources[(k+wave-1)%sources.length].i
+    const boss=finale&&k===queenStart
+    const type=boss?'boss':k>=queenStart&&k<queenStart+queens?'queen':r<swarm?'swarm':r<swarm+swift?'swift':r<swarm+swift+brute?'brute':'crawler'
+    const source=boss?gate.i:sources[(k+wave-1)%sources.length].i
     const f = k/count
     const surge=wave<4?.016:.043
     const t = (f - surge*Math.sin(f*6*Math.PI))*span
-    list.push({type,source,t,offset:(rnd()-.5)*.68,v:0.93+rnd()*.14})
+    const offset=(rnd()-.5)*.68,v=0.93+rnd()*.14
+    list.push({type,source,t,offset:boss?0:offset,v:boss?1:v})
     mix[type]=(mix[type]||0)+1
   }
   const stage=Math.min(wave,TARGET_WAVE)

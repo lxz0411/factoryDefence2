@@ -25,7 +25,7 @@ test('a pending specialization can be displayed together with a stop reason',()=
   const g=isolated()
   g.build(at(-2,0),'gun')
   const b=g.guns[0]
-  b.level=5
+  b.level=3
   assert.deepEqual(signalsFor(g,b),['choice','fault'])
   g.toggle(b.i)
   assert.deepEqual(signalsFor(g,b),['choice','idle'])
@@ -42,7 +42,7 @@ test('running, blocked by storage, starved and waiting for a refit use live prod
   f.buffer=40
   for(const b of [f,m]){
     assert.equal(g.status(b),'full')
-    assert.deepEqual(signalsFor(g,b),['fault'])
+    assert.deepEqual(signalsFor(g,b),['full'])
   }
   g.upgrade(f.i)
   assert.deepEqual(signalsFor(g,f),[])
