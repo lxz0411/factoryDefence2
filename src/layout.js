@@ -107,7 +107,7 @@ export function layout(thumbs) {
       </div>
       <div id="keyGuide"><span><b>W A S D</b> 移动</span><span>${icon('mouse')} 滚轮缩放</span><span>中键拖动转向</span><span>右键取消</span><span><b>B</b> 全局</span><span><b>C</b> 观战</span></div>
     </div>
-    <button id="pipeCancel" hidden><b id="pipeHint"></b><em id="pipeCost"></em>${icon('close')}</button>
+    <button id="pipeCancel" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">Shift + 左键拖动平移</span>${icon('close')}</button>
     <section id="utilities">
       <button id="orbital" data-tool="pulse" aria-label="轨道打击，消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能">
         ${orbital}<span><b>轨道打击</b><span id="strikeInfo">${strikePrice}</span></span><kbd>Z</kbd>
@@ -308,7 +308,7 @@ export function coreDetails(g,thumbs={}){
     ${icon('upgrade')} 升至 Lv.${level+1}<span class="price ${g.stock.metal<cost?'missing':''}">${stockIcon('metal')}${cost}</span>
     <span class="price ${g.matrices?'':'missing'}" aria-label="1 枚矩阵核心">${stockIcon('matrix')}1</span></button>`}
     ${g.hp<MAX_HP||g.repairCD>0?`<button class="lightButton" id="repair" ${g.repairCD>0?'disabled':''} data-hint="冷却 ${REPAIR.cooldown} 秒，每次修复后费用增加 ${REPAIR.increment} 合金">
-      ${icon('repair')} ${g.repairCD>0?'冷却 '+Math.ceil(g.repairCD)+' 秒':'修复 '+REPAIR.amount+' 耐久'} ${metal(g.repairCost)}
+      ${icon('repair')} ${g.repairCD>0?'维修冷却 '+Math.ceil(g.repairCD)+' 秒':'修复 '+REPAIR.amount+' 耐久'} ${metal(g.repairCost)}
       ${g.repairCD>0?`<i style="width:${100*(1-g.repairCD/REPAIR.cooldown)}%"></i>`:''}</button>`:''}`
   return {head,body,controls:controls.trim()}
 }

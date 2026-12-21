@@ -136,7 +136,7 @@
 
 项目使用 Three.js 0.180.0 和 esbuild 0.25.11。美术采用代码生成的三维网格、程序纹理、GLSL 着色器、SVG 和粒子。音效和音乐由 Web Audio 合成。预览截图仅供展示，游戏不读取这些图片。网页内保留 Three.js 许可。
 
-使用 Node.js 22 或更新版本。`npm ci` 安装锁定依赖，`npm test` 执行逻辑、地图、完整战役、渲染数据和局域网服务测试，`npm run build` 重建独立网页。`npm run dev` 启动仅本机访问的开发预览。浏览器验收需要 Python Playwright 与 Chromium。运行 `python tests/browser.py` 检查离线成品，`python tests/mobile.py` 检查手机竖屏建造、特化和横屏演练。运行 `npm run build:playtest` 后，用 `python tests/briefing.py` 和 `python tests/camera.py` 检查完整的新手任务、触屏高亮、俯视、仓储标记和路线探雾。用 `python tests/guidance.py` 检查按高亮完成教学、重温引导、固定操作区和生产设施升级。用 `python tests/underground.py` 检查低视角切层、管线和自动入侵。运行 `python tests/progression.py` 检查教学读档、施工停火、跨波次升级和永久特化。运行 `python tests/base.py` 检查宝箱回收、固定视野、核心升级、仓位提示、存档和不同尺寸的顶部物资栏。运行 `python tests/orders.py` 检查自由镜头、暂停铺墙、维修费用与冷却、击杀升级。运行 `python tests/boss.py` 检查终局首领、八种尺寸的血条布局和轨道打击。
+使用 Node.js 22 或更新版本。`npm ci` 安装锁定依赖，`npm test` 执行逻辑、地图、完整战役、渲染数据和局域网服务测试，`npm run build` 重建独立网页。`npm run dev` 启动仅本机访问的开发预览。浏览器验收需要 Python Playwright 与 Chromium。运行 `python tests/browser.py` 检查离线成品，`python tests/mobile.py` 检查手机竖屏建造、特化和横屏演练。用 `python tests/frontline.py` 在离线版连续作战六波，检查实战维修和炮塔击杀晋升。运行 `npm run build:playtest` 后，用 `python tests/briefing.py` 和 `python tests/camera.py` 检查完整的新手任务、触屏高亮、俯视、仓储标记和路线探雾。用 `python tests/guidance.py` 检查按高亮完成教学、重温引导、固定操作区和生产设施升级。用 `python tests/underground.py` 检查低视角切层、管线和自动入侵。运行 `python tests/progression.py` 检查教学读档、施工停火、跨波次升级和永久特化。运行 `python tests/base.py` 检查宝箱回收、固定视野、核心升级、仓位提示、存档和不同尺寸的顶部物资栏。运行 `python tests/orders.py` 检查自由镜头、暂停铺墙、维修费用与冷却、击杀升级。运行 `python tests/boss.py` 检查终局首领、八种尺寸的血条布局和轨道打击。
 
 - `src/game` 负责逐帧模拟、战斗、物流、寻路、视野和存档。
 - `src/view` 负责程序化建模、阴影、辉光、地表、镜头和武器特效。

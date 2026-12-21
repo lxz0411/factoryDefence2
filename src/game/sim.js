@@ -14,6 +14,7 @@ const outpost=idOf(-7,0),cache=idOf(-7,-4)
 const newBuilding=(i,type)=>({i,type,level:1,spent:TYPES[type].cost,progress:0,cd:0,burst:0,done:0,kills:0,off:false,yaw:0,...(TYPES[type].resource?{skills:[],xp:0}:null)})
 const newStock=()=>({metal:0,iron:0,crystal:0,titanium:0,ammo:0,power:0})
 const distance=(x,z,e)=>(x-e.x)**2+(z-e.z)**2
+const moveSpeed=e=>e.speed*(e.slow>0?(e.type==='boss'?.88:e.type==='queen'?.8:.58):1)
 // Only build an index for the density-based targeting policy in a crowd.
 // Keep candidate order unchanged, including ties for distance to the core.
 function packCounter(game,radius){
@@ -466,7 +467,7 @@ export class Game {
       if(e.hp<=0) continue
       e.slow=Math.max(0,e.slow-dt)
       e.hurt=Math.max(0,e.hurt-dt)
-      e.progress+=e.speed*(e.slow>0?(e.type==='boss'?.88:e.type==='queen'?.8:.58):1)*dt
+      e.progress+=moveSpeed(e)*dt
       if(e.progress>=1){
         e.progress-=1
         const prev=e.from
@@ -613,7 +614,7 @@ export class Game {
       }
       case 'mortar':{
         const duration=.38
-        const v=Math.min(1-e.progress,e.speed*(e.slow>0?.58:1)*duration)
+        const v=Math.min(1-e.progress,moveSpeed(e)*duration)
         shot.tx+=v*(X(e.to)-X(e.from))
         shot.tz+=v*(Z(e.to)-Z(e.from))
         // Capture the payload at launch, including upgrades and aim, even
@@ -814,6 +815,13 @@ export class Game {
       let changed=false
       for(const e of g.enemies)if(e.type==='queen'){
         const fraction=e.hp/e.max
+        if(!changed){
+          // v7 rotated entrances by spawn order. IDs keep that order even
+          // if earlier queens have fallen or the player redirected the path.
+          const k=e.id-(g.eid-g.spawned)-1
+          const gates=g.plan.sources
+          e.gate=gates[(k+g.wave-1)%gates.length]?.i
+        }
         e.type=changed?'brute':'boss'
         const spec=BUGS[e.type]
         e.max=Math.round(spec.hp*g.plan.hpFactor)

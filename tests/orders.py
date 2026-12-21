@@ -33,6 +33,9 @@ def run(t):
         mouse.up(button=button)
         if key:t.keyboard.up(key)
     def shot(tag):
+        if tag!='wall':
+            mouse.move(1,1)
+            t.wait_for_timeout(140)
         t.screenshot(path=str(ROOT/'.checks'/('orders-'+tag+'.png')))
     def stock():
         return read('()=>probe.game.stock.metal')
