@@ -3,3 +3,4 @@ node_modules/
 .campus/
 *.log
 __pycache__/
+实机预览/

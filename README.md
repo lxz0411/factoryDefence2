@@ -146,8 +146,8 @@
 
 | 测试入口 | 覆盖范围 |
 | --- | --- |
-| `python tests/academy.py --release` | 离线版教学全流程，桌面及手机横竖屏，两种特化和进入第一关 |
-| `python tests/academy.py 1440x900 --resume --release` | 自由转向，教学中断与读档，跨战斗暂停，保留旧战役 |
+| `python tests/academy.py --release` | 桌面和手机横竖屏下完成三波教学，验证第一波隐藏虫巢、视野塔侦察、两种特化和进入灰烬盆地 |
+| `python tests/academy.py 1440x900 --resume --release` | 在侦察前后等多个节点中断并继续教学，通关后核对原战役的战斗进度和暂停状态 |
 | `python tests/briefing.py` | 主界面、独立存档、设置和重开确认 |
 | `python tests/browser.py`、`python tests/mobile.py` | 离线战役、触控建造、特化、升级和演练 |
 | `python tests/frontline.py` | 连续六波实战维修和击杀晋升 |

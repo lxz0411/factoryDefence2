@@ -42,6 +42,8 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
     def advance():
         expect(loc('#guideAdvance')).to_be_visible()
         click('guideAdvance')
+    def saved_campaign():
+        return t.evaluate('JSON.parse(localStorage.getItem("ashen-orbit:campaign-v5"))')
     def line(ore,factory,code):
         follow('card-mine')
         shot('mine-'+code)
@@ -81,11 +83,15 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
         shot('title')
         if resume:
             click('menuCampaign')
+            click('startWave')
+            expect(loc('#phase')).to_have_text('交战中')
+            t.wait_for_timeout(650)
             click('pause')
             click('settings')
             click('returnTitle')
-            campaign=t.evaluate('localStorage.getItem("ashen-orbit:campaign-v5")')
-            assert campaign
+            campaign=saved_campaign()
+            assert campaign['phase']=='combat' and campaign['elapsed']>0
+            expect(loc('#menuCampaign b')).to_have_text('继续战役')
         click('menuAcademy')
         expect(loc('#guideLocate')).to_have_count(0)
         expect(loc('#mission')).to_be_visible()
@@ -212,9 +218,14 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
         shot('complete')
         expect(loc('#guideAdvance')).to_contain_text('前往灰烬盆地')
         if resume:
-            assert campaign==t.evaluate('localStorage.getItem("ashen-orbit:campaign-v5")')
+            assert campaign==saved_campaign()
         advance()
-        expect(loc('#arrival')).to_be_visible()
+        if resume:
+            expect(loc('#phase')).to_have_text('交战中')
+            expect(loc('#pauseNote')).to_be_visible()
+            assert saved_campaign()==campaign, 'the previous campaign must resume at the exact saved battle'
+        else:
+            expect(loc('#arrival')).to_be_visible()
         expect(loc('#mission')).to_be_hidden()
         expect(loc('#focusTarget')).to_be_hidden()
         expect(loc('#passStatus')).to_be_hidden()
