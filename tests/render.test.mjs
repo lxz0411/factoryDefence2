@@ -2,8 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {meshKit} from '../src/view/kit.js'
 import {claws,carapace} from '../src/view/swarm.js'
-import {units,mine} from '../src/view/buildings.js'
-import {BUGS,NESTS} from '../src/game/data.js'
+import {units,mine,depotCargo} from '../src/view/buildings.js'
+import {BUGS,NESTS,DEPOT_SPACE} from '../src/game/data.js'
 import * as core from '../src/view/core.js'
 import {wreck,deposit,ridge} from '../src/view/environment.js'
 import {World} from '../src/view/world.js'
@@ -21,6 +21,7 @@ function check(fn){
   return position.count/3
 }
 test('every structure and rotating part produces finite, aligned mesh attributes',()=>{
+  for(const key of Object.keys(DEPOT_SPACE))check(g=>depotCargo(g,key))
   for(const fn of Object.values(core))check(fn)
   for(const u of Object.values(units)){
     check(u.base)

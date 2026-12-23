@@ -3,6 +3,7 @@ The development-only probe lets us check camera matrices and hidden cell state.
 """
 import os
 from pathlib import Path
+from unlocked import cleared_profile
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ def run(page):
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e) + (e.stack or '')))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    cleared_profile(page)
     page.goto((ROOT / '.checks' / 'playtest.html').resolve().as_uri())
     page.wait_for_function('()=>!!window.probe')
     key = page.keyboard.press
@@ -47,6 +49,7 @@ def run(page):
         return page.evaluate('''()=>[probe.game.stock.metal,probe.game.pipes.size,
             probe.game.count("wall"),probe.game.wave,probe.underground]''')
 
+    page.locator('#menuLevels').click()
     page.locator('#menuCampaign').click()
     expect(page.locator('#mission')).to_be_hidden()
     expect(page.locator('#threat')).to_be_visible()

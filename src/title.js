@@ -1,6 +1,8 @@
 import {Game} from './game/sim.js'
 import {idOf as at,clamp} from './game/data.js'
 import {brand,icon} from './icons.js'
+import {landscape} from './landscape.js'
+import {STAGES} from './game/progress.js'
 
 // A display-only diorama. It shares the renderer and models, never the
 // player's simulation, construction queue or save slot.
@@ -37,6 +39,12 @@ export function frameTitle(w){
 
 const dial=Array.from({length:120},(_,i)=>`<path d="M0 -296v${i%10?i%5?4:8:15}" transform="rotate(${i*3})" opacity="${i%5?.36:.86}"/>`).join('')
 const embers=Array.from({length:32},(_,i)=>`<i style="left:${(i*31+7)%100}%;--cycle:${8+i%9}s;animation-delay:-${i*2.37}s;--dot:${1+i%3}px"></i>`).join('')
+const sectors=[
+  ['menuAcademy','教学 01','北境隘口','物资生产 · 迷宫布防'],
+  ['menuRange','教学 02','双脊峡谷','双抗识别 · 交叉火力'],
+  ['menuCampaign','战役 01','灰烬盆地','荒原探索 · 核心扩张 · 首领决战']
+]
+const backdrop=[]
 export const titleScreen=`
 <main id="titleScreen" hidden aria-label="主界面">
   <div class="titleGrid"></div>
@@ -49,9 +57,9 @@ export const titleScreen=`
   <div class="titleNav">
     <div class="titleStation">${brand}<span>星环防卫司令部<small>ORBITAL DEFENSE COMMAND</small></span></div>
     <nav>
-      <button id="titleSound" aria-label="切换音效">${icon('audio')}</button>
-      <button id="titleHelp">${icon('help')}<span>指挥手册</span></button>
-      <button id="titleSettings">${icon('gear')}<span>系统设置</span></button>
+      <button id="titleSound" data-key="M" aria-label="切换音效">${icon('audio')}</button>
+      <button id="titleHelp" data-key="H">${icon('help')}<span>指挥手册</span></button>
+      <button id="titleSettings" data-key="Esc">${icon('gear')}<span>系统设置</span></button>
     </nav>
   </div>
   <div class="titleContent">
@@ -60,27 +68,61 @@ export const titleScreen=`
       <h1>烬星<span>防线</span></h1>
     </div>
     <nav class="operations" aria-label="开始游戏">
-      <button id="menuAcademy">${icon('task')}<span><b>教学关</b><small>北境隘口　/　03 波</small></span>${icon('chevron')}</button>
-      <button id="menuCampaign">${icon('shield')}<span><b>进入第一关</b><small>灰烬盆地　/　15 波</small></span>${icon('chevron')}</button>
-      <button id="menuDrill">${icon('defense')}<span><b>终局演练</b><small>四面防线　/　首领战</small></span>${icon('chevron')}</button>
-      <button id="menuNew" hidden>${icon('next')}重新开始战役</button>
+      <button id="menuLevels" data-key="Enter">${icon('map')}<span><b>关卡选择</b><small id="nextStage"></small></span>${icon('chevron')}</button>
+      <button id="menuAtlas">${icon('bug')}<span><b>虫群图鉴</b><small>敌方档案　/　抗性分析</small></span>${icon('chevron')}</button>
+      <button id="menuDrill">${icon('defense')}<span><b>终局演练</b><small></small></span>${icon('chevron')}</button>
     </nav>
   </div>
+  <section id="levels" aria-label="关卡选择" hidden>
+    <div class="levelHeader">
+      <button id="levelsBack" data-key="Esc" aria-label="返回主界面">${icon('arrow')}</button>
+      <h2>关卡选择</h2><i></i><small>SECTOR　/　07</small>
+      <span id="courseStatus"></span>
+    </div>
+    <div class="levelGrid">
+      ${sectors.map(([id,no,name,sub],i)=>`<button id="${id}" class="levelCard">
+        <img alt="" draggable="false"><span class="sectorLabel">${no}</span>
+        <span class="sectorTitle"><strong>${name}</strong><span>${sub}</span></span>
+        <span class="sectorFooter"><small></small><b></b></span>
+        <span class="sectorStamp"></span>
+      </button>`).join('')}
+    </div>
+    <div class="levelFooter"><span>${icon('save')}<small>各关进度独立保存</small></span>
+      <button id="menuNew" hidden>${icon('next')}重新开始战役</button></div>
+  </section>
   <div class="titleMark"><span>${icon('signal')} 星区 <b>07</b>灰烬盆地</span><i></i><b>核心在线</b></div>
   <footer><span><i></i><b id="saveHint">本地存档</b></span><span>ASHEN ORBIT <em>◆</em> 01</span></footer>
 </main>`
 export function fillTitle(app){
   const by=id=>document.getElementById(id)
-  const c=app.campaign,a=app.academySave
-  const resume=!!c,academy=!!a&&a.lesson!=='complete'
-  const guideFirst=academy||!resume&&!a
-  by('titleScreen').classList.toggle('campaignFirst',!guideFirst)
-  by('menuAcademy').querySelector('b').textContent=academy?'继续教学':a?'重玩教学关':'教学关'
-  by('menuAcademy').querySelector('small').textContent='北境隘口　/　'+(academy?'第 '+a.plan.wave+' 波':'03 波')
-  by('menuCampaign').querySelector('b').textContent=resume?'继续战役':'进入第一关'
-  by('menuCampaign').querySelector('small').textContent='灰烬盆地　/　'+(resume?(c.ended?c.phase==='victory'?'已通关':'防线失守':'第 '+c.plan.wave+' 波'):'15 波')
-  by('menuNew').hidden=!resume
-  by('saveHint').textContent=app.storage?(resume||academy?'本地进度已保存':'本地自动存档'):'本地存储不可用'
+  const saves=[app.academySave,app.rangeSave,app.campaign],p=app.progress
+  const next=Math.min(p.cleared,2),unlocked=p.allowed('campaign')
+  by('titleScreen').classList.toggle('selecting',app.inLevels)
+  by('levels').hidden=!app.inLevels
+  by('courseStatus').textContent='教学进度　'+next+' / 2'
+  by('nextStage').textContent=sectors[next][1]+'　/　'+sectors[next][2]
+  by('menuDrill').disabled=!unlocked
+  by('menuDrill').querySelector('small').textContent=unlocked?'四面防线　/　首领战':'完成双脊峡谷后开放'
+  by('menuDrill').lastElementChild.outerHTML=icon(unlocked?'chevron':'lock')
+  by('menuNew').hidden=!unlocked||!app.campaign
+  if(app.inLevels)sectors.forEach(([id,no,name],i)=>{
+    const el=by(id),g=saves[i],open=p.allowed(STAGES[i]),cleared=p.cleared>i
+    const current=i===next
+    const resume=g&&g.lesson!=='complete'
+    const hint=open?(i===2?(g?'继续战役':'进入第一关'):resume?'继续教学':cleared?'重玩教学关':'开始教学'):'需通过'+sectors[i-1][2]
+    const img=el.querySelector('img')
+    if(!img.hasAttribute('src'))img.src=backdrop[i]??=landscape(i)
+    el.disabled=!open
+    el.classList.toggle('cleared',cleared)
+    el.classList.toggle('current',current)
+    if(current)el.dataset.key='Enter'
+    else delete el.dataset.key
+    el.querySelector('.sectorStamp').innerHTML=cleared?icon('check')+' 已通过':open?'':icon('lock')+' 未解锁'
+    el.querySelector('b').innerHTML=hint+(open?icon('arrow'):'')
+    el.querySelector('small').textContent=resume&&open?(g.ended?(g.phase==='victory'?'已通关':'防线失守'):'第 '+g.plan.wave+' 波'):(i===2?'15':'03')+' 波'
+    el.setAttribute('aria-label',name+' · '+hint)
+  })
+  by('saveHint').textContent=app.storage?(saves.some(Boolean)?'本地进度已保存':'本地自动存档'):'本地存储不可用'
   by('titleSound').innerHTML=icon(app.prefs.sound?'audio':'mute')
   by('titleSound').setAttribute('aria-pressed',String(app.prefs.sound))
 }

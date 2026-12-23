@@ -1,5 +1,6 @@
 """Exercise title controls, independent saves and a mid-lesson reload in the offline game."""
 from pathlib import Path
+from unlocked import cleared_profile
 import os
 from playwright.sync_api import sync_playwright,expect
 
@@ -12,6 +13,7 @@ def run(page):
     page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     page.set_default_timeout(35000)
+    cleared_profile(page)
     page.goto((ROOT/'index.html').as_uri())
     loc=page.locator
     key=page.keyboard.press
@@ -33,7 +35,8 @@ def run(page):
         x,y=spot.evaluate('e=>{let r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}')
         page.mouse.click(x,y)
     def check_title():
-        for selector in ('menuAcademy','menuCampaign','menuDrill','menuNew','titleSound','titleHelp','titleSettings'):
+        selectors=('menuAcademy','menuRange','menuCampaign','menuNew','levelsBack') if loc('#levels').is_visible() else ('menuLevels','menuAtlas','menuDrill','titleSound','titleHelp','titleSettings')
+        for selector in selectors:
             assert loc('#'+selector).evaluate('''el=>{
                 const r=el.getBoundingClientRect(),center=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
                 return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&el.contains(center)
@@ -55,6 +58,7 @@ def run(page):
     key('Escape')
     menu()
     assert bank() is None and bank(True) is None
+    click('menuLevels')
     click('menuCampaign')
     expect(loc('#arrival')).to_be_visible()
     expect(loc('#mission')).to_be_hidden()
@@ -70,6 +74,7 @@ def run(page):
     saved=bank()
     assert len(saved['buildings'])==1 and saved['mode']=='campaign' and saved['lesson'] is None
     assert saved['nextIn']>0 and saved['stock']['metal']==355
+    click('menuLevels')
     expect(loc('#menuCampaign b')).to_have_text('继续战役')
     click('menuNew')
     click('cancelNew')
@@ -79,6 +84,9 @@ def run(page):
         page.set_viewport_size({'width':w,'height':h})
         page.wait_for_timeout(240)
         check_title()
+        key('Escape')
+        check_title()
+        key('Enter')
     assert bank()==saved
     print('PASS main menu actions and saved-game buttons at eight sizes, no simulation on title',flush=True)
 
@@ -91,10 +99,12 @@ def run(page):
     expect(loc('#focusTarget')).to_have_attribute('data-target','card-mine')
     click('guideSkip')
     menu()
+    click('menuLevels')
     expect(loc('#menuAcademy b')).to_have_text('继续教学')
     assert bank()==saved
     lesson=bank(True)
     assert lesson['mode']=='academy' and len(lesson['buildings'])==1
+    click('levelsBack')
     click('menuDrill')
     expect(loc('#wave')).to_have_text('15')
     key('Escape')
@@ -104,6 +114,7 @@ def run(page):
     page.reload()
     menu()
     key('Enter')
+    click('menuAcademy')
     expect(loc('#focusTarget')).to_have_attribute('data-target','card-mine')
     expect(loc('#amount-metal')).to_have_text('102')
     follow('card-mine')
@@ -117,6 +128,7 @@ def run(page):
     page.reload()
     menu()
     assert len(bank(True)['pipes'])==1
+    click('menuLevels')
     click('menuAcademy')
     follow('pipeLayer')
     expect(loc('#topView')).to_have_attribute('aria-pressed','true')
@@ -132,6 +144,7 @@ def run(page):
     click('guideSkip')
     menu()
     assert bank()==saved
+    click('menuLevels')
     click('menuCampaign')
     expect(loc('#amount-metal')).to_have_text('355')
     expect(loc('#mission')).to_be_hidden()
@@ -141,6 +154,7 @@ def run(page):
     key('Escape')
     click('returnTitle')
     saved=bank()
+    click('menuLevels')
     click('menuAcademy')
     expect(loc('#amount-metal')).to_have_text('95')
     expect(loc('#missionText')).to_contain_text('钛金矿')
@@ -153,6 +167,7 @@ def run(page):
     click('guideSkip')
     menu()
     lesson=bank(True)
+    click('menuLevels')
     click('menuNew')
     click('confirmNew')
     expect(loc('#amount-metal')).to_have_text('415')

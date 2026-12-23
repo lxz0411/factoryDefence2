@@ -247,7 +247,7 @@ test('electrical branches change range, scale, focused and radial damage without
 test('magnetic rails test beam width, extra lanes, heavy targets, charging and radial effects',()=>{
   const [heavy,near,far,behind]=[dummy(-5,0,'queen'),dummy(-5,.7),dummy(-6,1.8),dummy(-1,0)]
   const fan=shot('rail',['wide','hunter','fork'],[heavy,near,far,behind])
-  nearEqual(lost(heavy),fan.damage*2)
+  nearEqual(lost(heavy),fan.damage*2*.8) // Hunter doubles before the queen's 25 magic resistance.
   nearEqual(lost(near),fan.damage)
   nearEqual(lost(far),fan.damage*.7)
   nearEqual(lost(behind),0)

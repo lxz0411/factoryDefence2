@@ -100,6 +100,7 @@ export class Sound {
           this.hiss(6960,150,.231,.494)
         }
         break
+      case 'demolish':
       case 'blast':
       case 'hitCore':
         if(!this.allow('boom',.079))return

@@ -1,3 +1,5 @@
+import {armorLine} from './foes.js'
+import {toolKeys,DEPOT_SPACE,expandCapacity} from './game/data.js'
 import {titleScreen} from './title.js'
 import {canRefit} from './game/academy.js'
 import {officer} from './officer.js'
@@ -31,14 +33,14 @@ export function layout(thumbs) {
         <button id="speed" data-hint="切换游戏速度" data-key="T" aria-label="切换游戏速度"><b id="speedValue">1×</b>${icon('next')}</button></div>
         ${hintButton('sound','audio','切换音效','','M')}
         ${hintButton('help','help','指挥手册 · 终局演练','','H')}
-        ${hintButton('settings','gear','系统设置')}
+        ${hintButton('settings','gear','系统设置','','Esc')}
       </nav>
     </header>
     <div id="bossBar" role="meter" aria-label="${BUGS.boss.name}生命" aria-valuemin="0" hidden>
       <img src="${thumbs.boss}" alt="">
       <div class="bossStats">
         <div class="bossTitle"><b>BOSS</b><strong>${BUGS.boss.name}</strong><span id="bossBearing"></span>
-          <span id="bossHealth"></span><em id="bossPercent"></em></div>
+          <span id="bossResist">${armorLine(BUGS.boss)}</span><span id="bossHealth"></span><em id="bossPercent"></em></div>
         <div class="bossMeter"><i id="bossLag"></i><i id="bossFill"></i></div>
       </div>
     </div>
@@ -49,7 +51,7 @@ export function layout(thumbs) {
     </button>
     <div id="focusTarget" aria-hidden="true" hidden><span></span><i></i><i></i><i></i><i></i></div>
     <div id="edgeHint" hidden>${icon('arrow')}<b></b></div>
-    <div id="passStatus" hidden><i></i><b>北境隘口</b><small>教学关</small><span id="passWave"></span></div>
+    <div id="passStatus" hidden><i></i><b id="passName">北境隘口</b><small id="passNumber">教学关</small><span id="passWave"></span></div>
     <aside id="mission" class="pane">
       <div id="tutorial" hidden>${officer}</div>
       <button id="missionHead">${icon('target')}<span id="missionLabel">开拓指令</span><span class="signalMeter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="stage"></span><span id="foldArrow">${icon('up')}</span></button>
@@ -57,7 +59,7 @@ export function layout(thumbs) {
         <strong id="missionTitle"></strong><span id="missionText" aria-live="polite"></span>
       </button>
       <div class="radioActions">
-        <button id="guideAdvance" hidden><b></b>${icon('arrow')}</button>
+        <button id="guideAdvance" data-key="Enter" hidden><b></b>${icon('arrow')}</button>
         <button id="guideSkip" hidden>主界面</button>
       </div>
     </aside>
@@ -70,10 +72,11 @@ export function layout(thumbs) {
       <button id="foe" aria-label="查看本波情报"></button>
       <div id="waveActions">
         <div id="countdown" role="timer"><b id="arrival">01:30</b><i id="prepFill"></i></div>
-        <button id="startWave" class="primary" data-hint="立即结束备战，呼叫本波虫群" data-key="Enter">${icon('next')}<b>提前迎敌</b>${icon('enter')}</button>
+        <button id="startWave" class="primary" data-hint="提前迎敌，每提前 60 秒奖励 50 合金，按剩余时间折算" data-key="Enter"><b>提前迎敌</b><small>${stockIcon('metal')}<span id="earlyBonus"></span></small></button>
       </div>
       <div id="waveProgress" hidden><span><i id="waveFill"></i></span><small id="waveStatus"></small></div>
     </section>
+    <aside id="contacts" aria-live="polite" aria-label="新敌人情报" hidden></aside>
     <div id="inspect" class="pane" hidden></div>
     <div id="notifications" aria-live="polite"></div>
     <div id="radarShell">
@@ -86,7 +89,7 @@ export function layout(thumbs) {
     </div>
     <div id="dockArea">
       <div class="dockHandle">
-        <button id="surface" data-hint="关闭地下管线视图" data-key="P">${icon('surface')}返回地表 <kbd>P</kbd></button>
+        <button id="surface" data-hint="关闭地下管线视图" data-key="P">${icon('surface')}返回地表 </button>
         <button id="dockToggle" aria-controls="tools" aria-expanded="true" data-key="J" data-hint="切换设施栏"></button>
       </div>
       <div id="tools">
@@ -95,14 +98,13 @@ export function layout(thumbs) {
           <div class="cards">
             ${ORDER.filter(type=>TYPES[type].group===index).map(type=>{
               const b=TYPES[type]
-              return `<button id="card-${type}" class="tool" data-tool="${type}" aria-label="建造${b.name}">
-                <kbd>${(ORDER.indexOf(type)+1)%10}</kbd>
+              return `<button id="card-${type}" class="tool" data-tool="${type}" data-key="${toolKeys[type]}" aria-label="${type==='charge'?'使用':'建造'}${b.name}">
                 <span class="art"><img alt="" draggable="false" src="${thumbs[type]}"></span>
                 <strong>${b.name}</strong>
                 <span class="cost">${stockIcon('metal')}${b.cost}</span><i class="edge"></i>
               </button>`}).join('')}
-            ${index===0?`<button id="pipeLayer" class="tool" data-tool="pipe" aria-label="铺设地下管线">
-              <kbd>P</kbd><span class="art"><img alt="" draggable="false" src="${thumbs.pipe}"></span>
+            ${index===0?`<button id="pipeLayer" data-key="P" class="tool" data-tool="pipe" aria-label="铺设地下管线">
+              <span class="art"><img alt="" draggable="false" src="${thumbs.pipe}"></span>
               <strong>地下管线</strong><span class="cost">${stockIcon('metal')}1 / 段</span><i class="edge"></i>
             </button>`:''}
           </div>
@@ -110,28 +112,28 @@ export function layout(thumbs) {
       </div>
       <div id="keyGuide"><span><b>W A S D</b> 移动</span><span>${icon('mouse')} 滚轮缩放</span><span>左键拖动转向</span><span>中键拖动平移</span><span>右键取消</span><span><b>B</b> 全局</span><span><b>C</b> 观战</span></div>
     </div>
-    <button id="pipeCancel" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">中键拖动平移</span>${icon('close')}</button>
+    <button id="pipeCancel" data-key="Esc" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">中键拖动平移</span>${icon('close')}</button>
     <section id="utilities">
-      <button id="orbital" data-tool="pulse" aria-label="轨道打击，消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能">
-        ${orbital}<span><b>轨道打击</b><span id="strikeInfo">${strikePrice}</span></span><kbd>Z</kbd>
+      <button id="orbital" data-key="Z" data-tool="pulse" aria-label="轨道打击，消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能">
+        ${orbital}<span><b>轨道打击</b><span id="strikeInfo">${strikePrice}</span></span>
       </button>
       <div id="sideTools">
-        <button id="topView" data-hint="垂直俯视 / 恢复倾角" data-key="Y" aria-label="切换俯视角" aria-pressed="false">${icon('overhead')}<b>俯视</b><kbd>Y</kbd></button>
-        <button id="paths" data-hint="标记虫群入侵路线" data-key="V">${icon('route')}<b>路径</b><kbd>V</kbd></button>
-        <button id="sell" data-tool="sell">${icon('sell')}<b>拆除</b><kbd>X</kbd></button>
-        <button id="pipeBend">${icon('bend')}<b>换拐角</b><kbd>R</kbd></button>
-        <button id="pipeRemove">${icon('sell')}<b>拆管</b><kbd>X</kbd></button>
+        <button id="topView" data-hint="垂直俯视 / 恢复倾角" data-key="Y" aria-label="切换俯视角" aria-pressed="false">${icon('overhead')}<b>俯视</b></button>
+        <button id="paths" data-hint="标记虫群入侵路线" data-key="V">${icon('route')}<b>路径</b></button>
+        <button id="sell" data-key="X" data-tool="sell">${icon('sell')}<b>拆除</b></button>
+        <button id="pipeBend" data-key="R">${icon('bend')}<b>换拐角</b></button>
+        <button id="pipeRemove" data-key="X">${icon('sell')}<b>拆管</b></button>
       </div>
     </section>
-    <button id="activeTool" hidden></button>
+    <button id="activeTool" data-key="Esc" hidden></button>
     <div id="pointerTip" hidden></div>
     <div id="tooltip" hidden></div>
-    <button id="pauseNote" hidden>${icon('pause')} 战术暂停 <small>可布防 · 点击继续</small></button>
+    <button id="pauseNote" data-key="空格" hidden>${icon('pause')} 战术暂停 <small>可布防 · 点击继续</small></button>
     <div id="watchBar">
       ${icon('shield')}<b id="watchHealth"></b><span id="watchWave"></span>
-      ${hintButton('watchPause','pause','暂停 / 继续')}
-      <button id="watchSpeed" aria-label="切换速度"></button>
-      <button id="viewBack">${icon('shrink')} 退出观战 <kbd>C</kbd></button>
+      ${hintButton('watchPause','pause','暂停 / 继续','','空格')}
+      <button id="watchSpeed" data-key="T" aria-label="切换速度"></button>
+      <button id="viewBack" data-key="C">${icon('shrink')} 退出观战 </button>
     </div>
     <div id="modal" hidden><article role="dialog" aria-modal="true"></article></div>`
 }
@@ -140,18 +142,18 @@ const stat=n=>Number(n.toFixed(3))
 export function toolTip(type,g) {
   if(type==='pipe')return `<h3>${icon('pipe')} 地下管线<kbd>P</kbd></h3><p>进入地下层，点选两端或拖动铺设。连接采矿机、工厂再到核心。可穿过地表障碍，不影响敌人通行。</p><div class="attrib">每段 1 合金　·　拆管全额返还</div>`
   if(type==='sell')return `<h3>${icon('sell')} 拆除建筑<kbd>X</kbd></h3><p>点击建筑回收 80% 合金，防护墙全额返还。按住拖动可连续拆墙。</p>`
-  if(type==='pulse')return `<h3>${icon('bolt')} 轨道打击<kbd>Z</kbd></h3><p>消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能，对半径 ${pulse.radius} 格内的敌人造成 ${pulse.damage} 点伤害。</p><div class="attrib">冷却 ${pulse.cooldown} 秒　·　无视护甲</div>`
+  if(type==='pulse')return `<h3>${icon('bolt')} 轨道打击<kbd>Z</kbd></h3><p>消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能，对半径 ${pulse.radius} 格内的敌人造成 ${pulse.damage} 点伤害。</p><div class="attrib">冷却 ${pulse.cooldown} 秒　·　无视双抗</div>`
   const t=TYPES[type]
   const b={type,level:1},burst=burstSize(b)
   const summary=t.resource?`<div class="weaponFacts">
     <span>单发 ${stat(g?g.damageOf(b):t.damage)}${burst>1?' × '+burst:''}</span><span>射程 ${t.range} 格</span>
     <span>每轮 ${stat(volleyTime(b))} 秒</span><span>每发 ${stockIcon(t.resource)} ${t.consume}</span></div>`:t.detail
-  return `<h3><span>${t.name}</span><span class="tipCost">${stockIcon('metal')}${t.cost}</span><kbd>${(ORDER.indexOf(type)+1)%10}</kbd></h3>
-    <p>${t.desc}</p><div class="attrib">${summary}</div>`
+  return `<h3><span>${t.name}</span><span class="tipCost">${stockIcon('metal')}${t.cost}</span><kbd>${toolKeys[type]}</kbd></h3>
+    <p>${t.resource?(t.resource==='ammo'?'物理伤害':'法术伤害')+'　':''}${t.desc}</p><div class="attrib">${summary}</div>`
 }
 
 export function panelHeader(name,glyph='info',label=''){
-  return `<div class="panelHead">${icon(glyph)}<strong>${name}</strong><small>${label}</small>${hintButton('dismiss','close','关闭')}</div>`
+  return `<div class="panelHead">${icon(glyph)}<strong>${name}</strong><small>${label}</small>${hintButton('dismiss','close','关闭','','Esc')}</div>`
 }
 export const row=(key,value)=>`<div class="dataRow"><span>${key}</span><b>${value}</b></div>`
 export const metal=n=>`<span class="price">${stockIcon('metal')}${n}</span>`
@@ -175,13 +177,13 @@ export function inventory(g) {
     <div class="flowHeading">持续产量 / 满负荷消耗 <small>每秒</small></div>
     <div class="flowChart">${balance('ammo')+balance('power')}</div>
     <p>矿石只存于各厂，成品运抵核心后共享。消耗按所有炮塔持续交火估算，不含轨道打击。战利品可超出容量。</p>
-    <button id="connect" class="lightButton">${icon('pipe')} 管理地下管线　${g.pipes.size} 段</button>
+    <button id="connect" data-key="P" class="lightButton">${icon('pipe')} 管理地下管线　${g.pipes.size} 段</button>
     <button data-manual="1" class="lightButton">查看生产配方 ${icon('chevron')}</button></div>`
 }
 
 export function waveInfo(g){
   return panelHeader('入侵情报','bug','第 '+g.plan.wave+' 波')+`<div class="body">
-    ${Object.entries(g.plan.mix).map(([key,num])=>`<div class="waveUnit"><b>${BUGS[key].name}　× ${num}</b><small>生命 ${Math.round(BUGS[key].hp*g.plan.hpFactor)}</small></div>`).join('')}
+    ${Object.entries(g.plan.mix).map(([key,num])=>`<button class="waveUnit" data-enemy="${key}"><b>${BUGS[key].name}　× ${num}</b><small>生命 ${Math.round(BUGS[key].hp*g.plan.hpFactor)}</small>${icon('chevron')}</button>`).join('')}
     <p>${g.plan.sources.map(n=>n.dir+'部虫巢 '+(g.seen[n.i]?'已定位':'未探明')).join('<br>')}</p>
     <p>只会攻击视野内的敌人。可用视野塔在雾边提前发现虫群。</p>
     <button data-manual="3" class="lightButton">查看虫群图鉴 ${icon('chevron')}</button></div>`
@@ -202,7 +204,7 @@ function specialization(b,thumbs){
         <img src="${thumbs[[...b.skills,id].join('-')]}" alt=""><span><b>${skill.name}</b><small>${skill.desc}</small></span>${icon('chevron')}</button>`
     }).join('')}</div>`:'')
 }
-const faults=new Set(['starved','empty','unlinked','return','waiting'])
+const faults=new Set(['starved','empty','unlinked','return','waiting','unassigned'])
 export function signalsFor(g,b,st=g.status(b)){
   if(st==='full')return ['full']
   const signals=[]
@@ -214,6 +216,7 @@ export function signalsFor(g,b,st=g.status(b)){
 export function statusText(g,b,st=g.status(b)){
   const t=TYPES[b.type]
   return {
+    unassigned:'未指定物资',
     unlinked:'未接通'+(TYPES[processor[b.output]]?.name||'工厂'),return:'缺少回传管线',
     off:'手动停机',upgrading:'升级停机',waiting:'下游工厂升级中',running:'生产中',
     full:t.input?'核心'+STOCK[b.output].name+'仓空间不足':'工厂原料仓已满',starved:'等待'+(t.input?STOCK[t.input].name:'原料'),
@@ -242,7 +245,7 @@ function controlsFor(g,b){
   if(training)return upgrade
   return upgrade+`<div class="bActions">
     ${canToggle?`<button id="switchB" ${work?'disabled':''}>${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>`:''}
-    <button id="recycle" ${g.canDismantle?'':'disabled'}>${icon('sell')}拆除 +${g.refund(b)}</button>
+    <button id="recycle" data-key="Del" ${g.canDismantle?'':'disabled'}>${icon('sell')}拆除 +${g.refund(b)}</button>
   </div>`
 }
 
@@ -255,7 +258,7 @@ function gunControl(g,b,thumbs){
   const caption=statusLine(g,b,'击杀 '+b.kills+'　·　开火 '+b.done)
   const experience=maxed?'':`<div class="killProgress"><span>击杀升级</span>
     <i><em style="width:${100*b.xp/killsNeeded(b)}%"></em></i><b>${b.xp} / ${killsNeeded(b)}</b></div>`
-  const stats=`<div class="gunStats">${row(burst>1?'单发伤害 × '+burst:'单次伤害',value(v=>stat(g.damageOf(v))))}
+  const stats=`<div class="gunStats">${row((t.resource==='ammo'?'物理伤害':'法术伤害')+(burst>1?' × '+burst:''),value(v=>stat(g.damageOf(v))))}
     ${row('射程 / 格',value(v=>Number(rangeOf(v).toFixed(2))))}
     ${row('每轮间隔 / 秒',value(v=>volleyTime(v).toFixed(2)))}
     ${row('每次消耗',stockIcon(t.resource)+t.consume+' '+STOCK[t.resource].name)}</div>`
@@ -285,12 +288,18 @@ export function buildingDetail(g,b,thumbs) {
     if(t.input)stats+=row('短线加速',b.boost?'已激活 +25%':'原料管线需 ≤ 3 段')
     stats+=`<div class="progress"><i style="width:${Math.floor(b.progress*100)}%"></i></div>`
   }else if(b.type==='beacon'){
-    stats+=row('视野半径',rangeOf(b)+' 格')+row('已发现虫巢',g.known.size+' / 4')
+    stats+=row('视野半径',rangeOf(b)+' 格')+row('已发现虫巢',g.known.size+' / '+g.nests.length)
+  }else if(b.type==='depot'){
+    stats+=`<div class="cargoTitle">${b.cargo?'当前储存 · '+STOCK[b.cargo].name:'选择扩容物资'}</div>
+      <div class="cargoOptions">${Object.entries(DEPOT_SPACE).map(([key,n])=>`<button data-cargo="${key}" aria-pressed="${key===b.cargo}" style="--cargo:${STOCK[key].color}">
+        ${stockIcon(key)}<span>${STOCK[key].name}<b>+${expandCapacity(n,g.coreLevel)}</b></span></button>`).join('')}</div>`
+    if(b.cargo)stats+=row(STOCK[b.cargo].name+'库存',Math.floor(g.stock[b.cargo])+' / '+g.cap[b.cargo])
+    stats+='<p>矿石仓位分给对应工厂。更换物资或拆除后保留原库存，超出容量时暂停入库。</p>'
   }
-  const desc=b.type==='mine'?ORES[g.terrain[b.i]].name+' · '+ORES[g.terrain[b.i]].use:t.desc
+  const desc=b.type==='mine'?ORES[g.terrain[b.i]].name+' · '+ORES[g.terrain[b.i]].use:b.type==='depot'?'':t.desc
   const label=t.maxLevel===1?'':'LV. '+b.level+' / '+(t.maxLevel||3)
   return {head:panelHeader(t.name,['factory','defense','radar'][t.group],label),
-    body:statusLine(g,b,posStr(b.i))+stats+`<p>${desc}</p>`,controls:controlsFor(g,b)}
+    body:statusLine(g,b,posStr(b.i))+stats+(desc?`<p>${desc}</p>`:''),controls:controlsFor(g,b)}
 }
 
 export function coreDetails(g,thumbs={}){

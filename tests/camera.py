@@ -1,5 +1,6 @@
 """UI verification for small full-store flags, overhead camera and fog bearings."""
 from pathlib import Path
+from unlocked import cleared_profile
 import os
 from playwright.sync_api import sync_playwright,expect
 
@@ -12,6 +13,7 @@ def run(page):
     errors=[]
     page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+    cleared_profile(page)
     page.goto((ROOT/'.checks/playtest.html').as_uri())
     e=page.evaluate
     loc=page.locator
@@ -50,6 +52,7 @@ def run(page):
         assert abs(info['yaw']-info['map'])<1e-4,info
         assert 0<info['dx']<info['scale']*.5 and -info['scale']*.6<info['dy']<-1,info
         return info
+    page.locator('#menuLevels').click()
     click('#menuCampaign')
     expect(loc('#arrival')).to_be_visible()
     for key,x,z in [('1',-4,3),('2',-3,3),('p',-4,3),(None,-3,3),(None,0,0)]:

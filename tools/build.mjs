@@ -11,7 +11,7 @@ export async function bundle(){
   const drill=simulateCampaign().snapshot
   const [template,styles,license,code]=await Promise.all([
     readFile(resolve(root,'src/shell.html'),'utf8'),
-    Promise.all(['ui','title','academy'].map(name=>readFile(resolve(root,'src/'+name+'.css'),'utf8'))).then(s=>s.join('\n')),
+    Promise.all(['ui','title','academy','tactical'].map(name=>readFile(resolve(root,'src/'+name+'.css'),'utf8'))).then(s=>s.join('\n')),
     readFile(resolve(root,'node_modules/three/LICENSE'),'utf8'),
     build({absWorkingDir:root,entryPoints:['src/main.js'],write:false,bundle:true,format:'iife',
       define:{__PLAYTEST__:String(playtest),__DRILL__:JSON.stringify(drill)},

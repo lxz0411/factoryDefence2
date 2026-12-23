@@ -1,4 +1,5 @@
 const paths = {
+  map:'<path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6 3V5"/>',
   play:'<path fill="currentColor" stroke="none" d="m6 3 15 9-15 9Z"/>',
   next:'<path fill="currentColor" stroke="none" d="M2 4v16l10-8zm10 0v16l10-8z"/>',
   pause:'<path stroke-width="4.5" stroke-linecap="butt" d="M7.5 4v16m9-16v16"/>',

@@ -1,5 +1,6 @@
 """Six waves of the offline release, using only normal game controls and its HUD."""
 from pathlib import Path
+from unlocked import cleared_profile
 import math, os
 from playwright.sync_api import sync_playwright,expect
 
@@ -13,10 +14,12 @@ def run(t):
     t.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     t.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     t.set_default_timeout(80000)
+    cleared_profile(t)
     t.goto((ROOT/'index.html').as_uri())
     loc=t.locator
     key=t.keyboard.press
     click=lambda id:loc('#'+id).click()
+    click('menuLevels')
     expect(loc('#menuCampaign')).to_be_visible(timeout=55000)
     assert t.evaluate('typeof window.probe')=='undefined'
     def shot(name):

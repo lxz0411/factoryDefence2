@@ -2,6 +2,7 @@
 Run after npm run build:playtest. The probe only reads state and projects cells.
 """
 from pathlib import Path
+from unlocked import cleared_profile
 import os
 from playwright.sync_api import sync_playwright, expect
 
@@ -16,6 +17,7 @@ def run(page):
     page.on('console', lambda m: errors.append(m.text) if m.type=='error' else None)
     page.set_default_timeout(45000)
     url=(ROOT/'.checks'/'playtest.html').resolve().as_uri()
+    cleared_profile(page)
     page.goto(url)
     button=page.locator
     press=page.keyboard.press
@@ -45,6 +47,7 @@ def run(page):
             return [k,Number(document.querySelector('#cap-'+k).textContent)]
         }))""")
 
+    page.locator('#menuLevels').click()
     button('#menuCampaign').click()
     wait("probe.game.phase==='prep'")
     expect(button('#amount-matrix')).to_have_text('0')
@@ -92,6 +95,7 @@ def run(page):
     assert capacity()==dict(metal=480,iron=40,crystal=0,titanium=40,ammo=120,power=60)
     press('j')
     page.reload()
+    page.locator('#menuLevels').click()
     button('#menuCampaign').click()
     wait('probe.game.matrices===1')
     button('#coreAccess').click()
@@ -139,6 +143,7 @@ def run(page):
         if w in (320,390,844):
             capture(str(w))
     page.reload()
+    page.locator('#menuLevels').click()
     button('#menuCampaign').click()
     wait('probe.game.coreLevel===2 && probe.game.matrices===0')
     wait('probe.world.matrixRail.visible && probe.world.dynamic.get("matrix").mesh.count===1')

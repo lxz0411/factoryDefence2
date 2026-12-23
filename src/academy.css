@@ -79,7 +79,9 @@
 #hud.intro.short:not(.portrait) #inspect.machine{max-height:calc(100% - var(--nav) - 184px)}
 #hud.intro.portrait.slimPass #tools{grid-template-columns:repeat(7,minmax(0,1fr))}
 #hud.intro.portrait.slimPass .tool{grid-column:span 1}
-#hud.intro.portrait.slimPass :is(#card-arc,#card-mortar,#card-rail,#card-power){display:none}
+#hud.intro.portrait.slimPass:not(.secondCourse) :is(#card-arc,#card-mortar,#card-rail,#card-power,#card-depot,#card-charge){display:none}
+#hud.intro.portrait.slimPass.secondCourse #tools{grid-template-columns:repeat(8,minmax(0,1fr))}
+#hud.intro.portrait.slimPass.secondCourse :is(#card-wall,#card-beacon,#card-foundry,#card-depot,#card-charge){display:none}
 #hud.intro.portrait.slimPass #mission.radio{--radioGap:206px}
 #hud.intro.portrait.slimPass #inspect.machine{max-height:calc(100% - var(--nav) - 412px)}
 #hud.intro.tallTitle:not(.portrait) #mission.radio{left:50%;transform:translateX(-50%);width:min(640px,95%);padding:0 18px 0 138px}

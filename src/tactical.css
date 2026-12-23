@@ -1,0 +1,137 @@
+/* The same key label survives dynamic icon and translation changes. */
+#hud button[data-key]:not(.tool)::after,#hud .tool[data-key]::before{
+  content:attr(data-key);position:absolute;left:auto;bottom:auto;top:2px;right:3px;z-index:2;
+  color:#c5daeb;background:#071626bd;box-shadow:inset 0 0 0 1px #98caff30;
+  min-width:14px;height:15px;padding:0 3px;white-space:nowrap;border-radius:3px;
+  font:600 11px/15px var(--font);text-align:center;letter-spacing:0;pointer-events:none
+}
+#hud #controls button[data-key]::after,#hud .panelHead button[data-key]::after,
+#hud #watchBar button[data-key]::after,#hud .dockHandle button[data-key]::after{
+  top:-9px;right:-2px;font-size:10px;color:#a0bdcc;background:#091624
+}
+#hud #controls button[data-key]::after{top:-10px}
+#hud #controls .symbol{padding-top:2px}
+#hud #controls #speed::after{right:1px}
+#hud #radarShell button[data-key]::after{top:-8px;right:-4px}
+#hud #controls .runControls{gap:3px}
+#hud .titleNav button[data-key]::after{top:-6px;right:-4px}
+#hud :is(#guideAdvance,#menuLevels,#startWave,#resume)[data-key]::after{color:#103248;background:#fff7}
+#hud :is(#guideAdvance,#startWave)[data-key]::after{font-size:10px;line-height:12px;height:12px}
+#hud .levelCard[data-key]::after,#hud #menuLevels[data-key]::after{top:7px;right:7px;font-size:12px;padding:1px 5px;height:17px}
+#hud #guideAdvance{padding:0 37px 0 11px;gap:6px}
+#hud #guideAdvance>.ico{width:13px}
+#hud #sideTools button[data-key]::after{font-size:10px;min-width:11px;height:13px;line-height:13px;right:1px;top:1px}
+#hud .tool strong{font-size:clamp(12px,calc(var(--tile)*.212),14px);letter-spacing:.25px;white-space:nowrap}
+#hud.portrait .tool strong{font-size:14px}
+#hud.portrait .tool:is(#card-charge,#card-depot),#hud.portrait.slimPass.secondCourse #pipeLayer{letter-spacing:0}
+#hud.portrait .tool:is(#card-charge,#card-depot) strong,#hud.portrait.slimPass.secondCourse #pipeLayer strong{font-size:13px}
+#hud .tool[data-key]::before{top:3px;right:3px}
+#hud .tool.active[data-key]::before{color:white;background:#155e79}
+#hud #pauseNote,#hud #pipeCancel,#hud #activeTool{padding-right:34px}
+#hud #upgrade[data-key]::after,#hud #recycle[data-key]::after{font-size:10px;height:12px;line-height:12px;top:0;right:1px}
+#hud #upgrade{padding-right:17px}
+#hud #recycle{padding-right:13px}
+#hud .compact .tool[data-key]::before{right:2px;top:1px}
+#hud #startWave{padding:6px 8px 0 4px;gap:6px;letter-spacing:.2px;font-size:14px}
+#startWave small{display:flex;align-items:center;gap:2px;font:700 14px var(--font);color:#522d10}
+#startWave .stockArt{width:15px;height:15px;filter:drop-shadow(0 1px 1px #381b1580)}
+#hud.compact #startWave{font-size:13px;padding-right:10px}
+#hud.portrait:has(#inspect:not([hidden])) #startWave{display:grid;gap:0;line-height:16px;justify-items:center;padding-right:6px;min-width:79px;min-height:44px}
+#hud.portrait:has(#inspect:not([hidden])) #startWave b{font-size:12px;margin:5px 5px 0 0}
+#hud.portrait:has(#inspect:not([hidden])) #startWave[data-key]::after{font-size:8px;top:0;height:10px;line-height:10px}
+#hud.portrait:has(#inspect:not([hidden])) #countdown{min-width:51px;flex:1}
+#hud.portrait:has(#inspect:not([hidden])) #arrival{font-size:17px}
+
+/* Targeted storage and demolition. */
+.cargoTitle{margin-top:9px;color:var(--fg);font-size:15px;font-weight:600}
+.cargoOptions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:11px}
+.cargoOptions button{gap:9px;border:1px solid #72bcda4d;min-height:55px;background:#18374c80;border-radius:4px;color:#e8f1ff}
+.cargoOptions button:hover,.cargoOptions button[aria-pressed=true]{border-color:var(--cargo);background:color-mix(in srgb,var(--cargo) 16%,#102033);box-shadow:0 0 12px #031423}
+.cargoOptions .stockArt{width:27px;height:27px}
+.cargoOptions button span{display:grid;text-align:left;gap:2px;min-width:44px;font:500 13px var(--cn)}
+.cargoOptions button b{color:var(--cargo);font:600 15px var(--font)}
+#inspect #placeCharge{width:100%;margin-top:10px;border-color:#efab7766;color:#ffd2a7}
+#inspect #placeCharge .price{margin-left:auto}
+
+/* Field reports are positioned outside the threat readout. */
+#contacts{position:absolute;z-index:7;top:calc(var(--nav) + 183px);right:var(--side);display:flex;flex-flow:row-reverse wrap;max-width:285px;gap:12px;pointer-events:none}
+#contacts.noWave{top:calc(var(--nav) + 25px)}
+#hud.intro.portrait #contacts:not(.noWave){top:calc(var(--nav) + 124px)}
+.contact{width:57px;height:57px;border:1px solid #ff9877;border-radius:50%;background:radial-gradient(circle at 50% 55%,#773337,#201421 67%);box-shadow:0 0 0 3px #0a101dcb,0 0 13px #ff441c63}
+.contact img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.contact:hover{border-color:#ffdf99;box-shadow:0 0 16px #ff5224a2}
+.contact i{position:absolute;top:-5px;right:-4px;height:22px;width:22px;background:linear-gradient(#ff685c,#d41d2b);color:white;font:800 16px/20px var(--font);border-radius:50%;border:1.5px solid #ffb988;box-shadow:0 1px 5px #190308,0 0 8px #ff4029bd;animation:signalBob 2s ease-in-out infinite}
+:is(.reduced,.paused) .contact i{animation:none}
+#hud.portrait #contacts{max-width:148px;gap:12px;justify-content:flex-start}
+#hud.portrait .contact{width:53px;height:53px}
+#hud.intro:not(.portrait) #contacts{right:calc(var(--side) + 5px)}
+#hud.intro #contacts{max-width:180px}
+#hud:has(#inspect:not([hidden])) #contacts{right:calc(var(--side) + 291px)}
+#hud:has(#inspect.machine:not([hidden])) #contacts{right:calc(var(--side) + 330px)}
+#hud:has(#inspect.choosing:not([hidden])) #contacts{right:calc(var(--side) + 365px)}
+#hud.portrait:has(#inspect:not([hidden])) #contacts{top:calc(var(--nav) + 230px);right:calc(var(--side) + 340px)}
+#hud.portrait:has(#inspect:not([hidden])) #streak,#hud.portrait.paused #streak{top:calc(var(--nav) + 226px)}
+#hud.portrait:has(#inspect:not([hidden])) #streak:not([hidden])~#contacts{top:calc(var(--nav) + 286px)}
+.physical{color:#e1eaf5}
+.magic{color:#4eacff}
+.guard{width:17px;height:20px;display:inline-block;vertical-align:middle;filter:drop-shadow(0 1px 2px #0006)}
+.guardGroup{display:flex;gap:1px;align-items:center;min-height:21px}
+.guardGroup i{font:500 13px var(--cn);color:#96abbe}
+#bossResist,#bossResist .resistance{display:inline-flex;align-items:center;gap:6px}
+#bossResist .guard{width:15px;height:18px}
+#bossBar{container-type:inline-size}
+@container (max-width:510px){
+  #bossBar .bossTitle{gap:6px}
+  #bossBar .bossTitle b{display:none}
+  #bossBar #bossResist .guard{width:13px;height:16px}
+  #bossBar #bossHealth{letter-spacing:0;font-size:14px}
+}
+@container (max-width:430px){
+  #bossBar #bossBearing{display:none}
+  #bossBar img{width:48px}
+}
+.waveUnit{width:100%;padding:8px 0}
+.waveUnit:hover{background:#82ecff12}
+.waveUnit .ico{width:13px;height:13px}
+.waveUnit small{margin-left:auto}
+#modal .enemyCard{width:472px}
+#modal .enemyCard .panelHead{color:#ffb38a;border-color:#fd775842}
+#modal .enemyCard .panelHead>.ico{color:#ff794a}
+.dossier{padding:0 25px 22px}
+.specimen{position:relative;display:grid;place-items:center;height:201px;isolation:isolate;overflow:hidden;margin:0 -25px;background:radial-gradient(ellipse at center,#632a27bd,transparent 72%),linear-gradient(30deg,#05101e,#1d1b24)}
+.specimen:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#efb9a417 1px,transparent 1px),linear-gradient(90deg,#efb9a417 1px,transparent 1px);background-size:22px 22px;mask-image:radial-gradient(ellipse,black,transparent 80%)}
+.specimen i{position:absolute;width:178px;height:178px;border-radius:50%;border:1px dashed #ff92649c;outline:1px solid #ffae853a;outline-offset:14px}
+.specimen img{height:188px;filter:drop-shadow(0 13px 10px #04020d99)}
+.enemyName,.enemyName span,.enemyFacts,.enemyFacts span,.defenseKey{display:flex;align-items:center;gap:8px}
+.enemyName{justify-content:space-between;margin:19px 0 11px;color:#96b4c9}
+.enemyName h2{font:700 24px var(--cn);letter-spacing:2px;color:#fff}
+.enemyName b{font:600 21px var(--font);color:#feaf88}
+.dossier p{font:500 15px/1.7 var(--cn);color:#c5dceb}
+.resistTable{display:grid;gap:6px;margin:16px 0}
+.resistance{display:grid;grid-template-columns:44px 63px 47px 1fr 99px;align-items:center;gap:9px;font:500 15px var(--cn)}
+.resistTable .resistance{padding:11px 13px;background:#21354980;border-left:3px solid currentColor}
+.resistance b{display:flex;align-items:center;gap:8px;font:700 20px var(--font)}
+.resistance b em{font:500 12px var(--cn);color:#a6bdd0;white-space:nowrap;margin:0}
+.resistance small{color:#b4c8d5;font-size:13px;text-align:right}
+.enemyFacts{font-size:14px;color:#9ebad0}
+.enemyFacts span{margin-left:auto}
+.enemyFacts .ico{width:16px;height:16px;color:#81e4f3}
+#modal .atlasEntry{align-items:center}
+#modal .atlasEntry>div{flex:1}
+#modal .atlasEntry img{width:104px;height:auto}
+.atlasEntry h3 small{color:#94b4c8;font-weight:500;font-size:13px}
+.atlasRanks{display:grid;gap:4px;margin-top:9px}
+.atlasRanks .resistance{grid-template-columns:37px 57px 45px 82px 100px;font-size:13px;gap:5px}
+.atlasRanks .resistance b{font-size:15px}
+.atlasRanks .resistance .guard{width:14px;height:17px}
+.defenseKey{color:#bdcfdf;font:500 14px var(--cn);margin:6px 0 17px}
+.defenseKey .magic{margin-left:20px}
+#hud.short .specimen{height:145px}
+#hud.short .specimen img{height:134px}
+#hud.short .specimen i{width:129px;height:129px}
+#hud.short .dossier{padding-bottom:13px}
+#hud.short .resistTable{margin:10px 0}
+#hud.short .enemyName{margin-top:12px}
+#hud.portrait .atlasEntry img{width:73px}
+#hud.portrait .atlasRanks .resistance{grid-template-columns:36px 51px 40px 74px 91px}
+#hud.portrait .defenseKey{font-size:13px}

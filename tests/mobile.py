@@ -1,6 +1,7 @@
 """Touch-only smoke test using the finished page, including the two-panel phone layout."""
 import os
 from pathlib import Path
+from unlocked import cleared_profile
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -19,12 +20,15 @@ def mobile(t, url, prefix):
     t.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     t.on('request',lambda r:external.append(r.url) if r.url.startswith('http') and not r.url.startswith(url) else None)
     t.set_default_timeout(30000)
+    cleared_profile(t)
     response=t.goto(url)
     if url.startswith('http'):
         assert response.status==200 and response.headers['content-encoding']=='gzip'
 
-    t.wait_for_selector('#menuCampaign')
+    t.wait_for_selector('#menuLevels')
     shot('title')
+    t.locator('#menuLevels').tap()
+    shot('levels')
     t.locator('#menuCampaign').tap()
     expect(t.locator('#mission')).to_be_hidden()
     expect(t.locator('#focusTarget')).to_be_hidden()

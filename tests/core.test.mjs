@@ -32,10 +32,11 @@ test('each recovered cache yields one matrix, spent exactly once with alloy, inc
   assert.equal(g.matrices,1)
   assert.equal(g.stock.metal,price-1)
   g.stock.metal=price
+  const early=Math.floor(g.nextIn*50/60)
   g.startWave()
   assert.equal(g.upgrade(HOME),null)
   assert.equal(g.coreLevel,2)
-  assert.equal(g.stock.metal,0)
+  assert.equal(g.stock.metal,early)
   assert.equal(g.matrices,0)
   assert.ok(g.coreCost>price)
   assert.ok(g.upgrade(HOME))

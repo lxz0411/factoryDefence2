@@ -204,7 +204,7 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .tool.active kbd,.tool:hover kbd{color:#fff}
 .tool.active strong{color:var(--cat)}
 .tool.recommended:not(.active){border-color:#51d8f3a6;box-shadow:inset 0 0 12px #239bde2b}
-.tool.recommended:not(.active):before{content:"";position:absolute;z-index:1;top:7px;right:7px;width:6px;height:6px;background:var(--cyan);transform:rotate(45deg);box-shadow:0 0 8px var(--cyan)}
+.tool.recommended:not(.active) .art:after{content:"";position:absolute;z-index:1;top:1px;left:4px;width:6px;height:6px;background:var(--cyan);transform:rotate(45deg);box-shadow:0 0 8px var(--cyan)}
 .tool.expensive .cost{color:var(--red)}
 .tool.expensive img{opacity:.62;filter:grayscale(.36)}
 #keyGuide{height:32px;display:flex;justify-content:center;align-items:center;gap:25px;font:400 12px var(--cn);letter-spacing:.65px;color:#93aeba;text-shadow:0 1px 4px #02080d}
@@ -486,10 +486,10 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .portrait #startWave .ico:last-child{display:none}
 .portrait #inspect{width:290px;max-height:calc(100% - 513px);z-index:10}
 .portrait #dockArea{width:calc(100% - 20px)}
-.portrait #tools{display:grid;grid-template-columns:repeat(30,minmax(0,1fr));gap:5px;padding:8px}
+.portrait #tools{display:grid;grid-template-columns:repeat(40,minmax(0,1fr));gap:5px;padding:8px}
 .portrait .cards,.portrait .group{display:contents}
 .portrait .groupHead,.portrait .group+.group:after,.portrait .tool kbd,.portrait #utilities kbd{display:none}
-.portrait .group-0 .tool{grid-column:span 6}
+.portrait .group-0 .tool{grid-column:span 8}
 .portrait .tool{grid-column:span 5;width:auto;height:104px;gap:1px;padding-bottom:6px}
 .portrait .tool .art{height:55px}
 .portrait .tool strong{font-size:15px}
@@ -796,7 +796,11 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .machineSignal .full svg{animation:none;filter:drop-shadow(0 1px 1px #080b12)}
 .machineSignal .idle{--aura:#ffcc247d}
 .machineSignal .idle svg{animation:signalBob 3.1s ease-in-out infinite,signalBlink 2.4s ease-in-out infinite}
-@keyframes signalBob{0%,100%{transform:translateY(-.08em)}50%{transform:translateY(.085em)}}
+.machineSignal .treasure{--aura:#ffbd28a3}
+.machineSignal .treasure svg{animation-duration:2.25s}
+#hud .machineSignal .treasure:disabled{pointer-events:none;opacity:1}
+.machineSignal .treasure:hover{--aura:#fff989}
+@keyframes signalBob{0%,100%{transform:translateY(-.17em)}50%{transform:translateY(.16em)}}
 @keyframes signalBlink{0%,100%{opacity:1}50%{opacity:.4}}
 .reduced .machineSignal .signal svg,.paused .machineSignal .signal svg{animation:none}
 

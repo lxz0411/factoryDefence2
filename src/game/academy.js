@@ -10,6 +10,11 @@ export const POSTS={
   titanium:at(-2,-3),foundry:at(-1,-3),crystal:at(3,-2),
   beacon:at(1,-8),gaps:[at(0,-7),at(0,-4)]
 }
+export const RANGE_POSTS={
+  iron:at(-3,-1),ammo:at(-2,-1),crystal:at(3,-1),power:at(2,-1),
+  gun:at(1,-5),arc:at(-1,-5),mortar:at(2,-3),rail:at(-1,-2)
+}
+export const LESSON_NAMES={academy:'北境隘口',range:'双脊峡谷'}
 export const MATERIALS=TYPES.mine.cost+TYPES.foundry.cost
 // Two segments for the first line leave five alloy, short of a gun refit.
 // The emergency shipment pays for the second mine and furnace only.
@@ -17,9 +22,18 @@ export const INTAKE=TYPES.gun.cost+TYPES.mine.cost+TYPES.ammo.cost+2+5
 export function inPass(i){
   return X(i)>=PASS.left&&X(i)<=PASS.right&&Z(i)>=PASS.top&&Z(i)<=PASS.bottom
 }
-export function passTerrain(){
+export function passTerrain(range=false){
   const a=Array.from({length:TOTAL},(_,i)=>inPass(i)?null:'outside')
   a[GATE.i]='nest'
+  if(range){
+    for(const key of ['iron','crystal'])a[RANGE_POSTS[key]]=key
+    for(const side of [-1,1]){
+      for(const z of [-3,-4,-6,-7])a[at(4*side,z)]='ridge'
+      for(const z of [-4,-5,-7])a[at(3*side,z)]='ridge'
+      a[at(2*side,-7)]='ridge'
+    }
+    return a
+  }
   for(const key of ['iron','titanium','crystal'])a[POSTS[key]]=key
   for(let x=-4;x<=4;x++){
     if(x!==0&&x!==-4)a[at(x,-7)]='ridge'
@@ -42,6 +56,24 @@ export function passWave(wave){
   }))
   return {wave,sources:[GATE],list,count,span:(count-1)*interval,mix:{[type]:count},hpFactor:wave===3?.35:1}
 }
+export function rangeWave(wave){
+  const list=[],mix={}
+  function deploy(type,t,offset=0){
+    list.push({type,source:GATE.i,t,v:1,offset})
+    mix[type]=(mix[type]||0)+1
+  }
+  if(wave===1)for(let j=0;j<5;j++)deploy('crawler',j*1.5)
+  if(wave===2)for(let j=0;j<3;j++)deploy('brute',j*3.75)
+  if(wave===3)for(let j=0;j<5;j++){
+    const time=j*4.25
+    deploy('brute',time,-.12)
+    deploy('brute',time+.45,.12)
+    for(let k=0;k<6;k++)deploy('swift',time+.6+.18*k,.22*(k%3-1))
+  }
+  // A swift in the mixed wave has 34 HP. Its blue shields reduce a
+  // rail hit to 31.25, while a 53.76 physical shell clears the pack.
+  return {wave,sources:[GATE],list,count:list.length,span:list.at(-1).t,mix,hpFactor:wave===3?1.36:1}
+}
 export function canRefit(g,i){
   return i===POSTS.gun&&['estimate','upgrade','elite'].includes(g.lesson)
 }
@@ -50,6 +82,31 @@ export function academyGoal(g,buildings=g.buildings){
   const place=(tool,at,title)=>({tool,at,title})
   const link=(from,to,title)=>({tool:'pipe',from,to,title})
   const info=(title,at)=>({title,at})
+  if(g.mode==='range'){
+    const q=RANGE_POSTS
+    switch(g.lesson){
+      case 'munitions':case 'energy':{
+        const ammo=g.lesson==='munitions',ore=ammo?'iron':'crystal',plant=ammo?'ammo':'power'
+        const oreName=ammo?'赤铁矿':'蓝晶矿',item=ammo?'弹药':'电能'
+        if(!buildings.has(q[ore]))return place('mine',q[ore],'开采'+oreName)
+        const factory=buildings.get(q[plant])
+        if(!factory)return place(plant,q[plant],'建造'+TYPES[plant].name)
+        if(!factory.fed)return link(q[ore],q[plant],'输送'+oreName)
+        if(!factory.route.length)return link(q[plant],HOME,'接入核心')
+        return info('等待'+item+'入库')
+      }
+      case 'ballistics':return place('gun',q.gun,'部署机枪塔')
+      case 'electric':return place('arc',q.arc,'部署电弧塔')
+      case 'salvo':return buildings.has(q.mortar)?place('rail',q.rail,'部署磁轨炮'):place('mortar',q.mortar,'部署榴弹炮')
+      case 'ready':return info('迎战先锋')
+      case 'armor':return info('重甲来袭')
+      case 'detour':return info('迎战重甲虫')
+      case 'types':return info('识别双抗')
+      case 'last':return info('混合虫潮')
+      case 'battle':return info(['','迎击先锋','击穿重甲','交叉火力'][g.wave])
+      case 'complete':return info('峡谷已肃清')
+    }
+  }
   const b=buildings.get(p.gun)
   switch(g.lesson){
     case 'opening':
@@ -101,6 +158,8 @@ export function changeOrder(g,lesson){
 }
 export function nextOrder(g){
   switch(g.lesson){
+    case 'armor':return changeOrder(g,'energy')
+    case 'types':return changeOrder(g,'salvo')
     case 'supply':return changeOrder(g,'estimate')
     case 'shortage':
       g.stock.metal+=MATERIALS
@@ -111,8 +170,27 @@ export function nextOrder(g){
   }
 }
 export function checkOrders(g){
+  if(g.mode==='range'){
+    if(g.lesson==='munitions'&&g.stock.ammo>=TYPES.ammo.amount)changeOrder(g,'ballistics')
+    if(g.lesson==='energy'&&g.stock.power>=TYPES.power.amount)changeOrder(g,'electric')
+    return
+  }
   if(g.lesson==='opening'&&g.stock.ammo>=TYPES.ammo.amount)changeOrder(g,'supply')
   // Once both machines and the return pipe exist, only delivered batches
   // can raise the remaining two alloy to the price of the first refit.
   if(g.lesson==='alloy'&&g.smelting&&g.stock.metal>=levelCost(g.guns[0]))changeOrder(g,'forged')
+}
+export function afterBuild(g){
+  if(g.mode==='range'){
+    const p=RANGE_POSTS
+    if(g.lesson==='ballistics'&&g.buildings.has(p.gun))changeOrder(g,'ready')
+    if(g.lesson==='electric'&&g.buildings.has(p.arc))changeOrder(g,'detour')
+    if(g.lesson==='salvo'&&g.buildings.has(p.rail))changeOrder(g,'last')
+    return
+  }
+  if(g.lesson==='scout'&&g.seen[GATE.i])changeOrder(g,'located')
+  if(g.lesson==='gaps'&&g.count('wall')===2)changeOrder(g,'detour')
+}
+export function afterWave(g){
+  changeOrder(g,(g.mode==='range'?['','armor','types','complete']:['','scout','elite','complete'])[g.wave])
 }

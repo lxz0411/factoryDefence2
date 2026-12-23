@@ -83,6 +83,7 @@ test('first chain can see off first wave, consumes 36 rounds and awards alloy',(
   first(g)
   tick(g,10)
   const before=g.stock.metal
+  const early=Math.floor(g.nextIn*50/60)
   assert.ok(g.startWave())
   assert.equal(g.startWave(),false)
   tick(g,32)
@@ -90,7 +91,7 @@ test('first chain can see off first wave, consumes 36 rounds and awards alloy',(
   assert.equal(g.buildings.get(idOf(-2,1)).done,36)
   assert.equal(g.hp,1000)
   assert.equal(g.phase,'prep')
-  assert.equal(g.stock.metal,before+12*BUGS.crawler.reward+72)
+  assert.equal(g.stock.metal,before+early+12*BUGS.crawler.reward+72)
 })
 test('fog, rare ore bonus and beacon coverage prevent free remote mining',()=>{
   const g=isolated()

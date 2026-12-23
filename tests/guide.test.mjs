@@ -115,6 +115,6 @@ test('the officer waits for real deliveries, work, both walls and an explicit fi
   g.chooseSkill(p.gun,'pierce')
   g.advanceGuide()
   awaitLesson(g,'complete')
-  assert.equal(cue(g).advance,'前往灰烬盆地')
-  assert.equal(cue(g,{campaign:new Game()}).advance,'前往灰烬盆地')
+  assert.equal(cue(g).advance,'返回关卡选择')
+  assert.doesNotMatch(cue(g,{campaign:new Game()}).text,/灰烬盆地/)
 })

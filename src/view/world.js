@@ -1,9 +1,9 @@
 import * as T from 'three'
-import {X,Z,idOf,R,SIZE,HOME,CORE,inside,random,clamp,ORES,BUGS,TYPES,ORDER} from '../game/data.js'
+import {X,Z,idOf,R,SIZE,HOME,CORE,inside,random,clamp,ORES,BUGS,TYPES,ORDER,CLEARABLE} from '../game/data.js'
 import {TAU,PI,meshKit,P} from './kit.js'
 import {reactor,plasma,gyro,drone,matrixRail,matrixSocket} from './core.js'
 import {ownerOf,moduleArt,gradeBand,scaffold,previewKeys} from './specializations.js'
-import {units,upgradeRing} from './buildings.js'
+import {units,upgradeRing,depotCargo} from './buildings.js'
 import {ridge,deposit,cache,nest,wreck,waste} from './environment.js'
 import {carapace,claws} from './swarm.js'
 import {geologyTexture,fieldTexture} from './textures.js'
@@ -184,7 +184,7 @@ export class World{
       this.scene.add(group)
       this.ghosts[key]=group
       group.visible=false
-      this.staticBatch(key,u.base,key==='wall'?1400:256)
+      this.staticBatch(key,u.base,key==='wall'||key==='depot'?SIZE*SIZE:256)
       if(top)this.rotating(key+'-top',u.top)
     }
     for(const ore of Object.keys(ORES)){
@@ -501,11 +501,13 @@ export class World{
     fieldTexture(game,this.u.uField.value)
     for(const b of this.statics.values())b.begin()
     this.sources=[]
+    this.clearable=[]
     const rnd=random(game.seed+152)
     for(let i=0;i<game.terrain.length;i++){
       const r=rnd(),a=rnd()*TAU
       if(!game.seen[i])continue
       const x=X(i),z=Z(i),type=game.terrain[i]
+      if(CLEARABLE.includes(type))this.clearable.push(i)
       const n=Math.floor(r*6)
       const seed=912951+n*31825
       if(type==='ridge'){
@@ -534,6 +536,7 @@ export class World{
       const x=X(b.i),z=Z(b.i),spec=units[b.type]
       const key=b.type==='mine'&&game.terrain[b.i]!=='titanium'?'mine-'+game.terrain[b.i]:b.type
       this.statics.get(key).selectable(b.i,x,0,z)
+      if(b.type==='depot'&&b.cargo)this.staticBatch('cargo-'+b.cargo,k=>depotCargo(k,b.cargo),SIZE*SIZE).selectable(b.i,x,0,z)
       if(b.upgrade)this.statics.get('scaffold').add(x,0,z)
       if(b.level>1){
         const grade=TYPES[b.type].resource?'grade'+b.level:'level'+b.level
@@ -650,7 +653,8 @@ export class World{
     }else if(ghost&&i!=null&&!g.buildings.has(i)&&g.seen[i]){
       this.activeGhost=ghost
       ghost.visible=true
-      ghost.position.set(X(i),.09,Z(i))
+      const rise=ui.tool==='charge'&&ui.preview?.clearing===i&&g.terrain[i]!=='pool'?1.14:.09
+      ghost.position.set(X(i),rise,Z(i))
       if(ui.preview?.error)this.u.ghostTint.value.set(.969,.159,.098)
       else this.u.ghostTint.value.set(.057,.877,.98)
     }

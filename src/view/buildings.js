@@ -277,6 +277,91 @@ export function radar(g){
   },.844)
 }
 
+// A twin-bay store with recessed roller doors and an illuminated roof crate.
+function depot(g){
+  feet(g,P.dark)
+  g.box(0,.417,0,.827,.501,.793,0x17565c,.067)
+  for(const s of sides){
+    g.box(.408*s,.46,0,.052,.451,.71,P.iron,.019)
+    for(let k=0;k<6;k++)g.box(.431*s,.436,-.28+k*.112,.022,.312,.056,0x4aa599,.009)
+    for(const z of sides){
+      g.box(.382*s,.456,.36*z,.107,.54,.109,P.rim,.027)
+      g.box(.382*s,.641,.36*z,.113,.064,.119,P.mint,.018,.94)
+    }
+    g.box(0,.433,.397*s,.6,.412,.029,P.black,.021)
+    for(let k=0;k<6;k++)g.box(0,.28+k*.05,.417*s,.549,.037,.022,k%2?P.iron:P.steel,.007)
+    g.box(0,.609,.423*s,.293,.035,.024,P.mint,0,1.2)
+    stripes(g,0,.228,.435*s,.561,.058)
+  }
+  g.box(0,.705,0,.911,.106,.879,P.ice,.068)
+  g.box(0,.772,0,.768,.065,.711,0x216569,.046)
+  for(const s of sides){
+    g.box(.308*s,.819,0,.059,.057,.589,P.rim,.012)
+    g.box(.308*s,.848,0,.023,.01,.432,P.mint,0,1.3)
+  }
+  g.at(0,.821,0,PI/4,()=>{
+    g.box(0,0,0,.315,.027,.315,P.mint,.033,.73)
+    g.box(0,.016,0,.226,.021,.226,P.dark,.018)
+    g.box(0,.033,0,.136,.024,.136,P.mint,.009,1.21)
+  })
+}
+// Snap a cargo sample into the roof socket. The six silhouettes also read
+// from overhead, where the roller shutters are almost entirely occluded.
+export function depotCargo(g,key){
+  const color={metal:P.ice,iron:P.orange,crystal:P.cyan,titanium:P.gold,ammo:P.amber,power:P.mint}[key]
+  g.box(0,.849,0,.51,.086,.53,P.black,.04)
+  for(const s of sides){
+    g.box(.307*s,.859,0,.045,.023,.456,color,.007,.94)
+    g.box(0,.873,.245*s,.417,.045,.036,color,.008,.95)
+  }
+  if(key==='metal'){
+    for(const s of sides)g.box(0,.946,.106*s,.395,.112,.18,P.rim,.024)
+    g.box(0,1.058,0,.405,.123,.175,P.ice,.025,.1)
+  }else if(key==='ammo'){
+    for(const x of [-.151,0,.151])g.at(x,.98,.018,0,()=>{
+      g.cyl(0,-.054,0,.062,.244,P.amber,8,.062,.22)
+      g.cyl(0,-.166,0,.069,.041,P.brass,8)
+      g.cyl(0,.077,0,.058,.043,P.oxide,8)
+      g.cyl(0,.153,0,.055,.116,P.gold,8,.008,.31)
+    },-.99)
+  }else if(key==='power'){
+    for(const x of [-.124,.124]){
+      g.cyl(x,.986,0,.109,.229,P.dark,10)
+      g.cyl(x,1.003,0,.114,.131,P.mint,10,.114,.94)
+      g.cyl(x,1.117,0,.106,.067,P.ice,10)
+      g.cyl(x,1.16,0,.075,.035,P.mint,10,.075,1.22)
+    }
+  }else if(key==='crystal'){
+    for(const s of [-1,0,1])g.at(.106*s,.952,.082*s,0,()=>{
+      g.cyl(0,.081,0,.104,s?.227:.346,0x18abff,5,.059,.48)
+      g.cyl(0,s?.237:.296,0,.06,.112,P.cyan,5,.005,.55)
+    },s*.31,-s*.45)
+  }else{
+    g.pebble(-.062,1.021,-.058,.195,.213,.162,color,0,.1)
+    g.pebble(.106,.983,.064,.138,.141,.135,key==='iron'?0xff6e29:0xffb51f,0,.2)
+    g.pebble(-.126,.956,.117,.108,.119,.115,color,0,.18)
+  }
+}
+function charge(g){
+  g.cyl(0,.111,0,.415,.193,P.black,8,.356)
+  g.cyl(0,.245,0,.326,.174,P.steel,12)
+  g.repeat(6,.267,.416,k=>{
+    k.cyl(0,0,0,.128,.48,0xd4381c,10)
+    k.cyl(0,.201,0,.132,.087,P.orange,10)
+    k.cyl(0,.248,0,.1,.043,P.rim,10)
+    k.box(0,.001,.123,.043,.232,.021,P.amber,.004,.83)
+  })
+  for(const h of [.272,.499])g.band(0,h,0,.385,.424,.064,P.dark,0,12)
+  g.repeat(4,.333,.112,k=>{
+    k.box(0,0,0,.16,.155,.22,P.orange,.031)
+    stripes(k,0,.085,.018,.131,.124,3)
+  },PI/4)
+  g.cyl(0,.593,0,.202,.297,P.iron,8)
+  g.cyl(0,.771,0,.238,.113,P.coal,8)
+  g.cyl(0,.849,0,.157,.054,P.red,12,.132,2)
+  g.cyl(0,.883,0,.087,.019,P.gold,12,.066,2)
+}
+
 export const units={
   mine:{base:mine,top:drill,offset:[0,.65,.15],axis:'x',speed:1.55},
   ammo:{base:ammo,top:press,offset:[-.124,.72,.068],speed:1.7},
@@ -287,6 +372,8 @@ export const units={
   arc:{base:g=>gunBase(g,P.cyan),top:arc,offset:[0,.518,0]},
   rail:{base:g=>gunBase(g,P.violet),top:rail,offset:[0,.517,0]},
   wall:{base:wall},
+  depot:{base:depot},
+  charge:{base:charge},
   beacon:{base:beacon,top:radar,offset:[0,1.001,0],speed:1.42}
 }
 

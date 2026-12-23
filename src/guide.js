@@ -10,13 +10,30 @@ export function guideCue(a,goal=objective(a.game)){
   if(!g.teaching)return null
   const cue=(target,caption,text,advance,alert=false)=>({target,caption,text,advance,alert})
   const b=g.guns[0],at=goal.at
-  const iron=g.lesson==='opening'
+  const range=g.mode==='range',iron=g.lesson==='opening'||g.lesson==='munitions'
   const wall=g.lesson==='gaps'
-  const plant=iron?'弹药厂':'合金炉',ore=iron?'赤铁矿':'钛金矿'
+  const plant=iron?'弹药厂':range?'发电站':'合金炉',ore=iron?'赤铁矿':range?'蓝晶矿':'钛金矿'
   const combat=['ready','detour','last'].includes(g.lesson)
-  if(a.paused&&(combat||g.lesson==='battle'||b?.upgrade||(!goal.tool&&(iron||g.lesson==='alloy'))))
+  if(a.paused&&(combat||g.lesson==='battle'||b?.upgrade||(!goal.tool&&(iron||g.lesson==='alloy'||g.lesson==='energy'))))
     return cue('pauseNote','恢复行动','时间已暂停。点「战术暂停」继续，生产、施工和战斗也会随之恢复。')
-  if(a.underground&&goal.tool!=='pipe')return cue('surface','返回地表','管线接通了。点「返回地表」，我们去看看'+plant+'的运转情况。')
+  if(a.underground&&goal.tool!=='pipe')return cue('surface','返回地表','管线接通了。点「返回地表」，我们去看看生产线的运转情况。')
+  if(range){
+    switch(g.lesson){
+      case 'ready':return cue(null,'','第一队是没有抗性的「噬铁虫」。观察机枪塔的短点射，看看它们能跑多远。','迎击第一波')
+      case 'armor':return cue(null,'','接下来是「重甲虫」！三面银盾代表高物抗，子弹很难打穿它的外壳。我们得用电弧绕过这层甲。','搭建供电线',true)
+      case 'detour':return cue(null,'','电弧塔已接入电网。重甲虫的「法抗为零」，这次让它们尝尝放电的滋味！','迎击第二波')
+      case 'types':return cue(null,'','记住这两组搭配。「机枪塔、榴弹炮」消耗弹药，造成物理伤害。「电弧塔、磁轨炮」消耗电能，造成法术伤害。','查看下一波')
+      case 'last':return cue(null,'','银盾挡实弹，蓝盾挡法术。让榴弹覆盖成群的疾行兽，再用磁轨炮贯穿重甲虫。指挥官，准备迎敌！','迎击混合虫潮',true)
+      case 'battle':return cue(null,'',[
+        '',
+        '先锋靠近了！遇见新敌人时，点右侧带「红色叹号」的头像，就能查看它的生命和抗性。',
+        '看，子弹被厚甲挡住了，电弧却能直击甲壳之下。银盾越多，换用「法术火力」就越有效。',
+        '看疾行兽身上的「三面蓝盾」。满血时它能扛住一发磁轨炮，榴弹却能一炮打掉一群！'
+      ][g.wave])
+      case 'complete':return cue(null,'','峡谷守住了！两次训练都已完成。指挥官，您可以前往「灰烬盆地」接管防线了。','返回关卡选择')
+      case 'energy':if(!goal.tool)return cue(null,'','蓝晶矿正在送往发电站。等首批「电能」沿管线回到核心，我们就能给电弧塔供电。')
+    }
+  }
   if(g.lesson==='battle'){
     return cue(null,'',[
       '',
@@ -48,7 +65,7 @@ export function guideCue(a,goal=objective(a.game)){
   }
   if(g.lesson==='detour')return cue(null,'','两处缺口都堵住了！路线从「12 格」延长到「'+g.field[GATE.i]+' 格」。虫群要绕过两排岩石，我们有更充足的时间开火了。','迎击第二波')
   if(g.lesson==='last')return cue(null,'','特化已就绪！北部虫巢传来一阵强烈的震动。指挥官，准备迎战最后一波！','迎战巢母',true)
-  if(g.lesson==='complete')return cue(null,'','巢母已被击退，北隘安全了！指挥官，灰烬盆地的防线就交给您了。','前往灰烬盆地')
+  if(g.lesson==='complete')return cue(null,'','巢母已被击退，北隘安全了！指挥官，今天的基础训练到此结束。','返回关卡选择')
   if(!goal.tool)return cue(null,'',iron?'赤铁矿正送往弹药厂。等第一批弹药沿着「回传管线」进入核心，炮塔就有弹药可用了。'
     :'合金炉开工了。每批「2 份钛金矿」能炼成 3 合金。等仓库攒够 '+levelCost(b)+' 合金，我们就去升级。')
   if(a.prefs.dockHidden&&a.tool!==goal.tool&&!a.underground)return cue('dockToggle','展开设施','点「展开设施」，我把接下来要用的设备标出来了。')
@@ -57,10 +74,24 @@ export function guideCue(a,goal=objective(a.game)){
     const anchor=a.pipeAnchor??a.drag?.pipeStart
     const back=goal.to===HOME
     if(anchor==null)return cue(goal.from,'管线起点',back?'点击「'+plant+'」的发光接口，铺设成品回传管。':'点击「'+ore+'采矿机」下方的发光接口，选定管线起点。')
-    if(anchor===goal.from)return cue(goal.to,back?'接回核心':'接入'+plant,back?'点击「核心基地」，让'+(iron?'弹药':'合金')+'沿管线送回仓库。':'再点「'+plant+'」的发光接口，把矿石送进工厂。')
+    if(anchor===goal.from)return cue(goal.to,back?'接回核心':'接入'+plant,back?'点击「核心基地」，让'+(iron?'弹药':range?'电能':'合金')+'沿管线送回仓库。':'再点「'+plant+'」的发光接口，把矿石送进工厂。')
     return cue(goal.from,'接通管线','反过来接也可以。点一下另一端发光的接口。')
   }
   const name=TYPES[goal.tool].name
+  if(range){
+    const orders={
+      mine:iron?['指挥官，欢迎来到双脊峡谷。先选「采矿机」，让我们给防线备好弹药。','点击核心左侧的「赤铁矿」，部署采矿机。']
+        :['电弧塔需要电能。选「采矿机」，这次去采集发光的蓝晶矿。','点击核心右侧的「蓝晶矿」，部署第二台采矿机。'],
+      ammo:['选择「弹药厂」，把刚采出的赤铁矿制成弹药。','把弹药厂放在矿机和核心之间的「高亮空地」。'],
+      power:['选「发电站」，把蓝晶矿转化成电能。','点击蓝晶矿机旁的「高亮空地」，建造发电站。'],
+      gun:['弹药已入库！选「机枪塔」，它的实弹能对虫群造成物理伤害。','在峡谷右侧的「高亮空地」部署机枪塔，守住直道。'],
+      arc:['电能已入库。选「电弧塔」，用法术伤害对付这批重甲虫。','把电弧塔放在机枪塔对面，两座塔就能同时攻击峡谷中的目标。'],
+      mortar:['大群敌人来了！「疾行兽」有三面蓝盾，法抗很高。选「榴弹炮」，用物理爆炸成片消灭它们。','点击右侧空地部署「榴弹炮」，让爆炸覆盖密集的虫群。'],
+      rail:['队伍里还有重甲虫。选「磁轨炮」，一道法术射束就能贯穿一整列敌人。','点击核心前的空地部署「磁轨炮」，让它沿着峡谷纵向开火。']
+    }
+    const placing=a.tool===goal.tool
+    return cue(placing?at:'card-'+goal.tool,(placing?'部署':'选择')+name,orders[goal.tool][placing?1:0])
+  }
   if(a.tool===goal.tool){
     const text={
       gun:'点击两排岩石之间的「高亮空地」。机枪塔能从这里覆盖中间的直道。',

@@ -1,7 +1,8 @@
 import {
   TYPES,ORES,MAX_HP,TICK,TARGET_WAVE,NESTS,BUGS,CORE,HOME,WEAPONS,TOTAL,
   X,Z,levelCost,rangeOf,fireRate,wavePlan,clamp,idOf,PRIORITIES,CHAIN_TIME,FIRST_PREP,PREP,
-  volleyTime,BURST_GAP,COOLDOWN_EPS,CORE_BONUS,expandCapacity,REPAIR
+  volleyTime,BURST_GAP,COOLDOWN_EPS,CORE_BONUS,expandCapacity,REPAIR,
+  CLEARABLE,DEPOT_SPACE,earlyReward,damageType,reduction
 } from './data.js'
 import {terrainFor,visionFor,flowField,nextTile,approach} from './map.js'
 
@@ -9,7 +10,7 @@ import {planPipe,rebuildPipes,shipment,productionRates,PIPE_SPEED,storage,rawKey
 
 import {has,upgradeTime,damageScale,burstSize,blastRadius,choicesFor,killsNeeded,TOWER_LIMIT} from './skills.js'
 
-import {GATE,POSTS,INTAKE,passTerrain,passVision,passWave,canRefit,academyGoal,changeOrder,nextOrder,checkOrders} from './academy.js'
+import {GATE,POSTS,INTAKE,passTerrain,passVision,passWave,rangeWave,canRefit,academyGoal,changeOrder,nextOrder,checkOrders,afterBuild,afterWave} from './academy.js'
 
 const starter=idOf(5,-2),smelter=idOf(3,-2)
 
@@ -41,15 +42,16 @@ function packCounter(game,radius){
   }
 }
 const clone=obj=>JSON.parse(JSON.stringify(obj))
-const SAVE_VERSION=9
+const SAVE_VERSION=10
 const precise=value=>Math.round(value*1e8)/1e8
 
 export class Game {
   static academy(){return new Game(712,true)}
+  static range(){return new Game(712,'range')}
   constructor(seed=712,academy=false) {
-    this.mode=academy?'academy':'campaign'
+    this.mode=academy==='range'?'range':academy?'academy':'campaign'
     this.seed=seed
-    this.terrain=academy?passTerrain():terrainFor(seed)
+    this.terrain=academy?passTerrain(this.mode==='range'):terrainFor(seed)
     this.time=0
     this.wave=0
     this.hp=MAX_HP
@@ -57,14 +59,14 @@ export class Game {
     this.repairCD=0
     this.repairs=0
     this.phase='prep'
-    this.lesson=academy?'opening':null
+    this.lesson=this.mode==='range'?'munitions':academy?'opening':null
     this.endless=false
     this.kills=0
     this.chain=0
     this.lastKill=-1
     this.bestStreak=0
     this.waveStreak=0
-    this.stock={...newStock(),metal:academy?INTAKE:415}
+    this.stock={...newStock(),metal:this.mode==='range'?9999:academy?INTAKE:415}
     this.buildings=new Map()
     this.pipes=new Set()
     this.enemies=[]
@@ -73,6 +75,8 @@ export class Game {
     this.known=new Set()
     this.bonus=0
     this.collected=[]
+    this.cleared=[]
+    this.sightings={}
     this.elapsed=0
     this.spawned=0
     this.startedWith=0
@@ -89,10 +93,13 @@ export class Game {
   }
 
   get ended(){return this.phase==='defeat'||this.phase==='victory'}
-  get teaching(){return this.mode==='academy'}
+  get teaching(){return this.mode==='academy'||this.mode==='range'}
   get nests(){return this.teaching?[GATE]:NESTS}
   get canDismantle(){return !this.teaching}
-  planFor(n){return this.teaching?passWave(Math.min(3,n)):wavePlan(n,this.seed)}
+  planFor(n){
+    if(!this.teaching)return wavePlan(n,this.seed)
+    return (this.mode==='range'?rangeWave:passWave)(Math.min(3,n))
+  }
   advanceGuide(){if(this.teaching)return nextOrder(this)}
   // A chest can only be recovered once. Deriving the balance also credits
   // already opened chests in older campaigns and keeps checkpoints atomic.
@@ -112,16 +119,37 @@ export class Game {
     return precise(t.damage*damageScale(b)*this.coreMultiplier*(t.resource==='power'&&this.violet?1.25:1))
   }
   capacity(){
-    const bank={metal:450,iron:0,crystal:0,titanium:0,ammo:36,power:60}
+    const bank={metal:this.mode==='range'?9999:450,iron:0,crystal:0,titanium:0,ammo:36,power:60}
+    const buffers={iron:[],crystal:[],titanium:[]}
     for(const b of this.buildings.values()){
       const input=TYPES[b.type].input
-      if(input) bank[input]+=storage(b,this.coreLevel)
+      if(input)buffers[input].push(b)
+      if(b.type==='depot'&&Object.hasOwn(DEPOT_SPACE,b.cargo))bank[b.cargo]+=DEPOT_SPACE[b.cargo]
       if(b.type==='foundry') bank.metal+=30*b.level
       if(b.type==='ammo') bank.ammo+=84*b.level
       if(b.type==='power') bank.power+=140*b.level
     }
-    for(const key of ['metal','ammo','power'])bank[key]=expandCapacity(bank[key],this.coreLevel)
+    for(const key in bank)bank[key]=expandCapacity(bank[key],this.coreLevel)
+    // Ore still has to travel through a paid pipeline into a matching plant.
+    // Split extra bins in lots of four, preserving whole violet shipments.
+    for(const key of rawKeys){
+      const plants=buffers[key],lots=bank[key]/4
+      for(const [index,b] of plants.entries()){
+        b.extra=4*(Math.floor(lots/plants.length)+(index<lots%plants.length?1:0))
+        bank[key]+=storage(b,this.coreLevel)-b.extra
+      }
+    }
     return bank
+  }
+  setCargo(i,key){
+    const b=this.buildings.get(i)
+    if(this.ended||b?.type!=='depot'||!Object.hasOwn(DEPOT_SPACE,key))return '请选择仓库和储存物资'
+    if(b.cargo===key)return null
+    b.cargo=key
+    this.cap=this.capacity()
+    this.revision++
+    this.emit('cargo',{i,key,amount:expandCapacity(DEPOT_SPACE[key],this.coreLevel)})
+    return null
   }
 
   updateWorld(vision=false) {
@@ -186,6 +214,13 @@ export class Game {
       if(type!==goal.tool||goal.at==null)return {error:goal.title}
       if(i!==goal.at)return {error:'请在高亮的地块部署'+t.name}
     }
+    if(type==='charge'){
+      if(!CLEARABLE.includes(terrain))return {error:'只能清除岩石、残骸或腐蚀池'}
+      if(available<t.cost)return {error:'合金不足，还需要 '+Math.ceil(t.cost-available)}
+      const ground=this.terrain.slice()
+      ground[i]=null
+      return {field:flowField(ground,buildings),clearing:i}
+    }
     if(type==='mine'&&!ORES[terrain]) return {error:'采矿机只能放在矿脉上'}
     if(type!=='mine'&&terrain) return {error:ORES[terrain]?'这里是矿脉，请使用采矿机':terrain==='cache'?'先回收补给箱':'地形不可建造'}
     if(available<t.cost) return {error:'合金不足，还需要 '+Math.ceil(t.cost-available)}
@@ -231,7 +266,7 @@ export class Game {
     if(plan.filled.length){
       this.stock.metal-=plan.price
       this.updateWorld()
-      if(this.lesson==='gaps'&&this.count('wall')===2)changeOrder(this,'detour')
+      if(this.teaching)afterBuild(this)
     }
     return plan
   }
@@ -239,13 +274,21 @@ export class Game {
   build(i,type) {
     const {error}=this.preview(i,type)
     if(error) return error
+    if(type==='charge'){
+      this.stock.metal-=TYPES.charge.cost
+      const terrain=this.terrain[i]
+      this.terrain[i]=null
+      this.cleared.push(i)
+      this.updateWorld(true)
+      this.emit('demolish',{i,terrain,x:X(i),z:Z(i),r:.85})
+      return null
+    }
     const b=newBuilding(i,type)
     b.yaw=Math.atan2(X(i),Z(i))
     this.stock.metal-=b.spent
     this.buildings.set(i,b)
     this.updateWorld(type==='beacon')
-    if(this.lesson==='scout'&&this.seen[GATE.i])changeOrder(this,'located')
-    if(this.lesson==='gaps'&&this.count('wall')===2)changeOrder(this,'detour')
+    if(this.teaching)afterBuild(this)
     this.emit('build',{i,type})
     return null
   }
@@ -328,7 +371,7 @@ export class Game {
   }
   toggle(i) {
     const b=this.buildings.get(i)
-    if(!b||b.type==='wall'||b.type==='beacon'||this.ended||b.upgrade||this.teaching) return
+    if(!b||TYPES[b.type].group===2||this.ended||b.upgrade||this.teaching) return
     b.off=!b.off
     this.updateWorld()
   }
@@ -366,6 +409,7 @@ export class Game {
     if(b.upgrade)return 'upgrading'
     if(b.off) return 'off'
     const t=TYPES[b.type]
+    if(b.type==='depot'&&!b.cargo)return 'unassigned'
     if(t.group===0){
       if(!b.route.length)return t.input?'return':'unlinked'
       if(!t.input){
@@ -410,8 +454,8 @@ export class Game {
         b.progress=Math.max(0,b.progress-1)
         b.loaded=false
         b.done+=b.amount
-        this.transit[b.output]+=b.amount
         const path=shipment(this,b)
+        this.transit[b.output]+=b.amount
         if(!input)this.buildings.get(path.at(-1)).incoming+=b.amount
         this.packets.push({key:b.output,path,d:0,n:b.amount})
       }
@@ -422,6 +466,8 @@ export class Game {
     if(this.phase!=='prep'||this.teaching&&!['ready','detour','last'].includes(this.lesson))return false
     this.checkpoint=this.save(false)
     this.checkpoint.nextIn=this.teaching?null:PREP
+    const reward=this.teaching?0:earlyReward(this.nextIn)
+    this.stock.metal+=reward
     if(this.teaching)this.lesson='battle'
     this.phase='combat'
     this.elapsed=0
@@ -432,7 +478,7 @@ export class Game {
     this.startedWith=this.hp
     this.strikeCD=0
     this.nextIn=0
-    this.emit('start',{wave:this.wave})
+    this.emit('start',{wave:this.wave,reward})
     return true
   }
 
@@ -472,6 +518,11 @@ export class Game {
       e.x=X(e.from)+dx*e.progress+dz*e.offset
       e.z=Z(e.from)+dz*e.progress-dx*e.offset
       e.yaw=Math.atan2(dx,dz)
+      // Register first contact before gunfire, even for a one-shot kill.
+      if(e.type!=='boss'&&!this.sightings[e.type]&&this.visible(e)){
+        this.sightings[e.type]=e.max
+        this.emit('sighting',{type:e.type,max:e.max})
+      }
     }
   }
   visible(e){return e.hp>0 && this.seen[e.progress<.5?e.from:e.to]===1}
@@ -497,10 +548,10 @@ export class Game {
   hit(e,dmg,b,ignore=false) {
     if(e.hp<=0) return
     const cfg=BUGS[e.type]
-    const armor=ignore?0:(cfg.armor||0)*(b?.type==='gun'?1:.36)
+    const resist=ignore?0:cfg[damageType(b?.type)]
     // Preserve fractional damage across shots. Rounding each hit to a whole
     // point would favor frequent attacks and distort armor and burst damage.
-    e.hp=precise(e.hp-dmg*(1-armor))
+    e.hp=precise(e.hp-dmg*(1-reduction(resist)))
     e.hurt=.1
     if(e.hp<=0){
       this.stock.metal+=cfg.reward
@@ -648,9 +699,9 @@ export class Game {
           if(along<0||along>len)continue
           const offset=Math.abs(px*dz-pz*dx)
           const weight=offset<=half ? 1 : shot.fork&&Math.abs(offset-1.06)<=half ? .7 : 0
-          if(weight)this.hit(other,dmg*weight*(has(b,'hunter')&&BUGS[other.type].armor?2:1),b,true)
+          if(weight)this.hit(other,dmg*weight*(has(b,'hunter')&&BUGS[other.type].physical?2:1),b)
         }
-        if(has(b,'impact'))this.blast(e.x,e.z,2.3,dmg*1.15,b,false,true)
+        if(has(b,'impact'))this.blast(e.x,e.z,2.3,dmg*1.15,b)
         break
       }
     }
@@ -695,7 +746,7 @@ export class Game {
       const reward=65+this.wave*7
       this.stock.metal+=reward
       this.phase=this.wave===TARGET_WAVE&&!this.endless?'victory':'prep'
-      if(this.teaching)changeOrder(this,['','scout','elite','complete'][this.wave])
+      if(this.teaching)afterWave(this)
       this.nextIn=this.teaching?null:PREP
       this.plan=this.planFor(this.wave+1)
       this.emit('clear',{wave:this.wave,reward,clean:this.startedWith===this.hp})
@@ -728,17 +779,18 @@ export class Game {
   }
 
   save(withCheckpoint=true) {
-    const buildings=Array.from(this.buildings.values(),({route,routes,incoming,boost,linked,fed,cycle,amount,output,...b})=>b)
+    const buildings=Array.from(this.buildings.values(),({route,routes,incoming,boost,linked,fed,cycle,amount,output,extra,...b})=>b)
     const state={version:SAVE_VERSION,mode:this.mode,lesson:this.lesson,coreLevel:this.coreLevel,buildings,known:[...this.known],pipes:[...this.pipes],
-      repairs:this.repairs,repairCD:this.repairCD,cacheSites:this.terrain.flatMap((v,i)=>v==='cache'?[i]:[])}
+      repairs:this.repairs,repairCD:this.repairCD,cleared:this.cleared,sightings:this.sightings,
+      cacheSites:this.terrain.flatMap((v,i)=>v==='cache'?[i]:[])}
     for(const key of ['seed','time','wave','hp','phase','endless','kills','stock','enemies','shells','packets','collected','elapsed','spawned','startedWith','lost','eid','strikeCD','nextIn','chain','lastKill','bestStreak','waveStreak']) state[key]=this[key]
     if(withCheckpoint)state.checkpoint=this.checkpoint
     return clone(state)
   }
   static from(data) {
-    if(!data||![3,4,5,6,7,8,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
+    if(!data||![3,4,5,6,7,8,9,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
     const s=clone(data)
-    const g=new Game(s.seed,s.mode==='academy')
+    const g=new Game(s.seed,s.mode==='range'?'range':s.mode==='academy')
     if(!g.teaching){
       // Old basin tutorials become playable campaign positions, including
       // their paid machines and pipelines. No briefing is resumed here.
@@ -755,6 +807,7 @@ export class Game {
        s.buildings.length===2&&s.buildings.every(b=>b.level===1&&!b.off&&!b.done&&
          (b.type==='mine'&&b.i===starter||b.type==='foundry'&&b.i===smelter)))return g
     for(const b of s.buildings){
+      if(b.type==='depot'&&!Object.hasOwn(DEPOT_SPACE,b.cargo))delete b.cargo
       if(TYPES[b.type].resource){
         b.skills??=[]
         b.xp??=0
@@ -777,10 +830,12 @@ export class Game {
     g.buildings=new Map(s.buildings.map(b=>[b.i,b]))
     if(!g.teaching)g.terrain=terrainFor(g.seed,{cacheSites:s.cacheSites,occupied:g.buildings,collected:s.collected,
       seen:s.cacheSites?null:visionFor(g.buildings)})
+    g.cleared=g.teaching?[]:[...new Set(g.cleared)].filter(i=>Number.isInteger(i)&&CLEARABLE.includes(g.terrain[i]))
+    for(const i of g.cleared)g.terrain[i]=null
     g.known=new Set(s.known)
     // Earlier versions marked the gate as known at first contact. Keep
     // purchased walls and resume reconnaissance before the second wave.
-    if(g.teaching&&!g.buildings.has(POSTS.beacon)){
+    if(g.mode==='academy'&&!g.buildings.has(POSTS.beacon)){
       g.known.delete(GATE.i)
       if(['gaps','detour','located'].includes(g.lesson))g.lesson='scout'
     }

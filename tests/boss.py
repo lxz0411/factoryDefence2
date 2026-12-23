@@ -1,6 +1,7 @@
 """Play the real final wave. Only the camera is framed through the playtest probe."""
 import os
 from pathlib import Path
+from unlocked import cleared_profile
 from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -12,6 +13,7 @@ def run(t):
     t.on('pageerror',lambda err: errors.append(err.stack or str(err)))
     t.on('console',lambda m: errors.append(m.text) if m.type=='error' else None)
     t.set_default_timeout(80000)
+    cleared_profile(t)
     t.goto((ROOT/'.checks/playtest.html').as_uri())
     loc=t.locator
     press=t.keyboard.press
@@ -29,7 +31,7 @@ def run(t):
                 const e=document.getElementById(id)
                 return e.checkVisibility({visibilityProperty:true})&&intersects(rect(id))
             })
-            for(const id of ["bossPercent","bossHealth","bossBearing"]){
+            for(const id of ["bossPercent","bossHealth","bossBearing","bossResist"]){
                 const r=rect(id)
                 if(r.left<meter.left||r.right>meter.right||!r.width)covered.push(id)
             }
@@ -53,6 +55,9 @@ def run(t):
     expect(loc('#bossBar')).to_contain_text('蚀星暴君')
     expect(loc('#bossPercent')).to_have_text('100%')
     expect(loc('#bossBar img')).to_have_count(1)
+    expect(loc('#bossResist .physical .guard')).to_have_count(3)
+    expect(loc('#bossResist .magic .guard')).to_have_count(2)
+    expect(loc('#contacts [data-enemy=boss]')).to_have_count(0)
     assert read('()=>document.querySelector("#bossBar img").naturalWidth>=200')
     orig=read('()=>probe.game.elapsed')
     for w,h in [(320,568),(390,844),(844,390),(920,780),(1024,768),(1280,720),(1366,768),(1680,1050)]:

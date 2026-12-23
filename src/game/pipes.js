@@ -9,7 +9,7 @@ export const ends=k=>[Math.floor(k/TOTAL),k%TOTAL]
 export const isTile=i=>Number.isInteger(i)&&i>=0&&i<TOTAL
 export const processor={iron:'ammo',crystal:'power',titanium:'foundry'}
 export const rawKeys=Object.keys(processor)
-export const storage=(b,coreLevel=1)=>expandCapacity(40*b.level,coreLevel)
+export const storage=(b,coreLevel=1)=>expandCapacity(40*b.level,coreLevel)+(b.extra||0)
 export const validEdge=k=>{
   const [i,j]=ends(k)
   return Number.isInteger(k)&&i<j&&!!NEAR[i]?.includes(j)
@@ -163,6 +163,7 @@ export function rebuildPipes(g){
 // The receiving factory reserves its own capacity until the shipment arrives.
 export function shipment(g,b){
   if(b.type!=='mine')return b.route
+  if(g.stock[b.output]+g.transit[b.output]+b.amount>g.cap[b.output])return
   let best=Infinity,choice
   for(const route of b.routes){
     const f=g.buildings.get(route.at(-1)),load=f.buffer+f.incoming

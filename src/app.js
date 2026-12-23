@@ -1,7 +1,8 @@
 import {Game,objective} from './game/sim.js'
+import {Progress} from './game/progress.js'
 import {titleWorld,frameTitle} from './title.js'
 import {GATE,POSTS} from './game/academy.js'
-import {ORDER,STOCK,ORES,CORE,HOME,R,TYPES,X,Z,TICK,clamp,inside,idOf} from './game/data.js'
+import {toolKeys,STOCK,ORES,CORE,HOME,R,TYPES,X,Z,TICK,clamp,inside,idOf} from './game/data.js'
 import {World} from './view/world.js'
 import {PipeCamera} from './view/pipe-camera.js'
 import {HUD,byId} from './hud.js'
@@ -13,6 +14,9 @@ import {SKILLS,choicesFor} from './game/skills.js'
 
 const KEY='ashen-orbit:campaign-v5'
 const ACADEMY_KEY='ashen-orbit:north-pass-v1'
+const RANGE_KEY='ashen-orbit:twin-ridge-v1'
+const PROGRESS_KEY='ashen-orbit:progress-v1'
+const slots={academy:ACADEMY_KEY,range:RANGE_KEY,campaign:KEY}
 const OPTIONS='ashen-orbit:preferences'
 const read=(name)=>{try{return JSON.parse(localStorage.getItem(name))}catch{return null}}
 const defaultPrefs=()=>({
@@ -28,10 +32,16 @@ export class Application {
     const save=read(KEY)??read('ashen-orbit:campaign-v4')??read('ashen-orbit:campaign-v3')
     this.campaign=null
     this.academySave=null
+    this.rangeSave=null
     this.inMenu=true
-    if(save)try{this.campaign=Game.from(save)}catch{this.invalidSave=true}
+    this.inLevels=false
+    if(save)try{const g=Game.from(save);if(g.mode==='campaign')this.campaign=g}catch{this.invalidSave=true}
     const academy=read(ACADEMY_KEY)
     if(academy?.mode==='academy')try{this.academySave=Game.from(academy)}catch{this.invalidCourse=true}
+    const range=read(RANGE_KEY)
+    if(range?.mode==='range')try{this.rangeSave=Game.from(range)}catch{this.invalidCourse=true}
+    this.progress=new Progress(read(PROGRESS_KEY),this.academySave,this.rangeSave)
+    this.saveProgress()
     this.vista=titleWorld()
     this.game=this.vista
     this.canvas=byId('world')
@@ -73,13 +83,19 @@ export class Application {
     try{localStorage.setItem(OPTIONS,JSON.stringify({...this.prefs,...(this.training?{folded:this.training.folded,dockHidden:this.training.dockHidden}:null),...this.coursePrefs}))}
     catch{this.storage=false}
   }
+  saveProgress(){
+    try{localStorage.setItem(PROGRESS_KEY,JSON.stringify(this.progress))}
+    catch{this.storage=false}
+  }
   save(){
     if(this.inMenu||this.training)return
-    if(this.game.teaching)this.academySave=this.game
+    if(this.game.mode==='range')this.rangeSave=this.game
+    else if(this.game.teaching)this.academySave=this.game
     else this.campaign=this.game
+    if(this.progress.finish(this.game))this.saveProgress()
     if(!this.storage)return
     try{
-      localStorage.setItem(this.game.teaching?ACADEMY_KEY:KEY,JSON.stringify(this.game.save()))
+      localStorage.setItem(slots[this.game.mode],JSON.stringify(this.game.save()))
       this.lastSave=performance.now()
     }catch{
       this.storage=false
@@ -91,6 +107,7 @@ export class Application {
     this.pipeCamera.reset()
     this.watch=false
     this.inMenu=menu
+    if(!menu)this.inLevels=false
     this.game=game
     this.paused=resume&&game.phase==='combat'
     this.acc=0
@@ -113,7 +130,7 @@ export class Application {
     Object.assign(this.prefs,this.coursePrefs)
     this.coursePrefs=null
   }
-  openMenu(){
+  openMenu(levels=false){
     this.save()
     if(this.training){
       this.prefs.folded=this.training.folded
@@ -121,24 +138,29 @@ export class Application {
       this.training=null
     }
     this.restoreDock()
+    this.inLevels=levels
     this.replace(this.vista,{menu:true})
   }
   playCampaign(fresh=false){
+    if(!this.progress.allowed('campaign'))return
     this.save()
     this.restoreDock()
     const campaign=fresh?new Game(1+Math.floor(Math.random()*1e7)):this.campaign||new Game()
     this.replace(campaign,{resume:!fresh})
   }
-  playAcademy(restart=false){
+  playAcademy(restart=false,mode='academy'){
+    if(!this.progress.allowed(mode))return
     this.save()
     this.coursePrefs??={folded:this.prefs.folded,dockHidden:this.prefs.dockHidden,paths:this.prefs.paths}
     this.prefs.folded=false
     this.prefs.dockHidden=false
     this.prefs.paths=true
-    const resume=!restart&&this.academySave&&this.academySave.lesson!=='complete'
-    this.replace(resume?this.academySave:Game.academy(),{resume})
+    const slot=mode==='range'?this.rangeSave:this.academySave
+    const resume=!restart&&slot&&slot.lesson!=='complete'
+    this.replace(resume?slot:mode==='range'?Game.range():Game.academy(),{resume})
   }
   startPractice(){
+    if(!this.progress.allowed('campaign')||this.game.teaching)return
     const w=this.world
     if(!this.training){
       this.save()
@@ -146,7 +168,11 @@ export class Application {
         dockHidden:this.prefs.dockHidden,zoom:w.zoom,yaw:w.yaw,pitch:w.pitch,x:w.focusX,z:w.focusZ,kills:__DRILL__.kills}
     }
     this.prefs.folded=false
-    this.replace(Game.from(__DRILL__))
+    const drill=Game.from(__DRILL__)
+    // The exercise snapshot includes a simulated campaign. Only enemies
+    // encountered by the player should be counted as seen.
+    drill.sightings={}
+    this.replace(drill)
     w.overview(this.hud.scale)
     this.activateWave()
     this.hud.update(true)
@@ -313,6 +339,18 @@ export class Application {
     for(const e of list){
       this.sound.play(e)
       switch(e.kind){
+        case 'sighting':
+          if(this.progress.encounter(e.type,e.max)){
+            this.saveProgress()
+            this.save()
+          }
+          break
+        case 'cargo':
+          this.hud.notify(STOCK[e.key].name+'容量 +'+e.amount,'success')
+          break
+        case 'demolish':
+          this.hud.notify('地块已清理　·　可部署设施','success',1300)
+          break
         case 'order':
           this.cancel()
           this.prefs.folded=false
@@ -341,6 +379,7 @@ export class Application {
           break
         case 'start':
           this.save()
+          if(e.reward&&!this.training)this.hud.notify('提前迎敌　·　合金 +'+e.reward,'success')
           if(this.game.lesson==='battle'){
             this.cancel()
             this.prefs.folded=false
@@ -380,6 +419,7 @@ export class Application {
       return true
     }
     if(type==='beacon')this.hud.notify('视野塔上线　·　已扩展探索范围','success')
+    if(type==='depot')this.select(i)
     this.toastPreview()
     return true
   }
@@ -605,10 +645,14 @@ export class Application {
       this.cameraAdjusted=id!=='home'
     }
     switch(id){
+      case 'menuLevels':this.inLevels=true;break
+      case 'levelsBack':this.inLevels=false;break
+      case 'menuAtlas':this.dialog('manual',3);break
       case 'menuAcademy':this.playAcademy();break
+      case 'menuRange':this.playAcademy(false,'range');break
       case 'menuCampaign':this.playCampaign();break
       case 'menuDrill':this.startPractice();break
-      case 'menuNew':this.dialog('new');break
+      case 'menuNew':if(this.progress.allowed('campaign'))this.dialog('new');break
       case 'returnTitle':this.openMenu();break
       case 'titleSettings':this.dialog('settings');break
       case 'titleSound':this.togglePref('sound');break
@@ -636,6 +680,7 @@ export class Application {
       case 'paths':this.togglePref('paths');break
       case 'pauseGrid':this.togglePref('grid');break
       case 'surface':this.exitDeck();break
+      case 'connect':
       case 'pipeLayer':
         if(this.underground)this.exitDeck()
         else this.enterDeck(g.plants.some(b=>b.i===i)?i:null)
@@ -653,7 +698,7 @@ export class Application {
       case 'dockToggle':this.togglePref('dockHidden');break
       case 'guideAdvance':{
         if(!g.teaching||!h.cue?.advance)break
-        if(g.lesson==='complete'){this.playCampaign();break}
+        if(g.lesson==='complete'){this.openMenu(true);break}
         if(this.paused&&['ready','detour','last'].includes(g.lesson))return this.warn('请先继续游戏')
         this.cancel()
         g.advanceGuide()
@@ -675,6 +720,7 @@ export class Application {
         this.panel=open?'wave':null
         break
       }
+      case 'dismissEnemy':
       case 'dismiss':
       case 'resume':
       case 'cancelNew':
@@ -682,6 +728,7 @@ export class Application {
         else this.cancel()
         break
       case 'placeMine':if(i!=null&&this.placed(i,'mine'))this.save();break
+      case 'placeCharge':if(i!=null&&this.placed(i,'charge'))this.save();break
       case 'upgrade':if(i===HOME||g.buildings.has(i))this.action(()=>g.upgrade(i));break
       case 'recycle':this.action(()=>g.sell(i),true);break
       case 'switchB':g.toggle(i);this.save();break
@@ -689,7 +736,7 @@ export class Application {
       case 'activeTool':this.cancel();break
       case 'newGame':this.dialog('new');break
       case 'confirmNew':
-        if(g.teaching)this.playAcademy(true)
+        if(g.teaching)this.playAcademy(true,g.mode)
         else this.playCampaign(true)
         break
       case 'retry':{
@@ -720,6 +767,15 @@ export class Application {
     this.sound.click()
     this.hud.dismissTip()
     if(b.dataset.tool)this.setTool(b.dataset.tool)
+    else if(b.dataset.cache!=null){
+      if(!this.tool&&!this.underground)this.selectTile(Number(b.dataset.cache))
+    }
+    else if(b.dataset.cargo)this.action(()=>this.game.setCargo(this.selected,b.dataset.cargo))
+    else if(b.dataset.enemy){
+      const type=b.dataset.enemy,entry=this.progress.contacts[type]
+      if(entry){entry.read=true;this.saveProgress()}
+      this.dialog('enemy',type)
+    }
     else if(b.dataset.choice!=null){
       const i=Number(b.dataset.choice)
       if(choicesFor(this.game.buildings.get(i)).length)this.select(i)
@@ -743,11 +799,12 @@ export class Application {
   keyDown(e){
     if(e.ctrlKey||e.altKey||e.metaKey)return
     if(this.inMenu&&!this.modal){
-      if(e.target instanceof HTMLButtonElement)return
+      if(e.target instanceof HTMLButtonElement&&['Enter','Space'].includes(e.code))return
       if(e.repeat)return
-      if(e.code==='Enter'){e.preventDefault();byId(byId('titleScreen').classList.contains('campaignFirst')?'menuCampaign':'menuAcademy').click()}
+      if(e.code==='Enter'){e.preventDefault();byId(this.inLevels?['menuAcademy','menuRange','menuCampaign'][Math.min(this.progress.cleared,2)]:'menuLevels').click()}
       else if(e.code==='KeyH')this.dialog('manual')
       else if(e.code==='KeyM')this.togglePref('sound')
+      else if(e.code==='Escape'&&this.inLevels)this.command('levelsBack')
       else if(e.code==='Escape')this.dialog('settings')
       return
     }
@@ -773,9 +830,19 @@ export class Application {
       return
     }
     if(e.repeat)return
+    if(this.game.teaching&&(k==='Enter'||k==='NumpadEnter')){
+      e.preventDefault()
+      if(!this.watch&&this.hud.cue?.advance)this.command('guideAdvance')
+      return
+    }
+    if(k==='Delete'&&!this.watch&&!this.game.teaching&&this.game.buildings.has(this.selected)){
+      e.preventDefault()
+      this.command('recycle')
+      return
+    }
     const action={Space:'pause',Enter:'startWave',NumpadEnter:'startWave',KeyT:'speed',KeyV:'paths',KeyY:'topView',KeyG:'pauseGrid',KeyM:'sound',KeyF:'home',KeyH:'help',KeyU:'upgrade',KeyJ:'dockToggle',KeyC:'cinema',KeyP:'pipeLayer',KeyR:this.underground?'pipeBend':'pitch',KeyB:'overview',KeyX:this.underground?'pipeRemove':null}[k]
     if(action){e.preventDefault();this.command(action)}
-    else if(/^(Digit|Numpad)[0-9]$/.test(k))this.setTool(ORDER[(+k.at(-1)+9)%10])
+    else if(/^(Digit|Numpad)[0-9]$|^Key[KL]$/.test(k))this.setTool(Object.keys(toolKeys).find(type=>toolKeys[type]===k.at(-1)))
     else if(k==='KeyX')this.setTool('sell')
     else if(k==='KeyZ')this.setTool('pulse')
     else if(['Equal','NumpadAdd','Minus','NumpadSubtract'].includes(k)){

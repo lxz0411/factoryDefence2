@@ -22,6 +22,7 @@ export const CORE_BONUS=5
 export const expandCapacity=(base,level)=>Math.round(base*(100+(level-1)*CORE_CAPACITY)/100)
 export const FIRST_PREP = 90
 export const PREP = 40
+export const earlyReward=seconds=>Math.floor(Math.max(0,seconds??0)*50/60+1e-9)
 export const REPAIR = {base:100,increment:50,amount:200,cooldown:20}
 export const MAX_HP = 1000
 export const idOf = (x,z) => (z+R)*SIZE+x+R
@@ -66,6 +67,9 @@ export const TERRAIN = {
   nest:{name:'虫巢裂隙',desc:'敌人从裂隙中涌出，只能通过布防阻挡。'},
   cache:{name:'遗落补给箱',desc:'回收矩阵核心、合金和弹药。'}
 }
+export const CLEARABLE=['ridge','ruins','pool']
+// A depot dedicates its whole volume to one kind of cargo.
+export const DEPOT_SPACE={metal:120,iron:80,crystal:80,titanium:80,ammo:120,power:200}
 export const TYPES = {
   mine: {name:'采矿机', group:0, cost:40, color:'#ffc15d', desc:'放在矿脉上。按 P 铺设地下管线，把矿石送入对应的工厂。', detail:'矿石 → 对应工厂'},
   ammo: {name:'弹药厂', group:0, cost:55, color:'#ff995c', desc:'为机枪塔和榴弹炮制造弹药。缩短原料管线可加快生产。', detail:'2 赤铁矿 → 12 弹药', input:'iron', output:'ammo', amount:12},
@@ -76,9 +80,12 @@ export const TYPES = {
   rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'磁轨射束贯穿重甲和整列目标，沿长直道部署效果最佳。',detail:'直线穿透 · 电能',range:6.4,...weapon('rail',2.05,arcDps*.9),resource:'power',consume:12},
   wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。拆除全额返还。',detail:'改变进攻路线',maxLevel:1},
   beacon:{name:'视野塔',group:2,maxLevel:1,cost:40,color:'#77f1bd',desc:'沿迷雾边缘接力部署，寻找新矿藏、补给箱和虫巢。',detail:'视野半径 6.5 格',range:6.5},
-  foundry:{name:'合金炉',group:0,cost:50,color:'#ffcc65',desc:'熔炼钛金矿。将合金运回核心，供建造与升级使用。',detail:'2 钛金矿 → 3 合金',input:'titanium',output:'metal',amount:3}
+  foundry:{name:'合金炉',group:0,cost:50,color:'#ffcc65',desc:'熔炼钛金矿。将合金运回核心，供建造与升级使用。',detail:'2 钛金矿 → 3 合金',input:'titanium',output:'metal',amount:3},
+  depot:{name:'扩展仓库',group:2,maxLevel:1,cost:30,color:'#8bffd5',desc:'建成后选择一种物资扩容。仓库可以叠加，容量随核心等级提升。',detail:'专用仓位 · 可调整物资'},
+  charge:{name:'爆破单元',group:2,maxLevel:1,cost:80,color:'#ff9655',desc:'选中一格岩石、旧城残骸或腐蚀池，清理地表并腾出一块空地。',detail:'一次性 · 不损伤地下管线'}
 }
 export const ORDER = Object.keys(TYPES)
+export const toolKeys=Object.fromEntries(ORDER.map((name,i)=>[name,'1234567890KL'[i]]))
 export const DEFENSE = ORDER.filter(k=>TYPES[k].resource)
 export const PRIORITIES={
   auto:['自动','拦截即将突破的敌人，磁轨炮偏向高生命目标'],
@@ -108,13 +115,24 @@ export const NESTS = [
   {x:15,z:3,start:7,dir:'东',code:'C'},
   {x:-5,z:15,start:10,dir:'南',code:'D'}
 ].map(n=>({...n,i:idOf(n.x,n.z)}))
+export const RESIST_K=100
+export const RESIST_VALUES=[0,25,60,125]
+export const damageType=type=>TYPES[type]?.resource==='power'?'magic':'physical'
+export const reduction=value=>value/(value+RESIST_K)
+const shields=(physical,magic)=>({physical:RESIST_VALUES[physical],magic:RESIST_VALUES[magic]})
 export const BUGS = {
-  crawler:{name:'噬铁虫',hp:36,speed:1.25,hit:35,size:0.89,reward:1},
-  swift:{name:'疾行兽',hp:25,speed:2.12,hit:25,size:0.77,reward:1},
-  brute:{name:'重甲虫',hp:172,speed:1.035,hit:70,size:1.25,reward:3,armor:0.55},
-  swarm:{name:'裂群虫',hp:17,speed:1.68,hit:17,size:0.65,reward:0.45},
-  queen:{name:'巢母',hp:1275,speed:0.84,hit:300,size:2.15,reward:35,armor:0.38},
-  boss:{name:'蚀星暴君',hp:3300,speed:.58,hit:750,size:2.85,reward:105,armor:.44}
+  crawler:{name:'噬铁虫',hp:36,speed:1.25,hit:35,size:.89,reward:1,...shields(0,0),
+    desc:'前锋工虫，沿着最短通道扑向核心。外壳尚未硬化，机枪塔的短点射就能击穿它。'},
+  swift:{name:'疾行兽',hp:25,speed:2.12,hit:25,size:.77,reward:1,...shields(0,3),
+    desc:'奔跑时会展开绝缘鳞片，能抵挡大半法术伤害。用机枪塔截击，或让榴弹炮在转角伏击成群的疾行兽。'},
+  brute:{name:'重甲虫',hp:172,speed:1.035,hit:70,size:1.25,reward:3,...shields(3,0),
+    desc:'厚重的金属甲片能弹开实弹，却很容易导电。用电弧塔集中放电，或让磁轨炮贯穿整列目标。'},
+  swarm:{name:'裂群虫',hp:17,speed:1.68,hit:17,size:.65,reward:.45,...shields(1,1),
+    desc:'体型小，成群涌入时很容易越过单体火力。把它们引入狭道，用榴弹炮覆盖密集区域。'},
+  queen:{name:'巢母',hp:1275,speed:.84,hit:300,size:2.15,reward:35,...shields(2,1),
+    desc:'带队进攻的精英，厚甲能抵挡部分弹火，减速对它的作用也较弱。让能量塔优先锁定高血量目标。'},
+  boss:{name:'蚀星暴君',hp:3300,speed:.58,hit:750,size:2.85,reward:105,...shields(3,2),
+    desc:'统率虫潮的巨型首领，能抵挡两类伤害和大部分减速。使用穿甲特化与轨道打击，别让它接近核心。'}
 }
 // Counts, deployment window and species mix. The last waves deliberately favor masses of light enemies.
 const WAVES=[

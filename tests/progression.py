@@ -1,5 +1,6 @@
 """Playtest UI checks. The probe is read-only and no in-game time is skipped."""
 from pathlib import Path
+from unlocked import cleared_profile
 import os
 from playwright.sync_api import sync_playwright, expect
 
@@ -13,6 +14,7 @@ def run(page):
     page.on('pageerror', lambda e: errors.append(str(e) + (e.stack or '')))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.set_default_timeout(40000)
+    cleared_profile(page)
     page.goto((ROOT / '.checks' / 'playtest.html').resolve().as_uri())
     page.wait_for_function('()=>!!window.probe')
     key = page.keyboard.press
@@ -42,6 +44,7 @@ def run(page):
         return page.evaluate('''()=>{let b=probe.game.guns[0]
           return [b.level,b.done,b.upgrade?.remaining,b.skills,probe.game.status(b)]}''')
 
+    page.locator('#menuLevels').click()
     click('#menuCampaign')
     click('#card-mine')
     tile(5,-2)
@@ -55,6 +58,7 @@ def run(page):
     click('#dockToggle')
     wait('document.querySelector("#tools").inert')
     page.reload()
+    page.locator('#menuLevels').click()
     click('#menuCampaign')
     wait('probe.game.phase==="prep" && probe.game.pipes.size===2 && probe.game.nextIn>0')
     expect(button('#dockToggle')).to_have_attribute('aria-expanded','false')
@@ -110,6 +114,7 @@ def run(page):
     assert tower()==frozen
     shot('stopped')
     page.reload()
+    page.locator('#menuLevels').click()
     click('#menuCampaign')
     wait('probe.game.guns[0].level===2')
     assert tower()[1]==0
@@ -122,6 +127,7 @@ def run(page):
     click('#dismiss')
     expect(button('.signal.choice[data-choice="682"]')).to_be_visible()
     page.reload()
+    page.locator('#menuLevels').click()
     click('#menuCampaign')
     wait('probe.game.guns[0].level===3')
     click('.signal.choice[data-choice="682"]')
@@ -157,6 +163,7 @@ def run(page):
     assert stopped[0]==4 and stopped[2]>0 and stopped[-1]=='upgrading'
     shot('cross-wave')
     page.reload()
+    page.locator('#menuLevels').click()
     click('#menuCampaign')
     wait('probe.paused && probe.game.phase==="combat"')
     assert tower()==stopped

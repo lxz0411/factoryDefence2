@@ -145,7 +145,7 @@ class Layer {
 
 const tintForShot={gun:0xffad3f,mortar:0xff7629,arc:0x36d7ff,rail:0xc787ff}
 const duration={gun:.14,mortar:.215,arc:.283,rail:.32}
-const construction=new Set(['build','upgrade','sell','collect','discover','repair'])
+const construction=new Set(['build','upgrade','sell','collect','discover','repair','demolish'])
 const toHex=c=>parseInt(c.slice(1),16)
 const wave=(x,y=0)=>(Math.sin(x+y)+1)*.5
 export class FX{
@@ -159,7 +159,7 @@ export class FX{
     this.seeds=Array.from({length:258},()=>[r(),r(),r(),r()])
   }
   add(event) {
-    const length={build:.7,upgrade:.92,sell:.46,collect:.56,shot:duration[event.type],kill:.396,blast:.67,hitCore:.51,repair:.64,discover:1.45}[event.kind]
+    const length={build:.7,upgrade:.92,sell:.46,collect:.56,shot:duration[event.type],kill:.396,blast:.67,demolish:.78,hitCore:.51,repair:.64,discover:1.45}[event.kind]
     if(length) this.anim.push({...event,age:0,length,seed:Math.random()})
   }
   render(world,game,time,dt,ui){
@@ -373,6 +373,10 @@ export class FX{
       light.flat(x,.052,z,1.004,1.004,col,.164)
     }
     if(tool==='mine'&&!g.teaching)for(const {i,type} of w.sources)if(ORES[type])check(i,0x6df9cf,.184,.663)
+    if(tool==='charge')for(const i of w.clearable){
+      if(!w.onScreen(X(i),Z(i)))continue
+      check(i,i===hover?0xfff6a6:0xff9e46,g.terrain[i]==='pool'?.11:.54,.47)
+    }
     if(preview?.skipped){
       for(const i of preview.skipped){
         if(!g.seen[i])continue
@@ -498,7 +502,7 @@ export class FX{
           }
           light.glow(...end,.81,c,fade)
         }
-      }else if(e.kind==='blast'||e.kind==='kill'||e.kind==='hitCore'){
+      }else if(e.kind==='blast'||e.kind==='kill'||e.kind==='hitCore'||e.kind==='demolish'){
         const big=e.kind!=='kill'||e.type==='queen'||e.type==='boss'
         const radius=e.r||(e.type==='boss'?3:big?1.44:.441)
         const c=e.orbital||e.plasma||e.slow?0x42caff:0xff892d

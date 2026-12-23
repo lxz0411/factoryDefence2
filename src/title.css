@@ -26,8 +26,9 @@
 .operations button span{text-align:left;display:grid;gap:3px}
 .operations button b{font:700 22px var(--cn);letter-spacing:2px}
 .operations button small{font:500 13px var(--cn);color:#9abdd2;letter-spacing:1px}
-#titleScreen:not(.campaignFirst) #menuAcademy,#titleScreen.campaignFirst #menuCampaign{order:-1;color:#06192a;border-color:#b3fafa;background:linear-gradient(100deg,#a2fff7,#65dcff 70%,#44bcea);box-shadow:inset 0 0 20px #dafdff63}
-#titleScreen:not(.campaignFirst) #menuAcademy small,#titleScreen.campaignFirst #menuCampaign small{color:#13516b}
+#menuLevels{color:#06192a;border-color:#b3fafa;background:linear-gradient(100deg,#a2fff7,#65dcff 70%,#44bcea);box-shadow:inset 0 0 20px #dafdff63}
+#menuLevels small{color:#13516b}
+#menuDrill:disabled{opacity:.79;filter:saturate(.48);transform:none}
 #menuNew{align-self:flex-start;min-height:32px;border:none;background:transparent;color:#b1ccdf;font-size:15px;box-shadow:none;gap:7px;padding:0 4px}
 #menuNew:hover{color:#fff}
 #menuNew>.ico{width:15px;height:15px}
@@ -75,6 +76,68 @@
 .tallTitle #titleScreen footer{bottom:2%}
 .tallTitle #menuNew{align-self:center;font-size:16px}
 .tallTitle .titleDust{mask-image:linear-gradient(transparent,black 20%,black 70%,transparent)}
+#hud #titleScreen.selecting{background:linear-gradient(#020e1aee,#041524e6 65%,#02101cf2)}
+#hud .selecting :is(.titleNav,.titleMark,.titleContent,footer){display:none}
+#hud .selecting .astro{opacity:.1}
+#levels{position:absolute;width:min(85%,1120px);height:min(87%,794px);top:50%;left:50%;transform:translate(-50%,-50%);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:24px}
+.levelHeader,.levelFooter,.levelFooter span{display:flex;align-items:center;gap:18px}
+.levelHeader h2{font:800 35px var(--cn);letter-spacing:4px;white-space:nowrap}
+.levelHeader i{height:1px;flex:1;background:linear-gradient(90deg,#6ed9f999,#86bdff23)}
+.levelHeader small{color:#95cddd;letter-spacing:3px;font-weight:600}
+.levelHeader span{padding:7px 15px;border-left:1px solid #6ed9f955;color:#a1f5ff;font:600 16px var(--cn)}
+#levelsBack{width:62px;height:52px;border:1px solid #85d5ff63;background:#0e2434;border-radius:4px}
+#levelsBack:hover{background:#215470}
+#levelsBack .ico{transform:rotate(180deg)}
+.levelGrid{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:20px}
+.levelCard{--accent:#8ff6ff;position:relative;display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;gap:0;text-align:left;isolation:isolate;overflow:hidden;border:1px solid #8bcdee6b;border-radius:5px;background:#122639;box-shadow:0 7px 22px #0004;--inset:30px}
+#menuRange{--accent:#dcc8ff}
+#menuCampaign{grid-column:1/-1;--accent:#ffcd86}
+.levelCard img,.levelCard:before{width:100%;height:100%;position:absolute;inset:0;z-index:-2;object-fit:cover;object-position:68% 53%;transition:transform .65s;pointer-events:none}
+.levelCard:before{content:'';z-index:-1;background:linear-gradient(90deg,#031323f0,transparent 75%),linear-gradient(0deg,#020d1bed,transparent 65%)}
+.levelCard.current{border-color:var(--accent);box-shadow:0 0 25px #87def328}
+.levelCard:disabled{opacity:1;border-color:#68859c6b}
+.levelCard:disabled img{filter:saturate(.65) brightness(.65)}
+.levelCard:disabled .sectorTitle{color:#beccdb}
+.levelCard:hover:not(:disabled) img{transform:scale(1.054)}
+.levelCard:hover:not(:disabled){border-color:#bdf7ff}
+.levelCard .sectorLabel{font:600 15px var(--cn);letter-spacing:3px;margin:var(--inset);color:var(--accent);display:flex;align-items:center;gap:12px}
+.sectorLabel:before{content:"";width:21px;height:12px;background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 8px);transform:skew(-19deg)}
+.sectorTitle{display:grid;gap:8px;padding:0 var(--inset);margin:auto 0;text-shadow:0 2px 8px #020711}
+.sectorTitle strong{font:800 38px/1.22 var(--cn);letter-spacing:5px}
+.sectorTitle span{font:500 16px var(--cn);letter-spacing:2px;color:#d1e0ed}
+.sectorStamp{position:absolute;top:var(--inset);right:var(--inset);display:flex;align-items:center;gap:6px;color:#b5cada;font:600 14px var(--cn);text-shadow:0 1px 4px #000}
+.sectorStamp .ico{width:16px;height:16px}
+.cleared .sectorStamp{color:#79fdd5}
+.sectorFooter{padding:0 var(--inset);margin:14px 0 0;min-height:68px;display:flex;align-items:center;justify-content:space-between;background:#010e1d87;border-top:1px solid #c1ddff25}
+.sectorFooter b{display:flex;gap:12px;align-items:center;color:var(--accent);font:600 17px var(--cn)}
+.levelCard:disabled .sectorFooter b{color:#b4c4d4;font-size:15px}
+.sectorFooter small{color:#cadaea;font-size:16px;letter-spacing:1px}
+.levelFooter{min-height:34px;justify-content:space-between}
+.levelFooter span{color:#a9c6db;font:500 17px var(--cn);letter-spacing:2px;gap:10px}
+.short #levels{height:91%;gap:12px}
+.short .levelGrid{gap:14px}
+.short .levelCard{--inset:21px}
+.short .sectorTitle strong{font-size:31px}
+.short .sectorFooter{min-height:49px}
+.short .levelHeader h2{font-size:29px}
+.tallTitle #levels{height:min(88%,1040px);width:92%}
+.tallTitle .levelGrid{gap:12px}
+.tallTitle .levelCard{--inset:19px}
+.tallTitle .levelHeader small{display:none}
+.tallTitle .sectorTitle strong{font-size:30px;letter-spacing:2px}
+.tallTitle .sectorTitle span{font-size:16px;letter-spacing:0}
+.tallTitle .sectorTitle{margin:auto 0 17px}
+.tallTitle .levelHeader{gap:12px}
+.tallTitle .levelHeader h2{font-size:30px}
+.tallTitle .levelCard:before{background:linear-gradient(#010714b8,transparent 40%,#020d1bee 85%)}
+.tallTitle .sectorStamp{top:44px;left:var(--inset)}
+.tallTitle .sectorLabel{font-size:16px;letter-spacing:2px}
+.tallTitle .sectorFooter{min-height:69px;padding:0 12px}
+.tallTitle .sectorFooter b{gap:4px;font-size:18px}
+.tallTitle .sectorFooter small{font-size:15px}
+.tallTitle .sectorFooter .ico{width:16px}
+.tallTitle #menuNew{font-size:15px}
+.reduced .levelCard img{transition:none;transform:none!important}
 @media(max-aspect-ratio:19/20) and (min-aspect-ratio:13/20){
   .tallTitle .operations{bottom:8%}
   .tallTitle .operations button:not(#menuNew){min-height:65px}

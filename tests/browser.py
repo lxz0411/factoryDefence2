@@ -1,7 +1,8 @@
-"""End-to-end checks of the actual offline release. No test hooks or game state edits."""
+"""End-to-end checks of the actual offline release. Campaign tests use a cleared profile and no game hooks."""
 import argparse
 import os
 from pathlib import Path
+from unlocked import cleared_profile
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,8 +17,9 @@ def release_smoke(page, release, captures):
     page.on('pageerror', lambda e: errors.append(str(e) + (e.stack or '')))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.on('request', lambda r: outgoing.append(r.url) if r.url.startswith(('http:', 'https:')) else None)
+    cleared_profile(page)
     page.goto(release.resolve().as_uri())
-    page.wait_for_selector('#menuCampaign')
+    page.wait_for_selector('#menuLevels')
     assert page.evaluate('typeof window.probe') == 'undefined'
     assert page.locator('#world').is_visible()
 
@@ -39,6 +41,7 @@ def release_smoke(page, release, captures):
         page.mouse.click(x, y)
 
     shot('title')
+    click('menuLevels')
     click('menuCampaign')
     expect(page.locator('#mission')).to_be_hidden()
     expect(page.locator('#focusTarget')).to_be_hidden()
@@ -143,6 +146,7 @@ def release_smoke(page, release, captures):
     click('pauseNote')
     page.keyboard.press('t')
     page.reload()
+    click('menuLevels')
     wait('继续战役','#menuCampaign')
     click('menuCampaign')
     expect(page.locator('#mission')).to_be_hidden()

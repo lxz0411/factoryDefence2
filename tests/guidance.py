@@ -3,6 +3,7 @@ Run after npm run build:playtest. Gameplay is driven by pointer / keyboard only.
 """
 import os
 from pathlib import Path
+from unlocked import cleared_profile
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ def run(page):
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc) + (exc.stack or '')))
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
+    cleared_profile(page)
     page.goto((ROOT / '.checks' / 'playtest.html').resolve().as_uri())
     page.wait_for_function('()=>!!window.probe')
     loc = page.locator
@@ -53,6 +55,7 @@ def run(page):
         assert all(result[:2]),result
         return result[2:]
 
+    page.locator('#menuLevels').click()
     loc('#menuAcademy').click()
     expect(loc('#guideLocate')).to_have_count(0)
     expect(focus).to_have_attribute('data-target','card-gun')
@@ -89,6 +92,7 @@ def run(page):
     expect(focus).to_have_attribute('data-target','card-mine')
     assert pose()==before
     loc('#guideSkip').click()
+    page.locator('#menuLevels').click()
     loc('#menuCampaign').click()
     expect(focus).to_be_hidden()
     expect(loc('#mission')).to_be_hidden()
@@ -163,6 +167,7 @@ def run(page):
     key('Escape')
     loc('#returnTitle').click()
     saved=evaluate('()=>JSON.parse(localStorage.getItem("ashen-orbit:campaign-v5"))')
+    page.locator('#menuLevels').click()
     loc('#menuAcademy').click()
     expect(focus).to_have_attribute('data-target','card-mine')
     expect(loc('#dockToggle')).to_have_attribute('aria-expanded','true')
@@ -170,6 +175,7 @@ def run(page):
     expect(focus).to_have_attribute('data-target','644')
     assert evaluate('()=>JSON.parse(localStorage.getItem("ashen-orbit:campaign-v5"))')==saved
     loc('#guideSkip').click()
+    page.locator('#menuLevels').click()
     loc('#menuCampaign').click()
     expect(loc('#dockToggle')).to_have_attribute('aria-expanded','false')
     assert evaluate('()=>!probe.game.teaching && probe.prefs.dockHidden && probe.game.buildings.get(613).level===2')
