@@ -54,7 +54,7 @@ export function passWave(wave){
   const list=Array.from({length:count},(_,k)=>({
     type,source:GATE.i,t:k*interval,v:1,offset:wave===2?(k%3-1)*.17:0
   }))
-  return {wave,sources:[GATE],list,count,span:(count-1)*interval,mix:{[type]:count},hpFactor:wave===3?.35:1}
+  return {wave,sources:[GATE],list,count,span:(count-1)*interval,mix:{[type]:count},hpFactor:wave===3?.21:1}
 }
 export function rangeWave(wave){
   const list=[],mix={}
@@ -65,13 +65,14 @@ export function rangeWave(wave){
   if(wave===1)for(let j=0;j<5;j++)deploy('crawler',j*1.5)
   if(wave===2)for(let j=0;j<3;j++)deploy('brute',j*3.75)
   if(wave===3)for(let j=0;j<5;j++){
-    const time=j*4.25
+    const time=j*7
     deploy('brute',time,-.12)
     deploy('brute',time+.45,.12)
     for(let k=0;k<6;k++)deploy('swift',time+.6+.18*k,.22*(k%3-1))
   }
-  // The mixed wave pairs magic-resistant runners with armored brutes.
-  return {wave,sources:[GATE],list,count:list.length,span:list.at(-1).t,mix,hpFactor:wave===3?1.36:1}
+  // Give the level-one rail two cycles per group. These values affect only
+  // the exercises, where construction and the weapon loadout are prescribed.
+  return {wave,sources:[GATE],list,count:list.length,span:list.at(-1).t,mix,hpFactor:[0,1,.6,.9][wave]}
 }
 export function canRefit(g,i){
   return i===POSTS.gun&&['estimate','upgrade','elite'].includes(g.lesson)

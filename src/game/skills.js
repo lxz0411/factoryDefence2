@@ -19,9 +19,9 @@ export const BRANCHES={
 const mod=(name,color,desc)=>({name,color,desc})
 export const SKILLS={
   burst:mod('五连速射','#ffba55','每轮连射从 3 发增至 5 发。'),
-  pierce:mod('钨芯穿甲','#81dfff','射击间隔缩短 38%。'),
-  ricochet:mod('磁性跳弹','#9dffe0','跳向 2 格内另一目标，造成 75% 伤害。'),
-  rotor:mod('旋转机匣','#ff8368','每发子弹无视目标 20% 的护甲。'),
+  pierce:mod('钢化弹链','#81dfff','射击间隔缩短 38%。'),
+  ricochet:mod('磁性弹跳','#9dffe0','跳向 2 格内另一目标，造成 75% 伤害。'),
+  rotor:mod('钨芯穿甲','#ff8368','每发子弹无视目标 20% 的护甲。'),
   grenade:mod('高爆弹头','#ff9950','子弹在命中处爆炸，1.25 格内追加 45% 伤害。'),
   execute:mod('弱点追猎','#e8a0ff','目标生命 ≤ 50% 时，主弹增伤 20%，对精英和首领增伤 50%。'),
 
@@ -39,7 +39,7 @@ export const SKILLS={
   nova:mod('离子风暴','#72d9ff','主目标周围 2 格内追加 85% 范围伤害。'),
   twin:mod('双相放电','#eb99ff','攻击力 +20%。额外激光每秒造成 80% 伤害，优先锁定精英和首领。'),
 
-  wide:mod('扩束磁轨','#85e9ff','贯穿束宽由 0.98 格增加至 1.8 格。'),
+  wide:mod('扩束磁轨','#85e9ff','束宽从 0.98 格增至 1.8 格，攻击力提高 25%。'),
   optic:mod('远距校准','#f2b6ff','射程增加 2 格，目标越远伤害越高，最高提高 20%。'),
   hunter:mod('裂甲猎手','#ffac72','命中有护甲的敌人时，按 110% 攻击力结算。'),
   charger:mod('超导蓄能','#73efdb','攻击间隔缩短 32%。'),
@@ -55,10 +55,10 @@ export function choicesFor(b){
 export function upgradeTime(b){
   const n=towerSteps(b.level)
   if(BRANCHES[b.type])return Math.round((2+.5*n+.05*n*n)*10)/10
-  return ['mine','ammo','power','foundry'].includes(b.type)&&b.level<3?3*b.level:0
+  return b.type==='charge'?0:3*b.level
 }
 export const burstSize=b=>b.type==='gun'?(has(b,'burst')?5:3):1
 export const blastRadius=b=>has(b,'fuse')?2.35:1.65
 export function damageScale(b){
-  return levelDamageFactor(b.level)*(has(b,'chamber')?1.45:1)*(has(b,'siege')?1.5:1)*(has(b,'twin')?1.2:1)
+  return levelDamageFactor(b.level)*(has(b,'chamber')?1.45:1)*(has(b,'siege')?1.5:1)*(has(b,'twin')?1.2:1)*(has(b,'wide')?1.25:1)
 }

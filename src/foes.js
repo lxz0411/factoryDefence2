@@ -25,15 +25,12 @@ export function contactBadge(type,thumbs){
     <img alt="" src="${thumbs[type]}"><i aria-hidden="true">!</i></button>`
 }
 export function enemyCard(type,app){
-  const b=BUGS[type],g=app.game
-  const sample=g.enemies.find(e=>e.type===type&&g.visible(e))
-  const waveHP=g.plan.mix[type]?Math.round(b.hp*g.plan.hpFactor):null
-  const max=sample?.max??waveHP??g.sightings[type]??app.progress.contacts[type]?.hp??b.hp
+  const b=BUGS[type]
   return `<header class="panelHead">${icon('bug')}<strong>敌人情报</strong><small>${type==='boss'?'首领单位':type==='queen'?'精英单位':'虫群单位'}</small>
       <button id="dismissEnemy" class="symbol" data-key="Esc" aria-label="关闭">${icon('close')}</button></header>
     <section class="dossier">
       <div class="specimen"><i></i><img src="${app.world.thumbnails[type]}" alt="${b.name}"></div>
-      <div class="enemyName"><h2>${b.name}</h2><span>${sample?'生命':'生命上限'} <b>${sample?Math.ceil(sample.hp)+' / ':''}${max}</b></span></div>
+      <div class="enemyName"><h2>${b.name}</h2></div>
       <p>${b.desc}</p>
       <div class="resistTable">${armorLine(b,true)}</div>
       <div class="enemyFacts">${icon('next')} 移速 ${Number(b.speed.toFixed(2))} 格/秒 <span>${icon('target')} 突破伤害 ${b.hit}</span></div>

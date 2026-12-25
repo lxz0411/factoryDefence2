@@ -58,15 +58,13 @@ test('the separate footer contains all instant actions, including refit time and
     const {body,controls}=buildingDetail(g,b,{})
     assert.doesNotMatch(body,/从这里铺管|id="(?:upgrade|connect|switchB|recycle)"/)
     assert.match(controls,/id="recycle"/)
-    if(b.type==='wall'||b.type==='beacon'){
-      assert.doesNotMatch(controls,/id="(?:switchB|upgrade)"/)
-      continue
-    }
-    assert.match(controls,/id="switchB"/)
-    assert.match(controls,/id="upgrade".*停机 .+ 秒/)
+    const tactical=b.type==='wall'||b.type==='beacon'
+    if(tactical)assert.doesNotMatch(controls,/id="switchB"/)
+    else assert.match(controls,/id="switchB"/)
+    assert.match(controls,tactical?/id="upgrade".*施工 .+ 秒/:/id="upgrade".*停机 .+ 秒/)
     assert.equal(g.upgrade(b.i),null)
     const after=buildingDetail(g,b,{})
     assert.match(after.controls,/id="upgradeProgress"/)
-    assert.match(after.body,/升级停机/)
+    assert.match(after.body,tactical?/升级施工/:/升级停机/)
   }
 })

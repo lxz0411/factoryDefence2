@@ -1,4 +1,4 @@
-import {X,Z,clamp,NESTS,inside,idOf} from '../game/data.js'
+import {X,Z,clamp,NESTS,inside,idOf,TOTAL} from '../game/data.js'
 
 import {GATE} from '../game/academy.js'
 
@@ -8,10 +8,20 @@ const trackCache=new WeakMap()
 export function invasionTracks(paths,seen){
   const cached=trackCache.get(paths)
   if(cached?.seen===seen)return cached.tracks
-  const tracks=[]
+  // Different lanes can enter one tile and leave by different exits. A
+  // directed edge owns its stroke, pulse and arrows together. Shared trunks
+  // are painted only once, including during a wall-placement preview.
+  const tracks=[],edges=new Set(),degree=new Map()
+  const take=(a,b)=>{
+    const key=a*TOTAL+b
+    if(edges.has(key))return false
+    edges.add(key)
+    degree.set(a,(degree.get(a)||0)+1)
+    degree.set(b,(degree.get(b)||0)+1)
+    return true
+  }
   for(const [lane,path] of paths.entries()){
     const source=GATE.i===path[0]?GATE:NESTS.find(n=>n.i===path[0])
-    let first=true
     for(let k=0;k<path.length;){
       if(!seen[path[k]]){k++;continue}
       const offset=k
@@ -20,7 +30,7 @@ export function invasionTracks(paths,seen){
       const run=path.slice(offset,k)
       const origin=!!source&&offset===0
       let approach=null
-      if(offset){
+      if(offset&&take(path[offset-1],run[0])){
         // Only the direction across the border is known. Do not draw the
         // hidden route's bends, follow it to the nest, or bridge lit islands.
         const x=X(run[0]),z=Z(run[0])
@@ -33,12 +43,16 @@ export function invasionTracks(paths,seen){
         }
         length=Math.min(2.88,length,offset-.12)
         const point=(d,side=0)=>[x+dx*d+dz*side,.105,z+dz*d-dx*side]
-        const tag=first&&source&&!seen[source.i]?source.dir:null
-        approach={length,point,tag}
+        approach={length,point}
       }
-      tracks.push({run,path,offset,lane,origin,approach})
-      first=false
+      const draw=run.slice(1).map((b,j)=>take(run[j],b))
+      tracks.push({run,path,offset,lane,origin,approach,draw})
     }
+  }
+  for(const track of tracks){
+    const {run}=track
+    track.joints=run.map((cell,j)=>degree.get(cell)>2||
+      j>0&&j+1<run.length&&cell-run[j-1]!==run[j+1]-cell)
   }
   trackCache.set(paths,{seen,tracks})
   return tracks
@@ -90,8 +104,8 @@ export function paintInvasion(layers,w,g,t,preview){
   const alpha=g.phase==='combat'?.57:1
   const color=preview?.detour?0xff853c:0xff2538
   const wide=clamp(1.6/w.scale,.024,.081)
-  const ink=new Set()
-  for(const {lane,run,path,offset,origin,approach} of tracks){
+  const joints=new Set()
+  for(const {lane,run,path,offset,origin,approach,draw,joints:joint} of tracks){
     const end=run.length-1
     const d=w.reduced?end*.58:traceHead(path,t,lane)-offset
     const shift=((w.reduced?.672:t*1.16+lane*.504+.72)-offset%2.46+2.46)%2.46
@@ -106,15 +120,15 @@ export function paintInvasion(layers,w,g,t,preview){
       under.flat(start[0],.078,start[2],.202,.202,color,.9*alpha)
     }
     for(let j=0;j<end;j++){
-      if(!w.onScreen(X(run[j]),Z(run[j]),1.24))continue
+      if(!draw[j]||!w.onScreen(X(run[j]),Z(run[j]),1.24))continue
       const a=onRun(run,j),b=onRun(run,j+1)
-      if(!ink.has(run[j])){
-        ink.add(run[j])
-        under.line(a,b,wide*3.6,0x7f0923,.47*alpha)
-        under.line(a,b,wide*1.88,color,.944*alpha)
-        light.line(a,b,wide,color,.812*alpha)
+      under.line(a,b,wide*3.6,0x7f0923,.47*alpha)
+      under.line(a,b,wide*1.88,color,.944*alpha)
+      light.line(a,b,wide,color,.812*alpha)
+      if(!joints.has(run[j])){
+        joints.add(run[j])
         if(j||origin)light.flat(a[0],.081,a[2],.723,.723,color,.32*alpha,1)
-        if(j>0&&run[j]-run[j-1]!==run[j+1]-run[j]){
+        if(joint[j]){
           under.flat(a[0],.098,a[2],.126,.126,color,alpha)
           light.glow(...a,.415,color,.86*alpha)
         }
@@ -131,7 +145,13 @@ export function paintInvasion(layers,w,g,t,preview){
       }
     }
     for(let u=shift;u<end-.29;u+=2.46){
-      const fade=clamp(Math.min(u+offset,end-u)*2.3,0,1)*alpha
+      const j=Math.floor(u)
+      if(!draw[j])continue
+      // Fade before a corner or crossing so the two wings cannot straddle
+      // different axes or obscure a second incoming arrow.
+      const clearance=Math.min(joint[j]?u-j:1,joint[j+1]?j+1-u:1)
+      if(clearance<.18)continue
+      const fade=clamp(Math.min(u+offset,end-u)*2.3,0,1)*alpha*clamp((clearance-.18)*5,0,1)
       const head=onRun(run,u+.113)
       for(const sign of [-1,1]){
         const tail=onRun(run,u-.098,sign*.138)
@@ -139,12 +159,12 @@ export function paintInvasion(layers,w,g,t,preview){
         light.line(tail,head,.036,0xff6851,1.06*fade)
       }
     }
-    if(d>=0&&d<end-.04){
+    if(d>=0&&d<end-.04&&draw[Math.floor(d)]){
       const a=onRun(run,d)
       const glow=alpha*clamp((end-d)*2.5,.2,1)
       light.glow(...a,1.12,color,glow*1.31)
       light.glow(...a,.354,0xffdbad,glow*1.77)
-      light.line(onRun(run,d-.21),a,.054,0xffefc1,glow*1.42)
+      light.line(onRun(run,Math.max(Math.floor(d),d-.21)),a,.054,0xffefc1,glow*1.42)
     }
   }
 }

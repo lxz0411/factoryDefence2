@@ -124,6 +124,9 @@ def release_smoke(page, release, captures):
     expect(page.locator('[data-priority="strong"]')).to_have_attribute('aria-pressed','true')
     page.locator('[data-priority="auto"]').click()
     click('dismiss')
+    # A second gun covers the approach while the first magazine reloads.
+    click('card-gun')
+    tile(502,411)
     page.keyboard.press('t')
     page.keyboard.press('t')
     page.wait_for_function("()=>Number(document.querySelector('#amount-ammo').textContent)>0")
@@ -177,9 +180,10 @@ def release_smoke(page, release, captures):
     expect(page.locator('#top')).to_be_visible()
     page.keyboard.press('t')
     page.keyboard.press('t')
-    wait('演练成功', '#modal h2', 85000)
-    wait('640', '#modal')
-    wait('1000', '#modal')
+    wait('演练成功', '#modal h2', 160000)
+    # Without manual targeting or refits only the boss breaches the core.
+    wait('639', '#modal')
+    wait('250', '#modal')
     click('returnGame')
     wait('02', '#wave')
     wait('入侵倒计时', '#phase')

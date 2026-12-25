@@ -105,23 +105,23 @@ def run(page):
     print('PASS stationary world badge, orbital movement, low tilt, vertical picks, underground selection and manual stop',flush=True)
     press('b')
     wait('probe.world.zoom<.7')
-    expect(loc('.pin.bearing')).to_contain_text('西侧雾区')
+    expect(loc('#worldNotes')).not_to_contain_text('虫巢未定位')
     shot('bearing')
     press('v')
-    expect(loc('.pin.bearing:visible')).to_have_count(0)
+    expect(loc('#paths')).to_have_attribute('aria-pressed','false')
     press('v')
-    expect(loc('.pin.bearing:visible')).to_have_count(1)
+    expect(loc('#paths')).to_have_attribute('aria-pressed','true')
     press('9')
     cell(-7,0)
     wait('probe.game.known.size===1')
-    expect(loc('.pin.bearing:visible')).to_have_count(0)
+    expect(loc('#worldNotes')).not_to_contain_text('虫巢未定位')
     shot('discovered')
     press('f')
     press('y')
     shot('top')
     press('Space')
     assert not errors,errors
-    print('PASS radar orientation, hidden and known sources, bearing visibility and path toggle',flush=True)
+    print('PASS radar orientation, hidden and known sources, no floating fog labels and path toggle',flush=True)
 
 if __name__=='__main__':
     with sync_playwright() as p:

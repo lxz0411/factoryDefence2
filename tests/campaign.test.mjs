@@ -1,8 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/game/sim.js'
-import {BRANCHES,tierCount} from '../src/game/skills.js'
-import {TARGET_WAVE,MAX_HP,DEFENSE,WEAPONS,idOf,TICK} from '../src/game/data.js'
+import {BRANCHES,tierCount,choicesFor} from '../src/game/skills.js'
+import {TARGET_WAVE,MAX_HP,DEFENSE,WEAPONS,idOf,TICK,levelCost} from '../src/game/data.js'
 
 function checkStorage(g){
   for(const [key,cap] of Object.entries(g.cap)){
@@ -30,13 +30,26 @@ test('ordinary play can produce the training base and repel all fifteen waves',a
   for(const b of g.guns)assert.equal(b.skills.length,tierCount(b.level))
   const previous=g.kills
   g.startWave()
-  let peak=0,attacks=0
+  let peak=0,attacks=0,strikes=0
   for(let j=0;j<150/TICK&&g.phase==='combat';j++){
+    // Continue upgrading the outer arc battery while the boss approaches.
+    // Use exactly the same resources, cooldowns and actions as a player.
+    if(j%15===0)for(const b of g.guns){
+      if(b.type!=='arc'||b.upgrade)continue
+      if(choicesFor(b).length)assert.equal(g.chooseSkill(b.i,['frost','surge','twin'][b.skills.length]),null)
+      if(b.level<10&&g.stock.metal>=levelCost(b))assert.equal(g.upgrade(b.i),null)
+    }
     g.step()
+    const boss=g.enemies.find(e=>e.type==='boss')
+    if(boss&&g.visible(boss)&&!g.strikeIssue()&&g.seen[boss.from]){
+      assert.equal(g.strike(boss.from),null)
+      strikes++
+    }
     checkStorage(g)
     peak=Math.max(peak,g.enemies.filter(e=>g.visible(e)).length)
     attacks+=g.drain().filter(e=>e.kind==='shot').length
   }
+  assert.ok(strikes>1)
   assert.ok(peak>=135)
   assert.ok(attacks>=180)
   assert.equal(g.phase,'victory')
@@ -104,7 +117,6 @@ test('long runs keep finite supplies, bounded packets, portable checkpoints, and
   assert.ok(retry.startWave())
   assert.equal(retry.plan.count,g.plan.count)
 })
-
 
 test('swarm scaling rewards upgrades without making one branch mandatory',async()=>{
   const {simulateCampaign}=await import('../tools/campaign.mjs')

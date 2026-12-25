@@ -143,6 +143,10 @@ test('all 4 towers have three irreversible forks, rising durations and a hard ca
   }
   assert.equal(all.size,24)
   assert.deepEqual(all,new Set(Object.keys(SKILLS)))
+  assert.equal(SKILLS.pierce.name,'钢化弹链')
+  assert.equal(SKILLS.ricochet.name,'磁性弹跳')
+  assert.equal(SKILLS.rotor.name,'钨芯穿甲')
+  assert.match(SKILLS.wide.desc,/25%/)
   for(const id of all)assert.doesNotMatch(SKILLS[id].desc,/[()（）]/,id)
   for(let j=1;j<=20;j++)assert.ok(wavePlan(j+1).hpFactor>wavePlan(j).hpFactor)
 })
@@ -258,11 +262,12 @@ test('electrical branches amplify in-range damage, retain the main shot and debi
 test('magnetic rails test beam width, extra lanes, heavy targets, charging and radial effects',()=>{
   const [heavy,near,far,behind]=[dummy(-5,0,'queen'),dummy(-5,.7),dummy(-6,1.8),dummy(-1,0)]
   const fan=shot('rail',['wide','hunter','fork'],[heavy,near,far,behind])
+  assert.equal(fan.damage,Math.round(TYPES.rail.damage*levelDamageFactor(10)*1.25))
   nearEqual(lost(heavy),fan.damage*1.1*.8)
   nearEqual(lost(near),fan.damage)
   nearEqual(lost(far),fan.damage*.7)
   nearEqual(lost(behind),0)
-  const [target,side,deep]=[dummy(-5,0),dummy(-5,1.8),dummy(-11,0)]
+  const [target,side,deep]=[dummy(-5,0),dummy(-5,1.8),dummy(-8.4,0)]
   // Aim the optic along explored cells in a synthetic long lane.
   const g=isolated(),b=place(g,'rail')
   b.level=10

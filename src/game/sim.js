@@ -2,7 +2,7 @@ import {
   TYPES,ORES,MAX_HP,TICK,TARGET_WAVE,NESTS,BUGS,CORE,HOME,WEAPONS,TOTAL,
   X,Z,levelCost,rangeOf,fireRate,wavePlan,clamp,idOf,PRIORITIES,CHAIN_TIME,FIRST_PREP,PREP,
   volleyTime,burstGap,COOLDOWN_EPS,CORE_BONUS,expandCapacity,REPAIR,
-  CLEARABLE,DEPOT_SPACE,earlyReward,damageType,reduction
+  CLEARABLE,DEPOT_SPACE,earlyReward,damageType,reduction,maxLevelFor
 } from './data.js'
 import {terrainFor,visionFor,flowField,nextTile,approach} from './map.js'
 
@@ -67,7 +67,10 @@ export class Game {
     this.repairs=0
     this.phase='prep'
     this.lesson=this.mode==='range'?'munitions':academy?'opening':null
-    if(academy)this.guideRead=null
+    if(academy){
+      this.guideRead=null
+      this.guidePending=null
+    }
     this.endless=false
     this.kills=0
     this.chain=0
@@ -124,7 +127,9 @@ export class Game {
   routes(field=this.field){return this.plan.sources.map(n=>approach(n.i,field))}
   damageOf(b) {
     const t=TYPES[b.type]
-    return Math.round(t.damage*damageScale(b)*this.coreMultiplier)
+    const damage=t.damage*damageScale(b)*this.coreMultiplier
+    // Retain the calibrated DPS ratios at level one. Refits grant integer attack.
+    return b.level===1?damage:Math.round(damage)
   }
   // In-flight cargo already owns a slot. Rewards and refunds only get the rest.
   freeSpace(key){return Math.max(0,this.cap[key]-this.transit[key]-this.stock[key])}
@@ -139,7 +144,7 @@ export class Game {
     for(const b of this.buildings.values()){
       const input=TYPES[b.type].input
       if(input)buffers[input].push(b)
-      if(b.type==='depot'&&Object.hasOwn(DEPOT_SPACE,b.cargo))bank[b.cargo]+=DEPOT_SPACE[b.cargo]
+      if(b.type==='depot'&&Object.hasOwn(DEPOT_SPACE,b.cargo))bank[b.cargo]+=DEPOT_SPACE[b.cargo]*b.level
       if(b.type==='foundry') bank.metal+=30*b.level
       if(b.type==='ammo') bank.ammo+=84*b.level
       if(b.type==='power') bank.power+=140*b.level
@@ -182,7 +187,7 @@ export class Game {
     this.cap=this.capacity()
     rebuildPipes(this)
     this.revision++
-    this.emit('cargo',{i,key,amount:expandCapacity(DEPOT_SPACE[key],this.coreLevel)})
+    this.emit('cargo',{i,key,amount:expandCapacity(DEPOT_SPACE[key]*b.level,this.coreLevel)})
     return null
   }
 
@@ -359,10 +364,9 @@ export class Game {
       this.emit('upgrade',{i,level:this.coreLevel})
       return null
     }
-    if(b.type==='beacon')return '在视野边缘部署另一座视野塔'
     if(b.upgrade)return '正在升级，请稍候'
     if(choicesFor(b).length)return '请先选择一项特化能力'
-    if(b.level>=(TYPES[b.type].maxLevel||3)) return '已达到最高等级'
+    if(b.level>=maxLevelFor(b,this.coreLevel))return TYPES[b.type].resource?'已达到最高等级':'已达到当前最高等级，请先升级核心'
     const cost=levelCost(b)
     if(this.stock.metal<cost){
       if(this.lesson==='estimate'){changeOrder(this,'shortage');return null}
@@ -389,7 +393,7 @@ export class Game {
     return null
   }
   advanceWork(dt){
-    let refresh=false
+    let refresh=false,vision=false
     for(const b of this.buildings.values()){
       if(b.cd>0)b.cd=b.cd<=dt+COOLDOWN_EPS?0:b.cd-dt
       if(!b.upgrade)continue
@@ -398,12 +402,16 @@ export class Game {
       delete b.upgrade
       promote(b)
       if(this.lesson==='upgrade'&&b.i===POSTS.gun)changeOrder(this,'ready')
-      if(b.level===TOWER_LIMIT)b.xp=0
-      if(TYPES[b.type].resource)this.revision++
-      else refresh=true
+      if(TYPES[b.type].resource){
+        if(b.level===TOWER_LIMIT)b.xp=0
+        this.revision++
+      }else{
+        refresh=true
+        if(b.type==='beacon')vision=true
+      }
       this.emit('upgrade',{i:b.i,level:b.level,choice:!!choicesFor(b).length})
     }
-    if(refresh)this.updateWorld()
+    if(refresh)this.updateWorld(vision)
   }
   toggle(i) {
     const b=this.buildings.get(i)
@@ -481,11 +489,14 @@ export class Game {
       }
     }
     for(const b of this.plants){
-      if(this.status(b)!=='running') continue
-      const input=TYPES[b.type].input
-      if(input&&!b.loaded){b.buffer-=2;this.stock[input]-=2;b.loaded=true}
-      b.progress+=dt/b.cycle
-      if(b.progress+1e-8>=1) {
+      // A late-game mine can finish more than one batch in a simulation tick.
+      // Recheck stock and the receiving bin before reserving each shipment.
+      const work=dt/b.cycle,parts=Math.ceil(work),input=TYPES[b.type].input
+      for(let j=0;j<parts;j++){
+        if(this.status(b)!=='running')break
+        if(input&&!b.loaded){b.buffer-=2;this.stock[input]-=2;b.loaded=true}
+        b.progress+=work/parts
+        if(b.progress+1e-8<1)continue
         b.progress=Math.max(0,b.progress-1)
         b.loaded=false
         b.done+=b.amount
@@ -859,7 +870,10 @@ export class Game {
       repairs:this.repairs,repairCD:this.repairCD,cleared:this.cleared,sightings:this.sightings,
       cacheSites:this.terrain.flatMap((v,i)=>v==='cache'?[i]:[])}
     for(const key of ['seed','time','wave','hp','phase','endless','kills','stock','enemies','shells','packets','collected','elapsed','spawned','startedWith','lost','eid','strikeCD','nextIn','chain','lastKill','bestStreak','waveStreak']) state[key]=this[key]
-    if(this.teaching)state.guideRead=this.guideRead
+    if(this.teaching){
+      state.guideRead=this.guideRead
+      state.guidePending=this.guidePending
+    }
     if(withCheckpoint)state.checkpoint=this.checkpoint
     return clone(state)
   }
@@ -903,6 +917,11 @@ export class Game {
         }
         if(b.level>1)b.legacyRange=TYPES.beacon.range+(b.level-1)*1.75
         b.level=1
+      }
+      if(!TYPES[b.type].resource){
+        const limit=maxLevelFor(b,s.coreLevel)
+        b.level=Number.isSafeInteger(b.level)?clamp(b.level,1,limit):1
+        if(b.level===limit)delete b.upgrade
       }
       b.maxHp=buildingMaxHp(b.level)
       b.hp=Number.isFinite(b.hp)?clamp(b.hp,0,b.maxHp):b.maxHp

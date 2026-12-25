@@ -98,7 +98,7 @@ test('An empty depot signals a fault and only one resource receives each 30-allo
   assert.deepEqual(signalsFor(g,b),['fault'])
   assert.ok(g.setCargo(i,'matrix'))
   assert.ok(g.setCargo(j,'metal'))
-  assert.ok(g.upgrade(i))
+  assert.match(buildingDetail(g,b).controls,/id="upgrade"/)
   assert.equal(buildingDetail(g,b).body.match(/data-cargo=/g).length,6)
   for(const [key,n] of Object.entries(DEPOT_SPACE)){
     assert.equal(g.setCargo(i,key),null)

@@ -63,8 +63,12 @@ test('old campaigns credit recovered caches and keep the original explored area'
   assert.equal(h.coreLevel,1)
   assert.equal(h.matrices,1)
   assert.ok(h.seen[at(-15,0)])
-  assert.ok(h.upgrade(b.i))
-  assert.ok(rangeOf(h.buildings.get(b.i))>=8)
+  const beacon=h.buildings.get(b.i),oldRange=rangeOf(beacon)
+  assert.ok(oldRange>=8)
+  assert.equal(h.upgrade(b.i),null)
+  h.advanceWork(beacon.upgrade.remaining)
+  assert.equal(rangeOf(beacon),oldRange+.5)
+  assert.ok(h.seen[at(-15,0)])
   assert.equal(h.upgrade(HOME),null)
   assert.equal(Game.from(h.save()).matrices,0)
 })
@@ -102,7 +106,7 @@ test('reactor bonus reaches every warehouse, active line, subsequent constructio
   assert.deepEqual(g.plants.map(b=>b.progress),progress)
   for(const key in cap)assert.equal(g.cap[key],Math.round(cap[key]*1.4),key)
   for(const [j,b] of g.plants.entries())close(b.cycle,cycles[j]/1.01)
-  for(const [j,b] of turrets.entries())close(g.damageOf(b),Math.round(bases[j]*1.01))
+  for(const [j,b] of turrets.entries())close(g.damageOf(b),bases[j]*1.01)
   for(const k of ['ammo','power']){
     close(g.supply()[k].output,before[k].output*1.01)
     close(g.supply()[k].usage,before[k].usage)
@@ -143,7 +147,7 @@ test('relay exploration can spend every matrix on small and large maps, even pas
       assert.equal(g.matrices,0)
       for(const k in start)assert.equal(g.cap[k],Math.round(start[k]*(1+.4*(j+1))))
       const multiplier=1+.01*(j+1)
-      close(g.damageOf(gun),Math.round(damage*multiplier))
+      close(g.damageOf(gun),damage*multiplier)
       for(const [n,b] of g.plants.entries())close(b.cycle,cycles[n]/multiplier)
     }
     if(seed===146)assert.ok(g.coreLevel>15)
@@ -176,14 +180,15 @@ test('a connected crystal mine grants no damage bonus and shells keep their orig
   assert.equal(g.shells[0].dmg,TYPES.mortar.damage)
   assert.equal(g.upgrade(HOME),null)
   assert.equal(g.shells[0].dmg,TYPES.mortar.damage)
-  close(g.damageOf(mortar),Math.round(TYPES.mortar.damage*1.01))
+  close(g.damageOf(mortar),TYPES.mortar.damage*1.01)
   close(g.damageOf(arc),Math.round(expected*1.01))
 })
 
 // Count projectile impacts against the same stationary, unarmored crawler.
 // The time window includes all burst gaps, reloads and shell travel.
-test('actual integer damage and cycle time agree over 120 volleys for every tower',()=>{
-  for(const [type,ticks,count,old] of [['gun',32,3,16],['mortar',56,1,64],['arc',33,1,52],['rail',62,1,154]]){
+test('level-one single-target DPS ratios survive 120 real volleys, including reload gaps',()=>{
+  const dps={}
+  for(const [type,ticks,count,old] of [['gun',32,3,16],['mortar',90,1,64],['arc',33,1,52],['rail',105,1,154]]){
     const g=isolated(),b=add(g,type,-2,0),t=TYPES[type]
     assert.ok(g.damageOf(b)<old)
     g.startWave()
@@ -198,10 +203,18 @@ test('actual integer damage and cycle time agree over 120 volleys for every towe
     assert.equal(g.shells.length,0)
     assert.equal(100000-g.stock[t.resource],b.done*t.consume)
     close(g.supply()[t.resource].usage,b.done*t.consume/(frames*TICK))
-    assert.equal(enemy.max-enemy.hp,b.done*t.damage)
-    for(let level=1;level<=10;level++){
+    dps[type]=(enemy.max-enemy.hp)/(frames*TICK)
+    close(dps[type],b.done*t.damage/(frames*TICK))
+    for(let level=2;level<=10;level++){
       const n=[0,2,4,4+5/3,4+10/3,9,10.25,11.5,12.75,14][level-1]
       close(g.damageOf({...b,level}),Math.round(t.damage*(1+.16*n+.008*n*n)))
     }
   }
+  close(dps.mortar/dps.gun,(54/56)/(13*3/32))
+  close(dps.rail/dps.arc,(70/62)/(42/33))
+  assert.equal(TYPES.rail.damage,70)
+  assert.equal(TYPES.mortar.damage,54)
+  assert.equal(TYPES.rail.range,4.4)
+  assert.equal(TYPES.rail.cycle,3.5)
+  assert.equal(TYPES.mortar.cycle,3)
 })

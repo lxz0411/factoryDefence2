@@ -100,10 +100,9 @@
 .specimen:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#efb9a417 1px,transparent 1px),linear-gradient(90deg,#efb9a417 1px,transparent 1px);background-size:22px 22px;mask-image:radial-gradient(ellipse,black,transparent 80%)}
 .specimen i{position:absolute;width:178px;height:178px;border-radius:50%;border:1px dashed #ff92649c;outline:1px solid #ffae853a;outline-offset:14px}
 .specimen img{height:188px;filter:drop-shadow(0 13px 10px #04020d99)}
-.enemyName,.enemyName span,.enemyFacts,.enemyFacts span,.defenseKey{display:flex;align-items:center;gap:8px}
-.enemyName{justify-content:space-between;margin:19px 0 11px;color:#96b4c9}
+.enemyFacts,.enemyFacts span,.defenseKey{display:flex;align-items:center;gap:8px}
+.enemyName{margin:19px 0 11px}
 .enemyName h2{font:700 24px var(--cn);letter-spacing:2px;color:#fff}
-.enemyName b{font:600 21px var(--font);color:#feaf88}
 .dossier p{font:500 15px/1.7 var(--cn);color:#c5dceb}
 .resistTable{display:grid;gap:6px;margin:16px 0}
 .resistance{display:grid;grid-template-columns:44px 1fr 47px;align-items:center;gap:9px;font:500 15px var(--cn)}

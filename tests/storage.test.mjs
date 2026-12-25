@@ -136,9 +136,8 @@ test('every facility starts at 100 HP and each paid or automatic level preserves
     assert.equal(b.hp,100)
     const panel=buildingDetail(g,b,{}).body
     assert.match(panel,/生命值.*100 \/ 100/)
-    if(TYPES[type].maxLevel!==1)assert.match(panel,/生命值.*→ 110/)
+    assert.match(panel,/生命值.*→ 110/)
     assert.equal(g.hp,1000)
-    if(TYPES[type].maxLevel===1)continue
     b.hp-=32
     assert.equal(g.upgrade(i),null)
     for(let k=0;k<10/TICK&&b.upgrade;k++)g.step()

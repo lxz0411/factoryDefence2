@@ -1,5 +1,6 @@
 import {Game,objective} from './game/sim.js'
-import {Progress,guideKey,needsContact} from './game/progress.js'
+import {Progress,needsContact} from './game/progress.js'
+import {rememberLine,acknowledgeLine} from './guide.js'
 import {titleWorld,frameTitle} from './title.js'
 import {POSTS} from './game/academy.js'
 import {toolKeys,STOCK,ORES,CORE,HOME,R,TYPES,X,Z,TICK,clamp,inside,idOf} from './game/data.js'
@@ -111,6 +112,7 @@ export class Application {
     this.gm=false
     if(!menu)this.inLevels=false
     this.game=game
+    rememberLine(game)
     this.paused=resume&&game.phase==='combat'
     this.acc=0
     this.speed=1
@@ -158,7 +160,7 @@ export class Application {
     this.prefs.dockHidden=false
     this.prefs.paths=true
     const slot=mode==='range'?this.rangeSave:this.academySave
-    const resume=!restart&&slot&&slot.lesson!=='complete'
+    const resume=!restart&&slot&&(slot.lesson!=='complete'||slot.guidePending)
     this.replace(resume?slot:mode==='range'?Game.range():Game.academy(),{resume})
   }
   startPractice(){
@@ -267,6 +269,7 @@ export class Application {
     this.handleEvents()
   }
   setTool(t) {
+    if(this.game.guidePending)return
     if(t==='pipe')return this.command('pipeLayer')
     if(t==='sell'&&!this.game.canDismantle)return
     if(this.game.teaching&&t!=='sell'&&t!==objective(this.game).tool){
@@ -307,7 +310,6 @@ export class Application {
     this.hud.update(true)
   }
   toggleWatch(){
-    if(!this.watch&&this.hud.cue?.hold)return
     this.cancel()
     this.watch=!this.watch
     this.lastMotion=performance.now()
@@ -335,6 +337,7 @@ export class Application {
   }
   handleEvents() {
     if(!this.game.events.length)return
+    rememberLine(this.game)
     const list=this.game.drain()
     this.world.addEffects(list)
     let refund=0,sold=false
@@ -364,14 +367,16 @@ export class Application {
           break
         case 'order':
           this.watch=false
-          this.cancel()
+          // Returning to the surface is a player action, even if the first
+          // delivery has already arrived while the pipes are in view.
+          if(!(this.underground&&this.game.guidePending))this.cancel()
           this.prefs.folded=false
           this.hud.dismissTip()
           this.save()
           this.hud.update(true)
           break
         case 'construction':
-          this.hud.notify('开始升级　·　停机 '+e.duration+' 秒','info',1250)
+          this.hud.notify('开始升级　·　施工 '+e.duration+' 秒','info',1250)
           break
         case 'upgrade':
           if(this.game.teaching){this.save();break}
@@ -717,7 +722,7 @@ export class Application {
       case 'guideAdvance':{
         if(!g.teaching||!h.cue?.advance)break
         if(h.cue.readKey){
-          g.guideRead=h.cue.readKey
+          acknowledgeLine(g,h.cue.readKey)
           this.save()
           break
         }
@@ -804,7 +809,7 @@ export class Application {
       const type=b.dataset.enemy,entry=this.progress.contacts[type]
       if(entry){entry.read=true;this.saveProgress()}
       if(type==='crawler'&&needsContact(this.game)){
-        this.game.guideRead=guideKey(this.game)
+        acknowledgeLine(this.game,'battle:1')
         this.save()
       }
       this.dialog('enemy',type)
@@ -817,7 +822,7 @@ export class Application {
       const skill=SKILLS[b.dataset.info]
       this.hud.notify(skill.name+'　·　'+skill.desc,'info',4000)
     }
-    else if(b.dataset.skill)this.action(()=>this.game.chooseSkill(this.selected,b.dataset.skill))
+    else if(b.dataset.skill&&!this.game.guidePending)this.action(()=>this.game.chooseSkill(this.selected,b.dataset.skill))
     else if(b.dataset.priority)this.action(()=>this.game.setPriority(this.selected,b.dataset.priority))
     else if(b.dataset.stock) {
       if(this.game.teaching)return
@@ -982,7 +987,7 @@ export class Application {
       }
     }else if(!document.hidden&&!this.contextLost){
       const g=this.game
-      const frozen=!!this.modal||this.paused||!!this.hud.cue?.hold
+      const frozen=!!this.modal||this.paused
       if(!this.modal&&(!this.drag||this.cameraDrag))this.pipeCamera.update(dt)
       this.moveCamera(dt)
       if(!frozen){

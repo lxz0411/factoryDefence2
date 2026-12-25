@@ -119,7 +119,7 @@ test('tower levels increase integer damage without increasing radius or firing f
       b.level=lv
       const t=TYPES[b.type]
       assert.equal(t.maxLevel,10)
-      assert.equal(g.damageOf(b),Math.round(t.damage*(1+.16*n+.008*n*n)))
+      assert.equal(g.damageOf(b),lv===1?t.damage:Math.round(t.damage*(1+.16*n+.008*n*n)))
       assert.equal(rangeOf(b),t.range)
       assert.equal(fireRate(b),t.cycle)
     }

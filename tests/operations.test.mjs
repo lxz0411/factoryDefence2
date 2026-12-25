@@ -1,8 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/game/sim.js'
-import {TICK,idOf as at,HOME,TYPES,levelCost} from '../src/game/data.js'
-import {pipePath} from '../src/game/pipes.js'
+import {TICK,idOf as at,HOME,TYPES,levelCost,productionFactor,maxLevelFor,expandCapacity,rangeOf} from '../src/game/data.js'
+import {pipePath,storage} from '../src/game/pipes.js'
+import {buildingDetail} from '../src/layout.js'
 import {upgradeTime} from '../src/game/skills.js'
 import {isolated,onboard,gold,furnace} from './start.mjs'
 
@@ -121,21 +122,22 @@ test('upgrading one branch diverts shipments to its working neighbor',()=>{
   assert.ok(b.loaded)
   assert.ok(g.supply().ammo.capacity>15)
 })
-test('beacons have fixed reach and continue to protect dependent buildings',()=>{
+test('beacons retain coverage during work, reveal tiles on completion and protect dependent buildings',()=>{
   const g=onboard(),a=add(g,at(-7,0),'beacon'),target=at(-12,0)
   add(g,at(-9,-2),'mine')
-  const alloy=g.stock.metal
   assert.ok(g.seen[target])
-  assert.equal(upgradeTime(a),0)
-  assert.ok(g.upgrade(a.i))
-  assert.equal(g.stock.metal,alloy)
-  assert.equal(a.upgrade,undefined)
+  assert.equal(g.seen[at(-14,0)],0)
+  const duration=begin(g,a)
+  step(g,duration-TICK)
+  assert.ok(g.seen[target])
+  assert.equal(g.seen[at(-14,0)],0)
   const h=Game.from(g.save())
-  step(h,10)
+  h.step()
+  assert.equal(h.seen[at(-14,0)],1)
   assert.equal(h.seen[at(-15,0)],0)
   assert.ok(h.seen[target])
   assert.match(h.sell(a.i),/视野/)
-  assert.equal(h.buildings.get(a.i).level,1)
+  assert.equal(h.buildings.get(a.i).level,2)
   assert.ok(h.buildings.has(at(-9,-2)))
 })
 test('unfinished legacy beacon upgrades are refunded only once on migration',()=>{
@@ -150,4 +152,104 @@ test('unfinished legacy beacon upgrades are refunded only once on migration',()=
   assert.equal(h.buildings.get(a.i).spent,TYPES.beacon.cost)
   assert.equal(h.buildings.get(a.i).upgrade,undefined)
   assert.equal(Game.from(h.save()).stock.metal,h.stock.metal)
+})
+
+test('every permanent non-weapon facility follows the core cap, including saved work at level four',()=>{
+  for(const type of ['mine','ammo','foundry','power','depot','wall','beacon']){
+    const g=new Game(),i=type==='mine'?at(-4,3):type==='beacon'?at(-7,0):at(-2,0)
+    const b=add(g,i,type)
+    if(type!=='beacon')add(g,at(-7,0),'beacon')
+    if(type==='depot')assert.equal(g.setCargo(i,'metal'),null)
+    for(let level=1;level<=2;level++){
+      assert.equal(begin(g,b),3*level)
+      step(g,3*level)
+    }
+    const before=g.stock.metal
+    assert.equal(b.level,3)
+    assert.match(g.upgrade(i),/升级核心/)
+    assert.equal(g.stock.metal,before)
+    assert.doesNotMatch(buildingDetail(g,b).controls,/id="upgrade"/)
+    assert.ok(g.collect(at(-7,-4)))
+    assert.equal(g.upgrade(HOME),null)
+    g.credit('metal',g.cap.metal)
+    assert.equal(b.level,3)
+    assert.equal(maxLevelFor(b,g.coreLevel),4)
+    assert.match(buildingDetail(g,b).controls,/升至 Lv.4/)
+    const duration=begin(g,b)
+    assert.equal(duration,9)
+    step(g,2)
+    const h=Game.from(g.save()),copy=h.buildings.get(i)
+    step(h,duration-2)
+    assert.equal(copy.level,4)
+    assert.equal(copy.maxHp,130)
+    assert.match(h.upgrade(i),/升级核心/)
+    assert.match(buildingDetail(h,copy).head,/LV\. 4 \/ 4/)
+    if(type==='beacon')assert.equal(rangeOf(copy),8)
+    if(type==='depot')assert.equal(h.cap.metal,expandCapacity(450+4*120,2))
+    if(TYPES[type].group===0){
+      const base=type==='mine'?.8:2
+      assert.ok(Math.abs(copy.cycle-base/3.58/1.01)<1e-9)
+    }
+  }
+  assert.equal(maxLevelFor({type:'gun'},1),10)
+  assert.equal(maxLevelFor({type:'gun'},12),10)
+  assert.equal(maxLevelFor({type:'charge'},12),1)
+})
+
+test('upgraded ore depots retain goods during work and apply their full level on reassignment',()=>{
+  const g=new Game()
+  const m=add(g,at(-4,3),'mine'),f=add(g,at(-3,3),'ammo'),d=add(g,at(-2,0),'depot')
+  join(g,m.i,f.i)
+  assert.equal(g.setCargo(d.i,'iron'),null)
+  for(let k=0;k<60/TICK;k++)g.factory(TICK)
+  assert.equal(f.buffer,120)
+  begin(g,d)
+  assert.equal(g.cap.iron,120)
+  assert.equal(storage(f),120)
+  step(g,3)
+  assert.equal(g.cap.iron,200)
+  assert.equal(storage(f),200)
+  assert.equal(f.buffer,120)
+  assert.equal(g.setCargo(d.i,'ammo'),null)
+  assert.equal(g.stock.iron,40)
+  assert.equal(g.cap.ammo,120+2*120)
+  assert.equal(g.drain().filter(e=>e.kind==='cargo').at(-1).amount,240)
+  assert.equal(Game.from(g.save()).cap.ammo,360)
+})
+
+test('high-level mines keep their efficiency beyond one shipment per tick without oversubscribing a bin',()=>{
+  assert.deepEqual([1,2,3,4,5].map(productionFactor),[1,1.72,2.65,3.58,4.51])
+  const g=new Game(2393),ore=at(-4,3),factory=at(-3,3)
+  add(g,ore,'mine')
+  add(g,factory,'ammo')
+  join(g,ore,factory)
+  const save=g.save()
+  save.collected=save.cacheSites
+  save.cacheSites=[]
+  save.coreLevel=save.collected.length+1
+  for(const b of save.buildings)b.level=save.coreLevel+2
+  const h=Game.from(save),m=h.buildings.get(ore),f=h.buildings.get(factory)
+  assert.ok(m.cycle>0&&m.cycle<TICK)
+  for(let k=0;k<300;k++)h.factory(TICK)
+  assert.equal(m.done,Math.floor(300*TICK/m.cycle)*2)
+  assert.ok(m.progress>=0&&m.progress<1)
+  assert.equal(m.done,f.buffer+f.incoming)
+  for(let k=0;k<6000;k++)h.factory(TICK)
+  assert.equal(f.buffer,storage(f,h.coreLevel))
+  assert.equal(f.incoming,0)
+  assert.equal(h.stock.iron,h.cap.iron)
+})
+
+test('a damaged facility save cannot exceed the core cap or finish a queued extra level',()=>{
+  const g=new Game(),i=at(-2,0)
+  add(g,i,'ammo')
+  const s=g.save()
+  Object.assign(s.buildings[0],{level:100000,hp:99999,upgrade:{duration:9,remaining:1}})
+  const h=Game.from(s),b=h.buildings.get(i)
+  step(h,2)
+  assert.equal(b.level,3)
+  assert.equal(b.upgrade,undefined)
+  assert.equal(b.maxHp,120)
+  assert.equal(b.hp,120)
+  assert.ok(Number.isFinite(b.cycle))
 })

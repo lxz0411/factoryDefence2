@@ -1,4 +1,4 @@
-import {CORE,NEAR,X,Z,idOf,TOTAL,TYPES,LEVELS,ORES,clamp,expandCapacity} from './data.js'
+import {CORE,NEAR,X,Z,idOf,TOTAL,TYPES,productionFactor,ORES,clamp,expandCapacity} from './data.js'
 
 import {academyPipe} from './academy.js'
 
@@ -141,7 +141,7 @@ export function rebuildPipes(g){
     if(!b.off&&!b.upgrade&&workingReturn&&b.output==='titanium')g.smelting=true
   }
   for(const b of g.plants){
-    b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/LEVELS[b.level-1]/(b.boost?1.25:1)/g.coreMultiplier
+    b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/productionFactor(b.level)/(b.boost?1.25:1)/g.coreMultiplier
   }
   // A disconnected packet can no longer deliver goods. Rebuild reservations
   // so untouched branches continue in flight at exactly the same distance.

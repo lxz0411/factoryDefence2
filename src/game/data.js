@@ -65,18 +65,23 @@ export const TERRAIN = {
 export const CLEARABLE=['ridge','ruins','pool']
 // A depot dedicates its whole volume to one kind of cargo.
 export const DEPOT_SPACE={metal:120,iron:80,crystal:80,titanium:80,ammo:120,power:200}
+// Preserve the original single-target DPS ratios using actual 30 Hz reloads.
+// Burst size and the gun/arc timing did not change, so their factors cancel.
+const MORTAR_CYCLE=3,RAIL_CYCLE=3.5
+const GUN_DAMAGE=13*ticks(1.85)/ticks(MORTAR_CYCLE)
+const ARC_DAMAGE=42*ticks(2.05)/ticks(RAIL_CYCLE)
 export const TYPES = {
   mine: {name:'采矿机', group:0, cost:40, color:'#ffc15d', desc:'放在矿脉上。按 P 铺设地下管线，把矿石送入对应的工厂。', detail:'矿石 → 对应工厂'},
   ammo: {name:'弹药厂', group:0, cost:55, color:'#ff995c', desc:'为机枪塔和榴弹炮制造弹药。缩短原料管线可加快生产。', detail:'2 赤铜矿 → 12 弹药', input:'iron', output:'ammo', amount:12},
   power:{name:'发电站', group:0, cost:55, color:'#69edec', desc:'将蓝晶矿转化为电能，为电弧塔、磁轨炮和轨道打击供电。', detail:'2 蓝晶矿 → 20 电能', input:'crystal', output:'power', amount:20},
-  gun:{name:'机枪塔',group:1,maxLevel:TIERS.at(-1),cost:60,color:'#ffbe6a',desc:'短点射拦截高速目标，适合守住缺口。',detail:'连射 · 实弹',range:3.65,cycle:.86,damage:13,resource:'ammo',consume:1},
-  mortar:{name:'榴弹炮',group:1,maxLevel:TIERS.at(-1),cost:95,color:'#ff8456',desc:'高爆弹覆盖半径 1.65 格，适合轰击弯道上聚集的虫群。',detail:'范围爆破 · 实弹',range:5.4,cycle:1.85,damage:54,resource:'ammo',consume:5},
-  arc:{name:'电弧塔',group:1,maxLevel:TIERS.at(-1),cost:85,color:'#52eafa',desc:'聚焦电弧，精准打击逼近防线的敌人。',detail:'聚焦放电 · 电能',range:3.4,cycle:1.1,damage:42,resource:'power',consume:6},
-  rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'磁轨射束贯穿重甲和整列目标，沿长直道部署效果最佳。',detail:'直线穿透 · 电能',range:6.4,cycle:2.05,damage:70,resource:'power',consume:12},
-  wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。仓位充足时拆除全额返还。',detail:'改变进攻路线',maxLevel:1},
-  beacon:{name:'视野塔',group:2,maxLevel:1,cost:40,color:'#77f1bd',desc:'沿迷雾边缘接力部署，寻找新矿藏、补给箱和虫巢。',detail:'视野半径 6.5 格',range:6.5},
+  gun:{name:'机枪塔',group:1,maxLevel:TIERS.at(-1),cost:60,color:'#ffbe6a',desc:'短点射拦截高速目标，适合守住缺口。',detail:'连射 · 实弹',range:3.65,cycle:.86,damage:GUN_DAMAGE,resource:'ammo',consume:1},
+  mortar:{name:'榴弹炮',group:1,maxLevel:TIERS.at(-1),cost:95,color:'#ff8456',desc:'高爆弹覆盖半径 1.65 格，适合轰击弯道上聚集的虫群。',detail:'范围爆破 · 实弹',range:5.4,cycle:MORTAR_CYCLE,damage:54,resource:'ammo',consume:5},
+  arc:{name:'电弧塔',group:1,maxLevel:TIERS.at(-1),cost:85,color:'#52eafa',desc:'聚焦电弧，精准打击逼近防线的敌人。',detail:'聚焦放电 · 电能',range:3.4,cycle:1.1,damage:ARC_DAMAGE,resource:'power',consume:6},
+  rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'磁轨射束贯穿重甲和整列目标，沿长直道部署效果最佳。',detail:'直线穿透 · 电能',range:4.4,cycle:RAIL_CYCLE,damage:70,resource:'power',consume:12},
+  wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。仓位充足时拆除全额返还。',detail:'改变进攻路线，升级提升生命值'},
+  beacon:{name:'视野塔',group:2,cost:40,color:'#77f1bd',desc:'沿迷雾边缘接力部署，寻找新矿藏、补给箱和虫巢。升级扩大视野。',detail:'初始视野半径 6.5 格',range:6.5},
   foundry:{name:'合金炉',group:0,cost:50,color:'#ffcc65',desc:'熔炼钛金矿。将合金运回核心，供建造与升级使用。',detail:'2 钛金矿 → 3 合金',input:'titanium',output:'metal',amount:3},
-  depot:{name:'扩展仓库',group:2,maxLevel:1,cost:30,color:'#8bffd5',desc:'建成后选择一种物资扩容。仓库可以叠加，容量随核心等级提升。',detail:'专用仓位 · 可调整物资'},
+  depot:{name:'扩展仓库',group:2,cost:30,color:'#8bffd5',desc:'建成后选择一种物资扩容。仓库可以叠加，容量随仓库和核心等级提升。',detail:'专用仓位 · 可调整物资'},
   charge:{name:'爆破单元',group:2,maxLevel:1,cost:80,color:'#ff9655',desc:'选中一格岩石、旧城残骸或腐蚀池，清理地表并腾出一块空地。',detail:'一次性 · 不损伤地下管线'}
 }
 export const ORDER = Object.keys(TYPES)
@@ -89,14 +94,19 @@ export const PRIORITIES={
   pack:['密集','优先瞄准身边敌人最多的目标']
 }
 export const CHAIN_TIME=.85
-export const LEVELS = [1,1.72,2.65]
+export const facilityLimit=coreLevel=>coreLevel+2
+export const maxLevelFor=(b,coreLevel)=>TYPES[b.type].maxLevel??facilityLimit(coreLevel)
+// Preserve the original 1×, 1.72×, 2.65× outputs, then keep the last increment.
+export const productionFactor=level=>level===1?1:(172+93*(level-2))/100
 export function levelCost(b){
   const t=TYPES[b.type]
-  const factor=t.resource ? .15+.025*towerSteps(b.level) : b.level===1 ? .85 : 1.3
+  const factor=t.resource ? .15+.025*towerSteps(b.level) : (85+45*(b.level-1))/100
   return Math.ceil(t.cost*factor/5)*5
 }
 export const radius = type => TYPES[type]?.range??0
-export const rangeOf = b => b.legacyRange??(radius(b.type)+(has(b,'optic')?2:0))
+export const rangeOf = b => b.type==='beacon'
+  ? (b.legacyRange??radius('beacon'))+.5*((b.level??1)-1)
+  : radius(b.type)+(has(b,'optic')?2:0)
 export function fireRate(b){
   return TYPES[b.type].cycle*intervalScale(b)
 }

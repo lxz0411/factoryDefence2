@@ -112,7 +112,7 @@ export function fillTitle(app){
   if(app.inLevels)sectors.forEach(([id,no,name],i)=>{
     const el=by(id),g=saves[i],open=p.allowed(STAGES[i]),cleared=p.cleared>i
     const current=i===next
-    const resume=g&&g.lesson!=='complete'
+    const resume=g&&(g.lesson!=='complete'||g.guidePending)
     const hint=open?(i===2?(g?'继续战役':'进入第一关'):resume?'继续教学':cleared?'重玩教学关':'开始教学'):'需通过'+sectors[i-1][2]
     const img=el.querySelector('img')
     if(!img.hasAttribute('src'))img.src=backdrop[i]??=landscape(i)

@@ -78,9 +78,10 @@ test('all guns need their own processed resource, and have a non-zero cooldown',
     assert.equal(b.done,1)
   }
 })
-test('first chain can see off first wave, consumes 36 rounds and awards alloy',()=>{
+test('first ammo line supplies two guns, spends 60 rounds and clears the first wave',()=>{
   const g=isolated()
   first(g)
+  build(g,'gun',-3,1)
   tick(g,10)
   const before=g.stock.metal
   const early=Math.floor(g.nextIn*50/60)
@@ -88,7 +89,7 @@ test('first chain can see off first wave, consumes 36 rounds and awards alloy',(
   assert.equal(g.startWave(),false)
   tick(g,32)
   assert.equal(g.kills,12)
-  assert.equal(g.buildings.get(idOf(-2,1)).done,36)
+  assert.equal(g.guns.reduce((n,b)=>n+b.done,0),60)
   assert.equal(g.hp,1000)
   assert.equal(g.phase,'prep')
   assert.equal(g.stock.metal,before+early+12*BUGS.crawler.reward+72)

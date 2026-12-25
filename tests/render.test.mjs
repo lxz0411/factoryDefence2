@@ -232,3 +232,36 @@ test('the buried grid can be picked at depth, and both ends of a lift are clicka
     }
   }
 })
+
+test('crossing routes retain both exits, and a shared path has only one layer of arrows and pulses',()=>{
+  const at=idOf
+  const west=[at(-2,0),at(-1,0),at(0,0),at(1,0),at(2,0)]
+  const north=[at(0,-2),at(0,-1),at(0,0),at(0,1),at(0,2)]
+  const join=[at(0,-2),at(0,-1),...west.slice(2)]
+  const seen=new Uint8Array(TOTAL).fill(1)
+  function render(routes,t,preview=false){
+    const segments=[],effects=[]
+    const under={
+      flat(){},
+      line(a,b,width,color){
+        if(color===0x7f0923)segments.push([a[0],a[2],b[0],b[2]].join(','))
+        else effects.push([a,b,width])
+      }
+    }
+    const light={line(...args){effects.push(args)},glow(...args){effects.push(args)},flat(){},ring(){}}
+    const w={routes:preview?[west]:routes,onScreen:()=>true,scale:75}
+    paintInvasion({under,light},w,{seen,phase:'prep'},t,preview?{routes,detour:1}:null)
+    return {segments:segments.sort(),effects}
+  }
+  const expected=[...render([west],0).segments,...render([north],0).segments].sort()
+  for(const paths of [[west,north],[north,west]]){
+    assert.deepEqual(render(paths,.1).segments,expected)
+    assert.deepEqual(render(paths,.2,true).segments,expected)
+  }
+  const fork=render([west,join],.32).segments
+  assert.equal(fork.length,6)
+  assert.equal(new Set(fork).size,6)
+  for(const t of [0,.37,.86,1.1,1.7,2.15]){
+    assert.deepEqual(render([west,west],t),render([west],t))
+  }
+})

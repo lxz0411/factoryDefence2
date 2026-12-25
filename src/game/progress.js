@@ -49,5 +49,6 @@ export class Progress {
 
 export const guideKey=g=>g.lesson+':'+g.wave
 export function needsContact(g){
-  return g.mode==='range'&&g.lesson==='battle'&&g.wave===1&&!!g.sightings.crawler&&g.guideRead!==guideKey(g)
+  return g.mode==='range'&&g.wave===1&&!!g.sightings.crawler&&g.guideRead!=='battle:1'&&
+    (g.lesson==='battle'||g.guidePending==='battle:1')
 }

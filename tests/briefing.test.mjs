@@ -232,7 +232,7 @@ test('the first raid gives only a bearing. Real beacon coverage reveals the nest
   const path=g.routes()
   const [first]=invasionTracks(path,g.seen)
   assert.equal(first.origin,false)
-  assert.equal(first.approach.tag,'北')
+  assert.equal(first.approach.point(-1)[2],Z(first.run[0])-1)
   assert.ok(first.approach.length<first.offset)
   assert.ok(first.run.every(i=>g.seen[i]))
   const fog=g.seen.slice()

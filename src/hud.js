@@ -6,7 +6,6 @@ import {Signals} from './signals.js'
 import {layout,toolTip,buildingDetail,statusText,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal,strikePrice} from './layout.js'
 import {manual,settingsScreen,resultScreen,newScreen} from './dialog.js'
 import {radar} from './radar.js'
-import {invasionTracks} from './view/invasion.js'
 import {icon,stockIcon} from './icons.js'
 import {objective} from './game/sim.js'
 import {choicesFor} from './game/skills.js'
@@ -20,6 +19,7 @@ const html=(id,v)=>{const n=byId(id);if(n.dataset.rendered===v)return;n.dataset.
 const hide=(id,value)=>{byId(id).hidden=!!value}
 const flag=(id,cls,value)=>byId(id).classList.toggle(cls,!!value)
 const iconForNotice={warn:'warning',success:'check',info:'info'}
+const healthFraction=e=>clamp(e.hp/e.max,0,1)
 const remaining=g=>Math.max(0,Math.ceil(g.nextIn-1e-7))
 export class HUD{
   constructor(app){
@@ -30,17 +30,8 @@ export class HUD{
     this.marks=[]
     this.signals=new Signals(byId('worldNotes'))
     this.bars=[]
+    this.firstSeen=new WeakMap()
     this.previous={}
-    // Record pane sizes when they change instead of synchronously measuring
-    // the DOM during every frame of camera rotation.
-    this.panes={}
-    this.observer=new ResizeObserver(entries=>{
-      for(const {target} of entries){
-        this.panes[target.id]={left:target.offsetLeft,top:target.offsetTop,
-          right:target.offsetLeft+target.offsetWidth,bottom:target.offsetTop+target.offsetHeight}
-      }
-    })
-    for(const id of ['mission','threat','inspect'])this.observer.observe(byId(id))
     this.tooltip=null
     this.resize()
   }
@@ -132,8 +123,9 @@ export class HUD{
       this.stocks(g)
       this.wave(g)
       const tutorial=g.teaching
-      const goal=tutorial?objective(g):{}
+      let goal=tutorial?objective(g):{}
       this.cue=guideCue(a,goal)
+      if(g.guidePending)goal={title:this.cue?.title??goal.title}
       hide('mission',!this.cue&&!a.training)
       hide('passStatus',!tutorial)
       if(tutorial){
@@ -264,7 +256,7 @@ export class HUD{
     const boss=g.phase==='combat'&&g.plan.mix.boss&&g.enemies.find(e=>e.type==='boss'&&e.hp>0)
     const bar=byId('bossBar')
     if(boss){
-      const hp=Math.ceil(boss.hp),ratio=boss.hp/boss.max
+      const hp=Math.ceil(boss.hp),ratio=healthFraction(boss)
       const gate=NESTS.find(n=>n.i===boss.gate)
       txt('bossBearing',(gate?gate.dir+'侧':'')+(g.visible(boss)?'':' · 雾区'))
       txt('bossHealth',hp+' / '+boss.max)
@@ -298,7 +290,7 @@ export class HUD{
     hide('waveProgress',!combat)
     if(combat){
       const left=plan.count-g.spawned+g.enemies.length
-      byId('waveFill').style.width=(100-100*left/plan.count)+'%'
+      byId('waveFill').style.width=100*left/plan.count+'%'
       txt('waveStatus','剩余敌人　'+left+' / '+plan.count)
     }
   }
@@ -345,6 +337,7 @@ export class HUD{
     el.classList.toggle('corePanel',i===HOME)
     const inspected=g.buildings.get(i)
     const tower=!!TYPES[inspected?.type]?.resource
+    if(g.guidePending&&tower&&choicesFor(inspected).length)el.hidden=true
     el.classList.toggle('tower',tower)
     el.classList.toggle('choosing',tower&&!!choicesFor(inspected).length)
     if(el.matches(':active')||el.querySelector(':active'))return
@@ -386,30 +379,16 @@ export class HUD{
     const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:103,h:47}]
     this.signals.place(this,g,w,a,occupied)
     let num=0
-    const pin=(i,y,label,color,warn=false,bearing=null)=>{
-      const x=bearing?bearing[0]:X(i),z=bearing?bearing[2]:Z(i)
+    const pin=(i,y,label,color,warn=false)=>{
+      const x=X(i),z=Z(i)
       if(!w.onScreen(x,z,1))return
       const point=w.project(x,y,z)
       if(point.x<0||point.x>w.width)return
       const half=16+label.length*6.5
       const px=clamp(point.x/this.scale,half+3,this.width-half-3)
-      const base=point.y/this.scale-13-(bearing?0:Math.max(0,.61-y*w.up.y)*w.scale/this.scale)
+      const base=point.y/this.scale-13-Math.max(0,.61-y*w.up.y)*w.scale/this.scale
       let py=base
       const nav=this.width<770?158:99
-      if(bearing){
-        // Fog labels have no map pin. Slide them clear of the HUD while
-        // keeping their dashed bearing fixed to the grid.
-        if(base<0||base>this.height)return
-        py=Math.max(nav+18,py)
-        for(const id of ['mission','threat','inspect']){
-          const rect=this.panes[id]
-          if(!rect||byId(id).hidden||id==='mission'&&g.teaching)continue
-          if(px+half>rect.left-5&&px-half<rect.right+5&&py>rect.top-4&&py-27<rect.bottom+4){
-            py=rect.bottom+36
-          }
-        }
-        if(py-base>175||py>this.height-210)return
-      }
       for(let k=0;k<3;k++){
         const overlap=occupied.find(o=>Math.abs(o.x-px)<o.half+half+4&&py>o.y-o.h-3&&py-26<o.y+3)
         if(!overlap)break
@@ -424,7 +403,7 @@ export class HUD{
         this.marks.push(el)
       }
       num++
-      const cls='pin'+(bearing?' bearing':warn?' warn':'')
+      const cls='pin'+(warn?' warn':'')
       if(el.className!==cls)el.className=cls
       if(el.textContent!==label)el.textContent=label
       el.style.setProperty('--pin',color)
@@ -436,13 +415,6 @@ export class HUD{
     }
     for(const b of g.buildings.values()){
       if(b.upgrade&&g.seen[b.i])pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
-    }
-    if(!g.teaching&&!a.underground&&!g.ended&&a.panel!=='inventory'&&a.prefs.paths&&w.routes?.length){
-      for(const {approach} of invasionTracks(a.preview?.routes||w.routes,g.seen)){
-        if(!approach?.tag)continue
-        const p=approach.point(-Math.min(1.26,approach.length*.6))
-        pin(null,.33,approach.tag+'侧雾区 · 虫巢未定位','#ff705a',false,p)
-      }
     }
     if(a.underground){
       for(const b of g.plants){
@@ -470,7 +442,13 @@ export class HUD{
     for(let j=num;j<this.marks.length;j++)this.marks[j].hidden=true
     let m=0
     for(const e of g.enemies){
-      if((e.hp>=e.max&&e.type!=='queen'&&e.type!=='boss')||!g.visible(e)||!w.onScreen(e.x,e.z))continue
+      if(!g.visible(e)||!w.onScreen(e.x,e.z))continue
+      // Show full bars on arrival. In large swarms, keep the field readable
+      // by dropping undamaged ordinary units after their first visible second.
+      if(!g.teaching&&e.hp>=e.max&&e.type!=='queen'&&e.type!=='boss'){
+        if(!this.firstSeen.has(e))this.firstSeen.set(e,g.time)
+        if(g.time-this.firstSeen.get(e)>1)continue
+      }
       let bar=this.bars[m]
       if(!bar){
         bar=document.createElement('div')
@@ -481,7 +459,9 @@ export class HUD{
       m++
       bar.className='mobHP'+(e.type==='queen'?' elite':e.type==='boss'?' boss':'')
       at(bar,e.x,(e.type==='boss'?.79:.536)*BUGS[e.type].size,e.z,4)
-      bar.firstChild.style.width=100*e.hp/e.max+'%'
+      // Bars are pooled across enemies and waves. Replace the fill on the
+      // same frame as the position, without animating from the previous owner.
+      bar.firstChild.style.width=100*healthFraction(e)+'%'
     }
     for(let j=m;j<this.bars.length;j++)this.bars[j].hidden=true
   }

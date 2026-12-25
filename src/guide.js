@@ -1,8 +1,31 @@
 import {HOME,TYPES,X,Z,clamp,levelCost} from './game/data.js'
 import {POSTS,GATE} from './game/academy.js'
-import {guideKey,needsContact} from './game/progress.js'
+import {guideKey} from './game/progress.js'
 import {objective} from './game/sim.js'
 import {PIPE_PLANE} from './view/transport.js'
+
+// A delivery, refit or wave can finish while its commentary is still being
+// read. Only the following player order needs to wait. Store one stable ID,
+// not the translated text, so a reload can render the same line again.
+function liveLine(g){
+  if(g.guideRead===guideKey(g))return null
+  if(g.lesson==='battle'){
+    const type=['','crawler','brute','swift'][g.wave]
+    return g.mode==='academy'||g.sightings[type]?guideKey(g):null
+  }
+  if(g.guns[0]?.upgrade)return guideKey(g)
+  if(['opening','munitions','energy','alloy'].includes(g.lesson)&&!objective(g).tool)return guideKey(g)
+  return null
+}
+export function rememberLine(g){
+  if(g.teaching)g.guidePending??=liveLine(g)
+}
+export function acknowledgeLine(g,key){
+  if(!key||key!==g.guidePending)return false
+  g.guideRead=key
+  g.guidePending=null
+  return true
+}
 
 // The order follows the machines, their real ports and their delivered
 // inventory. Screens and cancelled tools never advance the lesson.
@@ -10,18 +33,35 @@ export function guideCue(a,goal=objective(a.game)){
   const g=a.game
   if(!g.teaching)return null
   const cue=(target,caption,text,advance=false,alert=false)=>({target,caption,text,advance,alert})
-  // The simulation itself would advance these lines (delivery, upgrade,
-  // battle). Hold it until the player acknowledges the line, once per step.
-  const readKey=guideKey(g)
-  const wait=(text,alert=false)=>g.guideRead===readKey?null:{...cue(null,'',text,true,alert),hold:true,readKey}
+  const readKey=g.guidePending??liveLine(g)
+  const note=(title,text,alert=false)=>({...cue(null,'',text,true,alert),title,readKey})
   const b=g.guns[0],at=goal.at
   const range=g.mode==='range',iron=g.lesson==='opening'||g.lesson==='munitions'
   const wall=g.lesson==='gaps'
   const plant=iron?'弹药厂':range?'发电站':'合金炉',ore=iron?'赤铜矿':range?'蓝晶矿':'钛金矿'
   const combat=['ready','detour','last'].includes(g.lesson)
-  if(a.underground&&goal.tool!=='pipe')return {...cue('surface','返回地表','管线接通了。点「返回地表」，我们去看看生产线的运转情况。'),hold:true}
-  if(a.paused&&(combat||g.lesson==='battle'||b?.upgrade||(!goal.tool&&(iron||g.lesson==='alloy'||g.lesson==='energy'))))
+  if(a.underground&&goal.tool!=='pipe')return cue('surface','返回地表','管线接通了。点「返回地表」，我们去看看生产线的运转情况。')
+  const timed=g.lesson==='battle'||b?.upgrade||(!goal.tool&&(iron||g.lesson==='alloy'||g.lesson==='energy'))
+  if(a.paused&&(combat||timed))
     return cue('pauseNote','恢复行动','时间已暂停。点「战术暂停」继续，生产、施工和战斗也会随之恢复。')
+  if(readKey){
+    const [lesson,wave]=readKey.split(':')
+    if(lesson==='opening'||lesson==='munitions')return note('等待弹药入库','赤铜矿送往弹药厂后，第一批弹药会沿「回传管线」进入核心，供炮塔使用。')
+    if(lesson==='alloy')return note('合金冶炼中','合金炉开工了。每批「2 份钛金矿」能炼成 3 合金。攒够 '+levelCost(b)+' 合金，就能升级机枪塔。')
+    if(lesson==='energy')return note('等待电能入库','蓝晶矿送到发电站后，首批「电能」会沿管线回到核心，给电弧塔供电。')
+    if(lesson==='upgrade'||lesson==='elite')return note('机枪塔施工中','升级期间机枪塔会「暂停射击」，尽量把施工安排在两波敌人之间。')
+    if(lesson==='battle'&&range){
+      if(wave==='1')return {...cue('contacts','查看敌人情报','点右侧带「红色叹号」的噬铁虫头像，查看它的特性和抗性。'),title:'迎击先锋',readKey}
+      if(wave==='2')return note('击穿重甲','厚甲能挡住子弹，电弧却能直击甲壳之下。银盾越多，换用「法术火力」就越有效。')
+      return note('交叉火力','疾行兽有「三面蓝盾」。满血时它能扛住一发磁轨炮，榴弹却能一炮打掉一群！')
+    }
+    if(lesson==='battle'){
+      if(wave==='1')return note('扼守直道','它们沿着「直道」逼近。敌人一旦进入射程，机枪塔就会自动开火。')
+      if(wave==='2')return note('迂回拦截','虫群被迫穿过整条岩廊。它们绕路的这段时间，机枪塔可以多打好几轮。')
+      return note('迎战巢母','「巢母」现身了！它的甲壳能抵挡部分子弹。看看新装上的特化能发挥多大作用。',true)
+    }
+  }
+  if(timed)return null
   if(range){
     switch(g.lesson){
       case 'ready':return cue(null,'','第一队是没有抗性的「噬铁虫」。观察机枪塔的短点射，看看它们能跑多远。',true)
@@ -29,33 +69,19 @@ export function guideCue(a,goal=objective(a.game)){
       case 'detour':return cue(null,'','电弧塔已接入电网。重甲虫的「法抗为零」，这次让它们尝尝放电的滋味！',true)
       case 'types':return cue(null,'','记住这两组搭配。「机枪塔、榴弹炮」消耗弹药，造成物理伤害。「电弧塔、磁轨炮」消耗电能，造成法术伤害。',true)
       case 'last':return cue(null,'','银盾挡实弹，蓝盾挡法术。让榴弹覆盖成群的疾行兽，再用磁轨炮贯穿重甲虫。指挥官，准备迎敌！',true,true)
-      case 'battle':
-        if(g.wave===1)return needsContact(g)?{...cue('contacts','查看敌人情报','先锋靠近了！点右侧带「红色叹号」的噬铁虫头像，查看它的生命和抗性。'),hold:true,readKey}:null
-        if(g.wave===2)return g.sightings.brute?wait('看，子弹被厚甲挡住了，电弧却能直击甲壳之下。银盾越多，换用「法术火力」就越有效。'):null
-        return g.sightings.swift?wait('看疾行兽身上的「三面蓝盾」。满血时它能扛住一发磁轨炮，榴弹却能一炮打掉一群！'):null
       case 'complete':return cue(null,'','峡谷守住了！两次训练都已完成。指挥官，您可以前往「灰烬盆地」接管防线了。',true)
-      case 'energy':if(!goal.tool)return wait('蓝晶矿正在送往发电站。等首批「电能」沿管线回到核心，我们就能给电弧塔供电。')
     }
-  }
-  if(g.lesson==='battle'){
-    return wait([
-      '',
-      '它们正沿着「直道」逼近。看，敌人一旦进入射程，机枪塔就会自动开火。',
-      '虫群被迫穿过整条岩廊。它们绕路的这段时间，机枪塔可以多打好几轮。',
-      '「巢母」现身了！它的甲壳能抵挡部分子弹。看看新装上的特化能发挥多大作用。'
-    ][g.wave],g.wave===3)
   }
   if(g.lesson==='supply')return cue('stock-ammo','核心弹药库','第一批弹药入库了！核心会把「弹药」自动分配给所有使用实弹的防御塔。现在来检查机枪塔的升级费用。',true)
   if(g.lesson==='shortage')return cue('stock-metal','合金不足','升级要「'+levelCost(b)+' 合金」，仓库只剩 '+g.stock.metal+'。我调来了一批建材，刚好够建矿机和合金炉。我们自己炼合金。',true)
   if(g.lesson==='forged')return cue('stock-metal','合金入库','有合金了！「建造设施和防御塔、升级设备、修复核心」都要用到它。现在可以给机枪塔升级了。',true)
   if(['estimate','upgrade','elite'].includes(g.lesson)){
     const elite=g.lesson==='elite',estimate=g.lesson==='estimate'
-    if(b.upgrade)return wait('机枪塔正在施工。升级期间它会「暂停射击」，尽量把施工安排在两波敌人之间。')
     if(a.selected!==POSTS.gun)return cue(POSTS.gun,'选中机枪塔',estimate
       ?'点一下刚才建好的「机枪塔」，在设备面板里查看升级费用。'
       :elite?'最后一波发现高威胁目标，精英「巢母」！点选机枪塔，'+(b.level===3?'给它装上特化。':'升到 3 级，解锁第一次特化。')
       :'点选「机枪塔」，用刚炼好的合金加强火力。',null,elite)
-    if(b.level===3)return cue('skillOptions','选择一项特化','两种特化都能迎战巢母。「五连速射」增加每轮弹数，「钨芯穿甲」缩短射击间隔。选一项装上吧。')
+    if(b.level===3)return cue('skillOptions','选择一项特化','两种特化都能迎战巢母。「五连速射」增加每轮弹数，「钢化弹链」缩短射击间隔。选一项装上吧。')
     return cue('upgrade','升级机枪塔',estimate
       ?'点一下底部的「升至 Lv.2」，看看我们还缺多少材料。'
       :'点击「升至 Lv.'+(b.level+1)+'」。升级会占用施工时间，完工后才能开火。')
@@ -69,8 +95,6 @@ export function guideCue(a,goal=objective(a.game)){
   if(g.lesson==='detour')return cue(null,'','两处缺口都堵住了！路线从「12 格」延长到「'+g.field[GATE.i]+' 格」。虫群要绕过两排岩石，我们有更充足的时间开火了。',true)
   if(g.lesson==='last')return cue(null,'','特化已就绪！北部虫巢传来一阵强烈的震动。指挥官，准备迎战最后一波！',true,true)
   if(g.lesson==='complete')return cue(null,'','巢母已被击退，北隘安全了！指挥官，今天的基础训练到此结束。',true)
-  if(!goal.tool)return wait(iron?'赤铜矿正送往弹药厂。等第一批弹药沿着「回传管线」进入核心，炮塔就有弹药可用了。'
-    :'合金炉开工了。每批「2 份钛金矿」能炼成 3 合金。等仓库攒够 '+levelCost(b)+' 合金，我们就去升级。')
   if(a.prefs.dockHidden&&a.tool!==goal.tool&&!a.underground)return cue('dockToggle','展开设施','点「展开设施」，我把接下来要用的设备标出来了。')
   if(goal.tool==='pipe'){
     if(!a.underground)return cue('pipeLayer','地下管线','选择「地下管线」，把'+ore+'从采矿机送到'+plant+'，再把成品送进核心。')

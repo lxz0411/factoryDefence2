@@ -208,13 +208,13 @@ export class World{
     for(const id of Object.keys(ownerOf)){
       this.rotating('mod-'+id,g=>moduleArt(g,id))
     }
-    this.staticBatch('scaffold',scaffold,256,false)
+    this.staticBatch('scaffold',scaffold,SIZE*SIZE,false)
     for(let j=2;j<=TYPES.arc.maxLevel;j++){
       this.staticBatch('grade'+j,g=>gradeBand(g,j),580,false)
     }
     this.wallPlan=new Batch(this.scene,this.unitArt.wall.base,this.ghost,SIZE*SIZE)
     for(const lv of [2,3]){
-      this.staticBatch('level'+lv,g=>upgradeRing(g,lv),580,false)
+      this.staticBatch('level'+lv,g=>upgradeRing(g,lv),SIZE*SIZE,false)
     }
   }
   createThumbs(){
@@ -539,7 +539,9 @@ export class World{
       if(b.type==='depot'&&b.cargo)this.staticBatch('cargo-'+b.cargo,k=>depotCargo(k,b.cargo),SIZE*SIZE).selectable(b.i,x,0,z)
       if(b.upgrade)this.statics.get('scaffold').add(x,0,z)
       if(b.level>1){
-        const grade=TYPES[b.type].resource?'grade'+b.level:'level'+b.level
+        // The facility ring fits up to three lights. Higher levels retain
+        // the full ring; the inspector shows the exact core-dependent level.
+        const grade=TYPES[b.type].resource?'grade'+b.level:'level'+Math.min(3,b.level)
         this.statics.get(grade).add(x,0,z)
       }
       if(spec.top)this.animatedSites.push({b,spec,x,z,head:this.dynamic.get(key+'-top'),

@@ -1,6 +1,6 @@
 import {buildingMaxHp} from './game/sim.js'
 import {armorLine} from './foes.js'
-import {toolKeys,DEPOT_SPACE,expandCapacity} from './game/data.js'
+import {toolKeys,DEPOT_SPACE,expandCapacity,maxLevelFor,facilityLimit,productionFactor} from './game/data.js'
 import {titleScreen} from './title.js'
 import {canRefit} from './game/academy.js'
 import {officer} from './officer.js'
@@ -219,7 +219,7 @@ export function statusText(g,b,st=g.status(b)){
   return {
     unassigned:'未指定物资',
     unlinked:'未接通'+(TYPES[processor[b.output]]?.name||'工厂'),return:'缺少回传管线',
-    off:'手动停机',upgrading:'升级停机',waiting:'下游工厂升级中',running:'生产中',
+    off:'手动停机',upgrading:t.group===2?'升级施工':'升级停机',waiting:'下游工厂升级中',running:'生产中',
     full:t.input?'核心'+STOCK[b.output].name+'仓空间不足':'工厂原料仓已满',starved:'等待'+(t.input?STOCK[t.input].name:'原料'),
     empty:t.resource==='ammo'?'缺少弹药':'电能不足',cool:'冷却中',ready:'已就绪',online:'运作中'
   }[st]
@@ -227,22 +227,23 @@ export function statusText(g,b,st=g.status(b)){
 function statusLine(g,b,note){
   const t=TYPES[b.type],st=g.status(b)
   const time=b.upgrade?.remaining??upgradeTime(b)
-  const canWork=b.level<(t.maxLevel||3)&&!choicesFor(b).length
+  const canWork=b.level<maxLevelFor(b,g.coreLevel)&&!choicesFor(b).length
   const crosses=canWork&&g.nextIn!=null&&g.phase==='prep'&&time>g.nextIn+.001
-  if(crosses)note=(b.upgrade?'开战后还需停机 ':'现在升级将跨波 ')+Math.ceil(time-g.nextIn-1e-7)+' 秒'
+  if(crosses)note=(b.upgrade?'开战后还需施工 ':'现在升级将跨波 ')+Math.ceil(time-g.nextIn-1e-7)+' 秒'
   const cls=st==='off'||faults.has(st)?'warn':st==='upgrading'?'work':''
   return `<div class="status ${cls}">${statusText(g,b)}<small class="${crosses?'overlapWarning':''}">${note}</small></div>`
 }
 function controlsFor(g,b){
   const t=TYPES[b.type],work=b.upgrade,training=g.teaching
   const canToggle=t.group!==2&&!training
-  const cost=levelCost(b),choices=choicesFor(b).length>0,maxed=b.level>=(t.maxLevel||3)
-  const hint=t.resource?'施工期间停止射击，可跨波次继续':'施工期间暂停生产，保留加工进度和库存'
+  const cost=levelCost(b),choices=choicesFor(b).length>0,maxed=b.level>=maxLevelFor(b,g.coreLevel)
+  const hint=t.resource?'施工期间停止射击，可跨波次继续':t.group===2?'施工期间保留当前功能，完工后升级生效':'施工期间暂停生产，保留加工进度和库存'
   let upgrade=''
   if(work)upgrade=`<div id="upgradeProgress" role="timer"><b>施工中　Lv.${b.level} → ${b.level+1}</b><span>${(Math.ceil(work.remaining*10)/10).toFixed(1)} 秒</span>
     <div class="progress"><i style="width:${100*(1-work.remaining/work.duration)}%"></i></div></div>`
-  else if(!choices&&!maxed&&(!training||canRefit(g,b.i)))upgrade=`<button class="lightButton ${g.stock.metal<cost?'unaffordable':''}" id="upgrade" data-hint="${hint}" data-key="U">${icon('upgrade')} 升至 Lv.${b.level+1}<span>停机 ${upgradeTime(b)} 秒</span>${metal(cost)}</button>`
+  else if(!choices&&!maxed&&(!training||canRefit(g,b.i)))upgrade=`<button class="lightButton ${g.stock.metal<cost?'unaffordable':''}" id="upgrade" data-hint="${hint}" data-key="U">${icon('upgrade')} 升至 Lv.${b.level+1}<span>${t.group===2?'施工':'停机'} ${upgradeTime(b)} 秒</span>${metal(cost)}</button>`
   else if(maxed&&!choices&&t.resource)upgrade=`<div class="master">${icon('check')} 已满级 · 3 项特化已激活</div>`
+  else if(maxed&&!t.resource&&!training)upgrade='<div class="master">升级核心可提高设施等级上限</div>'
   if(training)return upgrade
   return upgrade+`<div class="bActions">
     ${canToggle?`<button id="switchB" ${work?'disabled':''}>${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>`:''}
@@ -277,7 +278,9 @@ function gunControl(g,b,thumbs){
 export function buildingDetail(g,b,thumbs) {
   const t=TYPES[b.type]
   if(t.resource)return gunControl(g,b,thumbs)
-  let stats=healthLine(b,t.group===0&&b.level<3)
+  const limit=maxLevelFor(b,g.coreLevel),preview=b.level<limit&&!g.teaching
+  const next=value=>preview?' <em>→ '+value+'</em>':''
+  let stats=healthLine(b,preview)
   if(t.group===0){
     stats+=row('单次产出',stockIcon(b.output)+b.amount+' '+STOCK[b.output].name)
     if(t.input){
@@ -288,22 +291,27 @@ export function buildingDetail(g,b,thumbs) {
         stats+=`<div class="spaceHint">下一批还需腾出 ${need} 格仓位</div>`
       }
     }
+    stats+=row('等级效率',productionFactor(b.level)+' 倍'+next(productionFactor(b.level+1)+' 倍'))
     stats+=row('生产周期',b.cycle.toFixed(2)+' 秒')+row('每分钟产量',Math.round(b.amount*60/b.cycle))
     const destination=t.input?'核心基地':TYPES[processor[b.output]].name
     stats+=row('运输终点',destination+' · '+(!b.route.length?'待铺管':b.routes.length>1?b.routes.length+' 座':(b.route.length-1)+' 段'))
     if(t.input)stats+=row('短线加速',b.boost?'已激活 +25%':'原料管线需 ≤ 3 段')
     stats+=`<div class="progress"><i style="width:${Math.floor(b.progress*100)}%"></i></div>`
   }else if(b.type==='beacon'){
-    stats+=row('视野半径',rangeOf(b)+' 格')+row('已发现虫巢',g.known.size+' / '+g.nests.length)
+    stats+=row('视野半径',rangeOf(b)+' 格'+next(rangeOf({...b,level:b.level+1})+' 格'))+row('已发现虫巢',g.known.size+' / '+g.nests.length)
   }else if(b.type==='depot'){
     stats+=`<div class="cargoTitle">${b.cargo?'当前储存 · '+STOCK[b.cargo].name:'选择扩容物资'}</div>
       <div class="cargoOptions">${Object.entries(DEPOT_SPACE).map(([key,n])=>`<button data-cargo="${key}" aria-pressed="${key===b.cargo}" style="--cargo:${STOCK[key].color}">
-        ${stockIcon(key)}<span>${STOCK[key].name}<b>+${expandCapacity(n,g.coreLevel)}</b></span></button>`).join('')}</div>`
-    if(b.cargo)stats+=row(STOCK[b.cargo].name+'库存',Math.floor(g.stock[b.cargo])+' / '+g.cap[b.cargo])
+        ${stockIcon(key)}<span>${STOCK[key].name}<b>+${expandCapacity(n*b.level,g.coreLevel)}</b></span></button>`).join('')}</div>`
+    if(b.cargo){
+      const bonus=lv=>expandCapacity(DEPOT_SPACE[b.cargo]*lv,g.coreLevel)
+      stats+=row('本仓扩容',bonus(b.level)+next(bonus(b.level+1)))
+      stats+=row(STOCK[b.cargo].name+'库存',Math.floor(g.stock[b.cargo])+' / '+g.cap[b.cargo])
+    }
     stats+='<p>矿石仓位分给对应工厂。更换物资或拆除会丢弃超出容量的库存和在途货物。</p>'
   }
   const desc=b.type==='mine'?ORES[g.terrain[b.i]].name+' · '+ORES[g.terrain[b.i]].use:b.type==='depot'?'':t.desc
-  const label=t.maxLevel===1?'':'LV. '+b.level+' / '+(t.maxLevel||3)
+  const label='LV. '+b.level+' / '+limit
   return {head:panelHeader(t.name,['factory','defense','radar'][t.group],label),
     body:statusLine(g,b,posStr(b.i))+stats+(desc?`<p>${desc}</p>`:''),controls:controlsFor(g,b)}
 }
@@ -321,6 +329,7 @@ export function coreDetails(g,thumbs={}){
     <span>歼敌 ${g.kills}　最高连击 ${g.bestStreak}</span></div></div>
     <div class="coreGain gainsHead"><span>基地加成</span><b>Lv.${level}</b><i></i><em>Lv.${level+1}</em></div>
     ${gains('仓储容量',CORE_CAPACITY)+gains('生产效率',CORE_BONUS)+gains('防御塔攻击力',CORE_BONUS)}
+    ${row('非防御塔设施等级上限','Lv.'+facilityLimit(level)+' <em>→ Lv.'+facilityLimit(level+1)+'</em>')}
     <div class="coreLoot">${stockIcon('matrix')}<div><b>矩阵核心 × ${g.matrices}</b><small>探索迷雾，回收遗落补给箱</small></div></div>
     <div class="coreSurvey">已建设施 ${g.buildings.size} <span>视野覆盖 ${Math.round(100*g.seen.reduce((a,b)=>a+b,0)/g.seen.length)}%</span></div>`
   const controls=`${g.teaching?'':`<button id="upgrade" class="lightButton coreUpgrade ${ready?'ready':''}" aria-label="核心升至 ${level+1} 级，消耗 ${cost} 合金和 1 枚矩阵核心" data-key="U" data-hint="${!g.matrices?'在遗落补给箱中寻找矩阵核心':ready?'升级核心基地':'需要更多合金'}">

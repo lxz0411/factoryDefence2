@@ -46,13 +46,22 @@ export function moduleArt(g,id){
       }
       break
     case 'pierce':
+      // The save ID predates the steel feed belt. Link the side magazines to
+      // the receivers with articulated links around the outer pulleys.
       for(const s of sides){
-        const x=.174*s
-        g.bar([x,.18,.585],[x,.215,.876],.067,P.ice,8)
-        for(let k=0;k<3;k++)g.bar([x,.187+k*.006,.65+.056*k],[x,.191+k*.006,.68+.056*k],.084,P.iron,8)
-        g.bar([x,.21,.831],[x,.215,.885],.075,c,8,1.28)
-        g.bar([x,.215,.885],[x,.218,.908],.056,P.void,8)
-        g.box(x,.265,.333,.064,.049,.292,c,.01,.78)
+        g.box(s*.358,.124,-.09,.217,.194,.283,P.iron,.029)
+        g.box(s*.443,.136,-.205,.061,.118,.227,c,.011,.44)
+        let prev
+        for(let j=0;j<9;j++){
+          const a=-.18*PI+j*.14*PI,x=s*(.355+.135*Math.cos(a)),y=.191+.167*Math.sin(a)
+          const link=[x,y,-.033]
+          if(prev)g.beam(prev,link,.052,.127,P.black)
+          g.bar([x,y,-.175],[x,y,.074],.032,P.steel,6)
+          g.bar([x,y,-.176],[x,y,-.144],.036,c,6,.47)
+          g.bar([x,y,.026],[x,y,.081],.033,P.brass,6)
+          g.bar([x,y,.079],[x,y,.111],.022,P.gold,6,.42)
+          prev=link
+        }
       }
       break
     case 'ricochet':
@@ -64,9 +73,15 @@ export function moduleArt(g,id){
       g.box(0,.321,-.252,.144,.065,.094,c,.016,1.15)
       break
     case 'rotor':
-      g.box(0,.163,-.322,.403,.168,.228,P.dark,.024)
-      g.bar([-.228,.281,-.34],[.228,.281,-.34],.122,P.black,12)
-      for(let j=0;j<6;j++)g.bar([-.21+j*.074,.281,-.34],[-.177+j*.074,.281,-.34],.125,j%2?c:P.steel,10,j%2?.84:0)
+      // Reinforced tungsten launch sleeves sit clear of the tier-one feed.
+      for(const s of sides){
+        const x=.174*s
+        g.bar([x,.174,.501],[x,.213,.867],.091,P.steel,8)
+        for(let j=0;j<3;j++)g.bar([x,.181+j*.008,.567+j*.073],[x,.185+j*.008,.606+j*.073],.107,P.black,8)
+        g.bar([x,.205,.779],[x,.213,.854],.106,c,8,.71)
+        g.bar([x,.213,.854],[x,.218,.909],.092,P.ice,8)
+        g.bar([x,.218,.91],[x,.219,.915],.06,P.void,8)
+      }
       break
     case 'grenade':
       g.box(0,.322,.007,.363,.115,.356,P.dark,.03)
@@ -100,9 +115,15 @@ export function moduleArt(g,id){
       break
     case 'stasis':
       for(const s of sides){
-        cap(.235*s,.224,-.298,.095,.41)
-        g.box(s*.239,.095,-.209,.143,.083,.209,P.steel,.013)
-        g.pipe([[s*.232,.39,-.291],[s*.186,.487,-.168],[s*.081,.458,.113]],.024,c,.99)
+        const x=.258*s
+        g.box(x,.139,-.232,.196,.11,.19,P.iron,.014)
+        g.cyl(x,.303,-.336,.111,.427,P.coal,10)
+        g.cyl(x,.333,-.336,.12,.283,0xc6330c,10,.118,.25)
+        for(const y of [.221,.418])g.cyl(x,y,-.336,.124,.042,c,10,.124,1.25)
+        g.cyl(x,.53,-.336,.102,.084,P.steel,10,.061)
+        g.cyl(x,.587,-.336,.064,.039,P.gold,8,.05,.86)
+        g.pipe([[x,.558,-.336],[s*.164,.576,-.188],[s*.113,.473,.135]],.023,c,.72)
+        g.box(x+s*.11,.321,-.336,.043,.138,.044,P.gold,0,1.17)
       }
       break
     case 'echo':
@@ -153,12 +174,16 @@ export function moduleArt(g,id){
       },PI/3)
       break
     case 'reach':
-      g.cyl(0,.788,0,.033,.404,P.rim,8,.019)
-      for(let j=0;j<3;j++){
-        g.cyl(0,.72+.083*j,0,.136-j*.032,.032,P.dark,8)
-        g.cyl(0,.747+.083*j,0,.109-j*.03,.021,c,10,undefined,1)
-      }
-      emitter(0,1.02,0,.058)
+      // A grounded distributor and four outward-tipped field electrodes.
+      // The central mast is reserved for the level-ten modules.
+      g.band(0,.089,0,.286,.395,.074,P.dark,0,20)
+      g.band(0,.12,0,.347,.406,.029,c,1.33,20)
+      g.repeat(4,.378,.083,k=>{
+        k.beam([0,0,-.05],[0,.043,.129],.094,.111,P.steel)
+        k.cyl(0,.067,.114,.083,.118,P.iron,8)
+        k.cyl(0,.143,.114,.068,.054,c,8,.047,1.38)
+        k.bar([0,.164,.114],[0,.217,.175],.024,P.core,6,.79)
+      },PI/4)
       break
     case 'surge':
       g.repeat(4,.321,.146,()=>{
@@ -180,9 +205,12 @@ export function moduleArt(g,id){
         g.bar([0,.586,0],[.296*s,.781,0],.047,P.ice,8)
         g.bar([.296*s,.781,0],[.344*s,.96,0],.033,c,8,1.6)
         g.cyl(.344*s,.94,0,.107,.085,P.dark,10)
-        g.sphere(.344*s,1.037,0,.12,.12,.12,c,.93,12)
-        g.torus(.344*s,1.043,0,.158,.019,c,1.65,16)
+        g.bar([.344*s,.964,-.047],[.344*s,1.026,.147],.107,P.iron,10)
+        g.bar([.344*s,1.026,.147],[.344*s,1.038,.19],.116,c,10,.73)
+        g.bar([.344*s,1.038,.19],[.344*s,1.041,.206],.08,P.core,10,1.37)
+        g.beam([.344*s,.956,0],[0,1.04,.217],.044,.043,c,1.27)
       }
+      emitter(0,1.04,.217,.073)
       break
     case 'wide':
       g.at(0,.126,0,0,k=>{
@@ -225,6 +253,10 @@ export function moduleArt(g,id){
           k.box(.426*s,.092,.414,.071,.03,.639,c,.007,1.87)
           k.box(.426*s,.027,.816,.129,.153,.138,P.ice,.023)
           k.box(.426*s,.029,.889,.058,.096,.029,c,.006,1.85)
+          // Contact shoes on either side of the main rail feed the auxiliary beams.
+          k.beam([.199*s,-.075,.29],[.426*s,-.075,.527],.062,.071,c,1.06)
+          k.box(.425*s,-.082,.507,.106,.075,.144,P.black,.01)
+          k.box(.425*s,-.121,.507,.081,.013,.093,c,0,1.7)
         }
       },-.16)
       break

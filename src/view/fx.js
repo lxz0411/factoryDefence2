@@ -2,7 +2,7 @@ import * as T from 'three'
 import {paintInvasion} from './invasion.js'
 import {PASS} from '../game/academy.js'
 import {PI,TAU} from './kit.js'
-import {towerSteps} from '../game/skills.js'
+import {has,towerSteps} from '../game/skills.js'
 import {X,Z,HOME,random,clamp,ORES,TYPES,BUGS,rangeOf,WEAPONS} from '../game/data.js'
 
 const vs=`
@@ -25,6 +25,21 @@ const fs=`
   uniform sampler2D tex;
   void main(){
     float a=vColor.a;
+    // Mode 3 carries the flame phase in its fractional part. The tapered
+    // silhouette and yellow core use a single camera-facing quad per flame.
+    if(vMode>=3.0){
+      float phase=fract(vMode)*6.283185;
+      float h=vUv.y;
+      float wobble=.20*sin(phase+7.*h)+.12*sin(phase*2.-12.*h);
+      float x=abs(vUv.x*2.-1.-wobble*h);
+      float width=(1.-h)*(.32+.64*smoothstep(0.,.27,h));
+      float d=x/max(width,.001);
+      float body=(1.-smoothstep(.58,1.,d))*smoothstep(0.,.16,h)*(1.-smoothstep(.78,1.,h));
+      float heat=(1.-smoothstep(.02,.58,d))*(1.-smoothstep(.19,.7,h));
+      vec3 flame=mix(vColor.rgb,vec3(1.,.86,.28),heat);
+      gl_FragColor=vec4(flame,body*a);
+      return;
+    }
     if(vMode>.5){
       vec2 r=2.*(vUv-.5);
       float d=length(r);
@@ -148,6 +163,53 @@ const duration={gun:.14,mortar:.215,arc:.283,rail:.32}
 const construction=new Set(['build','upgrade','sell','collect','discover','repair','demolish'])
 const toHex=c=>parseInt(c.slice(1),16)
 const wave=(x,y=0)=>(Math.sin(x+y)+1)*.5
+
+// Anchor the current to the true damage-amplification radius. A slow, thin
+// perimeter stays legible between the faster, deliberately stepped discharges.
+function voltageField(light,b,x,z,t,w,crowded){
+  const r=rangeOf(b),compact=w.reduced||w.scale<38||crowded,phase=b.i*2.4
+  const clock=w.reduced?0:t,frame=Math.floor(clock*12)
+  const width=clamp(1.42/w.scale,.022,.065)
+  const arcs=compact?3:5,steps=compact?5:9
+  light.ring(x,.097,z,r,width,0x33e3ba,.36,compact?36:64)
+  for(let k=0;k<arcs;k++){
+    const a=phase+k*TAU/arcs+clock*.33
+    const brightness=.62+.37*wave(clock*9.4,k*2.43+phase)
+    let last=[x+Math.sin(a)*r,.11,z+Math.cos(a)*r]
+    for(let j=1;j<=steps;j++){
+      const u=j/steps,angle=a+u*.59
+      const jitter=Math.sin(frame*2.87+j*3.81+k*8.3+phase)*Math.sin(PI*u)
+      const radius=r+jitter*.105
+      const p=[x+Math.sin(angle)*radius,.108+.183*Math.abs(jitter),z+Math.cos(angle)*radius]
+      if(!compact)light.line(last,p,width*3.3,0x11e7af,brightness*.32)
+      light.line(last,p,width*1.18,0x8ffff1,brightness)
+      last=p
+    }
+    light.glow(...last,.32,0x35ffd8,brightness)
+  }
+}
+
+function burningEnemy(light,haze,e,s,t,w,crowded){
+  const clock=w.reduced?0:t,seed=e.id*.618
+  const compact=w.reduced||w.scale*s<35||crowded
+  const fade=Math.min(1,e.burn.remaining*4)
+  const flicker=wave(clock*16,e.id)
+  light.glow(e.x,.35*s,e.z,s*(1.42+.36*flicker),0xff5514,fade*1.03)
+  const count=compact?1:3
+  for(let j=0;j<count;j++){
+    const phase=(clock*(1.7+j*.12)+seed+j*.38)%1
+    const offset=j===0?0:(j===1?-.145:.145)*s
+    const x=e.x+offset*w.right.x,z=e.z+offset*w.right.z
+    const h=(j===0?.79:.54)*s*(.93+.19*Math.sin(TAU*phase))
+    haze.sprite(x,.34*s+h*.5,z,(j===0?.46:.31)*s,h,0xff4109,fade*.82,3+phase)
+    if(compact)continue
+    const f=(clock*1.64+seed+j*.33)%1
+    const ember=[x+.125*s*Math.sin(phase*TAU),s*(.54+.9*f),z+.12*s*Math.cos(phase*TAU)]
+    light.line(ember,[ember[0]+.016,ember[1]+.082*s,ember[2]],.025*s,0xffae28,fade*(1-f))
+    light.glow(...ember,.163*s,0xff7a26,fade*(1-f)*1.4)
+  }
+}
+
 export class FX{
   constructor(scene,texture) {
     this.under=new Layer(scene,texture,false,4100,1)
@@ -169,7 +231,7 @@ export class FX{
       layer.forward=eye
       layer.reset(right,up)
     }
-    this.baseFX(time,game,world)
+    this.baseFX(time,game,world,ui)
     if(game.teaching)this.passPerimeter(world)
     this.orders(game,world,time,ui)
     this.particles(time,world,game)
@@ -199,7 +261,7 @@ export class FX{
       for(let j=1;j<s-n;j++)line(x,j+n,x+(x<0?-1:1)*(j%4?.08:.17),j+n,cyan,.6)
     }
   }
-  baseFX(t,g,w) {
+  baseFX(t,g,w,ui={}) {
     const {under,light,haze}=this
     const pulse=wave(t*2.7)
     light.glow(0,1.8,0,3.05,0x209dff,.275+pulse*.09)
@@ -278,7 +340,8 @@ export class FX{
     }
     for(const b of g.buildings.values()){
       const x=X(b.i),z=Z(b.i)
-      if(!w.onScreen(x,z,2))continue
+      const field=has(b,'reach')&&!b.off&&!b.upgrade&&!ui.underground
+      if(!w.onScreen(x,z,field?rangeOf(b):2))continue
       const active=!b.off&&!b.upgrade && (TYPES[b.type].group!==0||g.status(b)==='running')
       if(b.upgrade){
         const done=1-b.upgrade.remaining/b.upgrade.duration
@@ -317,12 +380,15 @@ export class FX{
       }
       if(b.type==='power'&&active)light.glow(x,.818,z,1.79,0x2efafd,.41)
       if(b.type==='arc'&&active){
+        if(field)voltageField(light,b,x,z,t,w,light.n>1200)
         if(g.stock.power>0)light.glow(x,1.08,z,1.25,0x20cbff,.44)
         for(let j=0;j<(b.charge||0);j++)light.glow(x+(j-1)*.15,1.45,z,.24,0xffba44,.95)
         if(b.laserTarget!=null){
           const enemy=g.enemies.find(e=>e.id===b.laserTarget)
           if(enemy&&g.visible(enemy)){
-            const start=[x+.161,1.427,z],end=[enemy.x,.22,enemy.z]
+            const yaw=w.yaws.get(b.i)??b.yaw,size=1+towerSteps(b.level)*.0075
+            const start=[x+Math.sin(yaw)*.217*size,.518+1.04*size,z+Math.cos(yaw)*.217*size]
+            const end=[enemy.x,.26*BUGS[enemy.type].size,enemy.z]
             light.line(start,end,.125,0xd773ff,.67)
             light.line(start,end,.035,0xffd9ff,1)
             light.glow(...end,.62,0xf699ff,.92)
@@ -342,11 +408,7 @@ export class FX{
       const s=BUGS[e.type].size
       under.flat(e.x,.046,e.z,.98*s,.847*s,0x010716,.94,1)
       if(e.slow>0)light.glow(e.x,.15,e.z,s,0x29cdff,.62)
-      if(e.burn){
-        const flicker=w.reduced?.5:wave(t*17,e.id)
-        light.glow(e.x,.22*s,e.z,s*(1.05+.3*flicker),0xff7225,.89)
-        light.sprite(e.x,.45*s,e.z,.27*s,s*(.46+.32*flicker),0xffb430,.9,2)
-      }
+      if(e.burn)burningEnemy(light,haze,e,s,t,w,g.enemies.length>150)
       if(e.type==='queen')light.glow(e.x,.367,e.z,2.208,0xff1535,.41)
       if(e.type==='boss'){
         const beat=w.reduced?.5:wave(t*3.7)
@@ -366,6 +428,10 @@ export class FX{
       const a=at(f)
       light.line(at(Math.max(0,f-.183)),a,.064,0xff9634,.865)
       light.glow(...a,.794,0xff9e39,1.55)
+      if(p.burnDps){
+        light.line(at(Math.max(0,f-.26)),a,.124,0xff4812,.8)
+        haze.sprite(...a,.24,.43,0xff4608,.96,3+(w.reduced?0:f*4%1))
+      }
     }
   }
   orders(g,w,t,ui){
@@ -460,10 +526,11 @@ export class FX{
         }
       }
       if(e.kind==='shot'){
-        const c=tintForShot[e.type]
+        const tungsten=e.type==='gun'&&has(w.current?.buildings.get(e.i),'rotor')
+        const c=tungsten?0xccefff:tintForShot[e.type]
         const a=Math.atan2(e.tx-x,e.tz-z)
         const size=1+towerSteps(e.level||1)*.0075
-        const L=(e.type==='gun'?.642:e.type==='rail'?.82:e.type==='arc'?0:.356)*size
+        const L=(e.type==='gun'?(tungsten?.915:.642):e.type==='rail'?.82:e.type==='arc'?0:.356)*size
         const y=.52+(e.type==='gun'?.188:e.type==='rail'?.346:.555)*size
         let start=[x+Math.sin(a)*L,y,z+Math.cos(a)*L]
         const end=[e.tx,.224,e.tz]
@@ -475,6 +542,19 @@ export class FX{
         if(e.type==='mortar')haze.sprite(start[0]+f*.29,start[1]+.38*f,start[2],.61+f,.59+f,0xb4a093,fade*.64,2,a)
         if(e.type==='arc'){
           if(e.frost)light.ring(e.tx,.139,e.tz,e.frost*Math.sqrt(f),.094*fade,0x6efbff,.96*fade,44)
+          if(!e.chain.length&&!w.reduced){
+            // Fourth discharge of the overload capacitor radiates from the tower.
+            for(let j=0;j<8;j++){
+              const angle=TAU*j/8+e.seed,range=TYPES.arc.range
+              let last=start
+              for(let k=1;k<=4;k++){
+                const a=angle+(r()-.5)*.167,d=range*k/4
+                const p=[x+Math.sin(a)*d,.15+(4-k)*.16,z+Math.cos(a)*d]
+                light.line(last,p,.055,0x8bffff,fade)
+                last=p
+              }
+            }
+          }
           for(const [ex,ez] of e.chain){
             let last=start
             for(let k=1;k<=6;k++){
@@ -501,9 +581,13 @@ export class FX{
               light.line(off(start),off(end),.097,0x83d3ff,fade)
             }
           }
-          light.line(start,end,rail?(e.wide?.354:.228):.073,c,fade*.477)
+          light.line(start,end,rail?(e.wide?.56:.228):.073,c,fade*.477)
           light.line(start,end,rail?.045:.024,rail?0xffd8ff:0xffed91,fade*1.58)
           if(rail){
+            if(e.wide)for(const sign of [-1,1]){
+              const dx=sign*Math.cos(a),dz=-sign*Math.sin(a)
+              light.line([start[0]+dx*.265,y,start[2]+dz*.265],[end[0]+dx*.82,end[1],end[2]+dz*.82],.059,0x69e5ff,fade*.96)
+            }
             light.line([start[0],.059,start[2]],[end[0],.059,end[2]],.32,c,flash*.265)
             for(let k=0;k<9;k++){
               const d=k/9+.054

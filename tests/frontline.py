@@ -77,15 +77,18 @@ def run(t):
     expect(loc('#activeTool')).to_contain_text('预铺 6 格')
     t.mouse.up()
     key('Escape')
-    build('4',-2,0)
-    select(-2,0)
+    # This corner covers both legs of the western detour. Leave this tower
+    # at level two until its own kills earn the first specialization.
+    primary=(-3,1)
+    build('4',*primary)
+    select(*primary)
     click('upgrade')
     expect(loc('#upgradeProgress')).to_be_visible()
     key('Space')
     level(2)
     click('dismiss')
     t.wait_for_function('()=>Number(document.querySelector("#amount-ammo").textContent)>=48')
-    main=loc('.signal.choice[data-choice="682"]')
+    main=loc('.signal.choice[data-choice="718"]')
     promoted=False
     for n in range(1,7):
         if n>1:key('Space')
@@ -94,7 +97,7 @@ def run(t):
         expect(loc('#phase')).to_contain_text('交战中')
         expect(loc('#wave')).to_have_text(str(n).zfill(2))
         if n>=5 and not promoted:
-            t.wait_for_function('''()=>document.querySelector('.signal.choice[data-choice="682"]')
+            t.wait_for_function('''()=>document.querySelector('.signal.choice[data-choice="718"]')
                 ||document.querySelector('#phase').textContent.includes('入侵倒计时')''')
             if main.is_visible():
                 key('Space')
@@ -110,7 +113,7 @@ def run(t):
                 promoted=True
         prep()
         assert loc('#arrival').inner_text() in ('00:40','00:39','00:38','00:37'), loc('#arrival').inner_text()
-        select(-2,0)
+        select(*primary)
         print('Wave',n,loc('#health').inner_text(),loc('#inspect .panelHead').inner_text().strip(),
               loc('.killProgress').inner_text(),flush=True)
         if n<=4:level(2)
@@ -128,8 +131,8 @@ def run(t):
             key('Space')
             loc('[data-skill="burst"]').click()
             click('dismiss')
-        if n==4:
-            # Mixed damage is essential once armored escorts reach the fifth wave.
+        if n==2:
+            # Third-wave armor needs a charged arc tower at the western bend.
             build('1',4,1)
             build('3',3,1)
             key('p')
@@ -138,8 +141,8 @@ def run(t):
             key('p')
             expect(loc('#topView')).to_have_attribute('aria-pressed','false',timeout=20000)
             t.wait_for_timeout(700)
-            build('6',-2,1)
-            select(-2,1)
+            build('6',-2,3)
+            select(-2,3)
             click('upgrade')
             key('Space')
             level(2)
@@ -148,6 +151,9 @@ def run(t):
             key('Space')
             loc('[data-skill="chain"]').click()
             click('dismiss')
+        if n==4:
+            # Cover the northern approach to the queen with the new, slower mortar.
+            build('5',1,-2)
     assert promoted
     assert not errors,errors
     print('PASS six waves on the offline release, three genuine repairs and an 80-kill promotion',flush=True)

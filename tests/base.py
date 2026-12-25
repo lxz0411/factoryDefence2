@@ -84,10 +84,12 @@ def run(page):
     cell(-1,6)
     cell(-1,6,.52)
     expect(button('#inspect .panelHead')).to_contain_text('视野塔')
-    expect(button('#upgrade')).to_have_count(0)
+    expect(button('#inspect .panelHead')).to_contain_text('LV. 1 / 3')
+    expect(button('#upgrade')).to_be_visible()
     press('u')
-    wait("!probe.game.buildings.get(905).upgrade")
-    expect(button('#inspect .panelHead')).not_to_contain_text('LV.')
+    wait("probe.game.buildings.get(905).level===2")
+    expect(button('#inspect .panelHead')).to_contain_text('LV. 2 / 3')
+    expect(button('#inspect')).to_contain_text('7 格')
     button('#dismiss').click()
     cell(-2,8,.28)
     expect(button('#amount-matrix')).to_have_text('1')
@@ -105,6 +107,7 @@ def run(page):
     expect(button('#upgrade .price').first).to_have_text('100')
     expect(button('#upgrade.ready')).to_be_visible()
     assert page.evaluate('()=>!probe.world.matrixRail.visible')
+    base_damage=page.evaluate('()=>probe.game.damageOf(probe.game.guns[0])')
     capture('before')
     button('#upgrade').click()
     expect(button('#amount-matrix')).to_have_text('0')
@@ -113,7 +116,7 @@ def run(page):
     expect(button('.coreGain').nth(3)).to_contain_text('+1%')
     expanded=dict(metal=672,iron=56,crystal=0,titanium=56,ammo=168,power=84)
     assert capacity()==expanded,capacity()
-    assert page.evaluate('()=>probe.game.damageOf(probe.game.guns[0])')==13
+    assert abs(page.evaluate('()=>probe.game.damageOf(probe.game.guns[0])')-base_damage*1.01)<1e-8
     wait('probe.world.matrixRail.visible && probe.world.dynamic.get("matrix").mesh.count===1')
     capture('after')
     press('u')
@@ -162,7 +165,22 @@ def run(page):
     expect(button('#inspect')).to_contain_text('6 格仓位')
     expect(button('#rate-ammo')).to_have_text('待腾仓')
     capture('full')
-    print('PASS cache, core upgrade, non-upgradeable relay, tooltip, persistence, batch space and ten viewport sizes')
+    button('#dismiss').click()
+    if button('#dockToggle').get_attribute('aria-expanded')=='true':
+        press('j')
+        wait('document.querySelector("#tools").getBoundingClientRect().top>=innerHeight-.5')
+    cell(-1,6,.52)
+    expect(button('#inspect .panelHead')).to_contain_text('LV. 2 / 4')
+    for level,cost in [(3,55),(4,70)]:
+        wait('probe.game.stock.metal>='+str(cost))
+        button('#upgrade').click()
+        wait('probe.game.buildings.get(905).level==='+str(level))
+    expect(button('#inspect .panelHead')).to_contain_text('LV. 4 / 4')
+    expect(button('#inspect')).to_contain_text('8 格')
+    expect(button('#upgrade')).to_have_count(0)
+    wait('probe.world.statics.get("level3").mesh.count>0')
+    capture('relay-4')
+    print('PASS cache, core and relay upgrades, tooltip, persistence, batch space and ten viewport sizes')
     assert not errors,errors
 
 
