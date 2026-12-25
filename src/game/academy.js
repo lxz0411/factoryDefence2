@@ -70,8 +70,7 @@ export function rangeWave(wave){
     deploy('brute',time+.45,.12)
     for(let k=0;k<6;k++)deploy('swift',time+.6+.18*k,.22*(k%3-1))
   }
-  // A swift in the mixed wave has 34 HP. Its blue shields reduce a
-  // rail hit to 31.25, while a 53.76 physical shell clears the pack.
+  // The mixed wave pairs magic-resistant runners with armored brutes.
   return {wave,sources:[GATE],list,count:list.length,span:list.at(-1).t,mix,hpFactor:wave===3?1.36:1}
 }
 export function canRefit(g,i){
@@ -87,7 +86,7 @@ export function academyGoal(g,buildings=g.buildings){
     switch(g.lesson){
       case 'munitions':case 'energy':{
         const ammo=g.lesson==='munitions',ore=ammo?'iron':'crystal',plant=ammo?'ammo':'power'
-        const oreName=ammo?'赤铁矿':'蓝晶矿',item=ammo?'弹药':'电能'
+        const oreName=ammo?'赤铜矿':'蓝晶矿',item=ammo?'弹药':'电能'
         if(!buildings.has(q[ore]))return place('mine',q[ore],'开采'+oreName)
         const factory=buildings.get(q[plant])
         if(!factory)return place(plant,q[plant],'建造'+TYPES[plant].name)
@@ -111,9 +110,9 @@ export function academyGoal(g,buildings=g.buildings){
   switch(g.lesson){
     case 'opening':
       if(!b)return place('gun',p.gun,'守住北隘')
-      if(!buildings.has(p.iron))return place('mine',p.iron,'开采赤铁矿')
+      if(!buildings.has(p.iron))return place('mine',p.iron,'开采赤铜矿')
       if(!buildings.has(p.ammo))return place('ammo',p.ammo,'建造弹药厂')
-      if(!buildings.get(p.ammo).fed)return link(p.iron,p.ammo,'输送赤铁矿')
+      if(!buildings.get(p.ammo).fed)return link(p.iron,p.ammo,'输送赤铜矿')
       if(!buildings.get(p.ammo).route.length)return link(p.ammo,HOME,'接入核心弹药库')
       return info('等待弹药入库')
     case 'supply':return info('全线供弹')
@@ -162,7 +161,7 @@ export function nextOrder(g){
     case 'types':return changeOrder(g,'salvo')
     case 'supply':return changeOrder(g,'estimate')
     case 'shortage':
-      g.stock.metal+=MATERIALS
+      g.credit('metal',MATERIALS)
       return changeOrder(g,'alloy')
     case 'forged':return changeOrder(g,'upgrade')
     case 'located':return changeOrder(g,g.count('wall')===2?'detour':'gaps')

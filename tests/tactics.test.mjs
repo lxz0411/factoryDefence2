@@ -18,27 +18,28 @@ const target=(type,x=0,z=-4)=>({
 function attack(type,enemy,{skills=[],sell=false}={}){
   const g=new Game(),b=deploy(g,at(0,-2),type)
   b.skills=skills
-  g.stock.ammo=g.stock.power=100
+  g.stock.ammo=g.stock.power=30
   g.enemies=[enemy]
   const raw=g.damageOf(b)
   g.fire(b,enemy,0,-2)
   if(sell)assert.equal(g.sell(b.i),null)
   if(type==='mortar')g.detonate(g.shells.shift())
   const {resource,consume}=TYPES[type]
-  assert.equal(g.stock[resource],100-consume)
+  assert.equal(g.stock[resource],30-consume)
   return (5000-enemy.hp)/raw
 }
 test('Three resistance tiers and unarmored targets use the same K on every actual weapon shot',()=>{
   assert.equal(RESIST_K,100)
-  assert.deepEqual(RESIST_VALUES,[0,25,60,125])
+  assert.deepEqual(RESIST_VALUES,[0,25,100,900])
   for(const kind of ['physical','magic']){
     assert.deepEqual(new Set(Object.values(BUGS).map(cfg=>cfg[kind])),new Set(RESIST_VALUES))
   }
   assert.deepEqual(DEFENSE.map(damageType),['physical','physical','magic','magic'])
-  for(const v of RESIST_VALUES)close(reduction(v),v/(v+100))
+  assert.deepEqual(RESIST_VALUES.map(reduction),[0,.2,.5,.9])
   for(const [type,stats] of Object.entries(BUGS)){
     for(const kind of ['physical','magic'])assert.ok(RESIST_VALUES.includes(stats[kind]))
     const masks=armorLine(stats,true)
+    assert.doesNotMatch(masks,/抗性值|减伤|%/)
     const count=RESIST_VALUES.indexOf(stats.physical)+RESIST_VALUES.indexOf(stats.magic)
     assert.equal(masks.match(/class="guard"/g)?.length||0,count)
     for(const tower of DEFENSE){
@@ -47,19 +48,20 @@ test('Three resistance tiers and unarmored targets use the same K on every actua
     }
   }
 })
-test('All secondary hits use the correct resistance. Only explicit penetration ignores armor',()=>{
-  close(attack('rail',target('swift')),100/225)
+test('Secondary hits use their proper resistance and penetration removes only a fraction of armor',()=>{
+  close(attack('rail',target('swift')),.1)
   close(attack('mortar',target('swift')),1)
-  close(attack('mortar',target('brute'),{sell:true}),100/225)
-  close(attack('gun',target('brute'),{skills:['pierce']}),1)
-  close(attack('mortar',target('brute'),{skills:['siege']}),1)
-  close(attack('rail',target('boss'),{skills:['hunter','impact']}),(2+1.15)*100/160)
-  for(const [type,skill,factor] of [['arc','chain',1],['gun','ricochet',.75],['rail','fork',.7],['mortar','fuse',1]]){
+  close(attack('mortar',target('brute'),{sell:true}),.1)
+  close(attack('gun',target('brute'),{skills:['pierce']}),.1)
+  close(attack('gun',target('brute'),{skills:['rotor']}),100/(100+900*.8))
+  close(attack('mortar',target('brute'),{skills:['siege']}),100/(100+900*.7))
+  close(attack('rail',target('boss'),{skills:['hunter','impact']}),(1.1+1.2)*.5)
+  for(const [type,skill,factor] of [['arc','chain',.9],['gun','ricochet',.75],['rail','fork',.7],['mortar','fuse',1]]){
     const g=new Game(),b=deploy(g,at(0,-2),type)
     b.skills=[skill]
     const a=target('brute'),side=target('boss',1)
     g.enemies=[a,side]
-    g.stock.power=g.stock.ammo=100
+    g.stock.power=g.stock.ammo=30
     g.fire(b,a,0,-2)
     if(type==='mortar')g.detonate(g.shells.shift())
     close(5000-side.hp,g.damageOf(b)*factor*(1-reduction(BUGS.boss[damageType(type)])))
@@ -68,13 +70,13 @@ test('All secondary hits use the correct resistance. Only explicit penetration i
 test('Early call reward uses real remaining seconds, is integer, and is not paid for timer expiry',()=>{
   for(const [time,reward] of [[null,0],[-1,0],[0,0],[1.19,0],[1.2,1],[2.39,1],[12,10],[39.59,32],[40,33],[59.9,49],[60,50],[90,75]]){
     assert.equal(earlyReward(time),reward)
-    const g=new Game(),money=g.stock.metal
+    const g=new Game(),money=g.stock.metal,accepted=Math.min(reward,g.cap.metal-money)
     g.nextIn=time
     assert.ok(g.startWave())
-    assert.equal(g.stock.metal,money+reward)
+    assert.equal(g.stock.metal,money+accepted)
     assert.equal(g.startWave(),false)
-    assert.equal(g.stock.metal,money+reward)
-    assert.equal(g.drain().find(e=>e.kind==='start').reward,reward)
+    assert.equal(g.stock.metal,money+accepted)
+    assert.equal(g.drain().find(e=>e.kind==='start').reward,accepted)
     const retry=Game.from(g.checkpoint)
     assert.equal(retry.stock.metal,money)
     assert.equal(retry.nextIn,PREP)
@@ -116,9 +118,10 @@ test('An empty depot signals a fault and only one resource receives each 30-allo
   g.stock.power=500
   assert.equal(g.setCargo(i,'metal'),null)
   assert.equal(g.cap.power,364)
+  assert.equal(g.stock.power,364)
   assert.equal(g.sell(j),null)
   assert.equal(g.cap.power,84)
-  assert.equal(g.stock.power,500)
+  assert.equal(g.stock.power,84)
 })
 test('Ore bins expand reachable factory buffers, respect in-flight reservations and stop shipping after reassignment',()=>{
   const g=new Game(),i=at(-2,0),origin=at(-4,3)
@@ -135,11 +138,15 @@ test('Ore bins expand reachable factory buffers, respect in-flight reservations 
   assert.equal(g.stock.iron,120)
   assert.equal(g.status(a),'full')
   const other=deploy(g,at(-2,3),'ammo')
-  assert.equal(storage(f),80)
-  assert.equal(storage(other),80)
+  // Building a new plant must not evict existing cargo or teleport ore.
+  assert.equal(storage(f),120)
+  assert.equal(storage(other),40)
+  assert.equal(g.stock.iron,120)
   assert.equal(g.cap.iron,160)
   assert.equal(g.setCargo(i,'ammo'),null)
-  assert.equal(g.stock.iron,120)
+  assert.equal(g.stock.iron,40)
+  assert.equal(f.buffer,40)
+  assert.equal(other.buffer,0)
   assert.equal(g.cap.iron,80)
   assert.equal(g.status(a),'full')
   assert.equal(g.cap.ammo,324)

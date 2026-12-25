@@ -10,15 +10,11 @@ export const BURST_GAP=.095
 export const COOLDOWN_EPS=1e-8
 // Each gap is rounded separately by the fixed-step combat loop.
 const ticks=seconds=>Math.ceil((seconds-COOLDOWN_EPS)/TICK)
-const period=(reload,shots)=>TICK*(ticks(reload)+(shots-1)*ticks(BURST_GAP))
-export const volleyTime=b=>period(fireRate(b),burstSize(b))
-function weapon(type,cycle,dps){
-  const shots=burstSize({type})
-  return {cycle,damage:Number((dps*period(cycle,shots)/shots).toFixed(8))}
-}
-const gunDps=36,arcDps=gunDps*1.05
+const intervalScale=b=>has(b,'pierce') ? .62 : has(b,'charger') ? .68 : 1
+export const burstGap=b=>BURST_GAP*intervalScale(b)
+export const volleyTime=b=>TICK*(ticks(fireRate(b))+(burstSize(b)-1)*ticks(burstGap(b)))
 export const CORE_CAPACITY=40
-export const CORE_BONUS=5
+export const CORE_BONUS=1
 export const expandCapacity=(base,level)=>Math.round(base*(100+(level-1)*CORE_CAPACITY)/100)
 export const FIRST_PREP = 90
 export const PREP = 40
@@ -48,17 +44,16 @@ export function random(seed) {
 
 export const STOCK = {
   metal: {name:'合金', color:'#daecff', info:'用于铺管、建造、升级和修复。将钛金矿送入合金炉，或击退敌人获得。'},
-  iron: {name:'赤铁矿', color:'#ff9859', info:'弹药厂内的赤铁矿总量。用地下管线从橙色矿机送入。'},
-  crystal: {name:'蓝晶矿', color:'#69deff', info:'各发电站的原料总量。用地下管线送入蓝晶或紫晶。'},
+  iron: {name:'赤铜矿', color:'#ff9859', info:'弹药厂内的赤铜矿总量。用地下管线从橙色矿机送入。'},
+  crystal: {name:'蓝晶矿', color:'#69deff', info:'各发电站的原料总量。用地下管线送入蓝晶矿。'},
   titanium:{name:'钛金矿',color:'#ffda60',info:'合金炉内储存的钛金矿。加工成合金后运回核心。'},
-  ammo: {name:'弹药', color:'#ffd56f', info:'弹药厂消耗赤铁矿制造。机枪塔、榴弹炮和轨道打击共用。'},
+  ammo: {name:'弹药', color:'#ffd56f', info:'弹药厂消耗赤铜矿制造。机枪塔、榴弹炮和轨道打击共用。'},
   power: {name:'电能', color:'#60f1d2', info:'发电站消耗蓝晶矿生产。电弧塔、磁轨炮和轨道打击共用。'}
 }
 export const ORES = {
-  iron: {name:'赤铁矿', color:'#ff9651', product:'iron', amount:2, cycle:.8, use:'供弹药厂制造弹药'},
+  iron: {name:'赤铜矿', color:'#ff9651', product:'iron', amount:2, cycle:.8, use:'供弹药厂制造弹药'},
   crystal: {name:'蓝晶矿', color:'#5fddff', product:'crystal', amount:2, cycle:.8, use:'为发电站提供原料'},
   titanium: {name:'钛金矿', color:'#ffda60', product:'titanium', amount:2, cycle:1.3, use:'送入合金炉，冶炼建造合金'},
-  violet: {name:'紫晶矿', color:'#d599ff', product:'crystal', amount:4, cycle:.8, use:'产出双倍蓝晶，接通发电回路时能量塔增伤 25%（不叠加）'}
 }
 export const TERRAIN = {
   ridge:{name:'玄武岩脊', desc:'不可建造。引导虫群绕行的天然屏障。'},
@@ -72,13 +67,13 @@ export const CLEARABLE=['ridge','ruins','pool']
 export const DEPOT_SPACE={metal:120,iron:80,crystal:80,titanium:80,ammo:120,power:200}
 export const TYPES = {
   mine: {name:'采矿机', group:0, cost:40, color:'#ffc15d', desc:'放在矿脉上。按 P 铺设地下管线，把矿石送入对应的工厂。', detail:'矿石 → 对应工厂'},
-  ammo: {name:'弹药厂', group:0, cost:55, color:'#ff995c', desc:'为机枪塔和榴弹炮制造弹药。缩短原料管线可加快生产。', detail:'2 赤铁矿 → 12 弹药', input:'iron', output:'ammo', amount:12},
+  ammo: {name:'弹药厂', group:0, cost:55, color:'#ff995c', desc:'为机枪塔和榴弹炮制造弹药。缩短原料管线可加快生产。', detail:'2 赤铜矿 → 12 弹药', input:'iron', output:'ammo', amount:12},
   power:{name:'发电站', group:0, cost:55, color:'#69edec', desc:'将蓝晶矿转化为电能，为电弧塔、磁轨炮和轨道打击供电。', detail:'2 蓝晶矿 → 20 电能', input:'crystal', output:'power', amount:20},
-  gun:{name:'机枪塔',group:1,maxLevel:TIERS.at(-1),cost:60,color:'#ffbe6a',desc:'短点射拦截高速目标，适合守住缺口。',detail:'连射 · 实弹',range:3.65,...weapon('gun',.86,gunDps),resource:'ammo',consume:1},
-  mortar:{name:'榴弹炮',group:1,maxLevel:TIERS.at(-1),cost:95,color:'#ff8456',desc:'高爆弹覆盖半径 1.65 格，适合轰击弯道上聚集的虫群。',detail:'范围爆破 · 实弹',range:5.4,...weapon('mortar',1.85,gunDps*.8),resource:'ammo',consume:5},
-  arc:{name:'电弧塔',group:1,maxLevel:TIERS.at(-1),cost:85,color:'#52eafa',desc:'聚焦电弧，精准打击逼近防线的敌人。',detail:'聚焦放电 · 电能',range:3.4,...weapon('arc',1.1,arcDps),resource:'power',consume:6},
-  rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'磁轨射束贯穿重甲和整列目标，沿长直道部署效果最佳。',detail:'直线穿透 · 电能',range:6.4,...weapon('rail',2.05,arcDps*.9),resource:'power',consume:12},
-  wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。拆除全额返还。',detail:'改变进攻路线',maxLevel:1},
+  gun:{name:'机枪塔',group:1,maxLevel:TIERS.at(-1),cost:60,color:'#ffbe6a',desc:'短点射拦截高速目标，适合守住缺口。',detail:'连射 · 实弹',range:3.65,cycle:.86,damage:13,resource:'ammo',consume:1},
+  mortar:{name:'榴弹炮',group:1,maxLevel:TIERS.at(-1),cost:95,color:'#ff8456',desc:'高爆弹覆盖半径 1.65 格，适合轰击弯道上聚集的虫群。',detail:'范围爆破 · 实弹',range:5.4,cycle:1.85,damage:54,resource:'ammo',consume:5},
+  arc:{name:'电弧塔',group:1,maxLevel:TIERS.at(-1),cost:85,color:'#52eafa',desc:'聚焦电弧，精准打击逼近防线的敌人。',detail:'聚焦放电 · 电能',range:3.4,cycle:1.1,damage:42,resource:'power',consume:6},
+  rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'磁轨射束贯穿重甲和整列目标，沿长直道部署效果最佳。',detail:'直线穿透 · 电能',range:6.4,cycle:2.05,damage:70,resource:'power',consume:12},
+  wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。仓位充足时拆除全额返还。',detail:'改变进攻路线',maxLevel:1},
   beacon:{name:'视野塔',group:2,maxLevel:1,cost:40,color:'#77f1bd',desc:'沿迷雾边缘接力部署，寻找新矿藏、补给箱和虫巢。',detail:'视野半径 6.5 格',range:6.5},
   foundry:{name:'合金炉',group:0,cost:50,color:'#ffcc65',desc:'熔炼钛金矿。将合金运回核心，供建造与升级使用。',detail:'2 钛金矿 → 3 合金',input:'titanium',output:'metal',amount:3},
   depot:{name:'扩展仓库',group:2,maxLevel:1,cost:30,color:'#8bffd5',desc:'建成后选择一种物资扩容。仓库可以叠加，容量随核心等级提升。',detail:'专用仓位 · 可调整物资'},
@@ -100,11 +95,10 @@ export function levelCost(b){
   const factor=t.resource ? .15+.025*towerSteps(b.level) : b.level===1 ? .85 : 1.3
   return Math.ceil(t.cost*factor/5)*5
 }
-export const radius = (type,lv=1) => TYPES[type]?.range ? TYPES[type].range+(type==='beacon'?0:towerSteps(lv)*.095) : 0
-export const rangeOf = b => b.legacyRange??(radius(b.type,b.level)+(has(b,'reach')?1.6:has(b,'optic')?2:0))
+export const radius = type => TYPES[type]?.range??0
+export const rangeOf = b => b.legacyRange??(radius(b.type)+(has(b,'optic')?2:0))
 export function fireRate(b){
-  const reload=has(b,'rotor') ? .62 : has(b,'charger') ? .68 : 1
-  return TYPES[b.type].cycle*reload/(1+.036*towerSteps(b.level))
+  return TYPES[b.type].cycle*intervalScale(b)
 }
 export const WEAPONS = {
   pulse:{name:'轨道打击',damage:3500,radius:2.7,ammo:100,power:100,cooldown:17}
@@ -116,7 +110,7 @@ export const NESTS = [
   {x:-5,z:15,start:10,dir:'南',code:'D'}
 ].map(n=>({...n,i:idOf(n.x,n.z)}))
 export const RESIST_K=100
-export const RESIST_VALUES=[0,25,60,125]
+export const RESIST_VALUES=[0,25,100,900]
 export const damageType=type=>TYPES[type]?.resource==='power'?'magic':'physical'
 export const reduction=value=>value/(value+RESIST_K)
 const shields=(physical,magic)=>({physical:RESIST_VALUES[physical],magic:RESIST_VALUES[magic]})
@@ -130,10 +124,14 @@ export const BUGS = {
   swarm:{name:'裂群虫',hp:17,speed:1.68,hit:17,size:.65,reward:.45,...shields(1,1),
     desc:'体型小，成群涌入时很容易越过单体火力。把它们引入狭道，用榴弹炮覆盖密集区域。'},
   queen:{name:'巢母',hp:1275,speed:.84,hit:300,size:2.15,reward:35,...shields(2,1),
-    desc:'带队进攻的精英，厚甲能抵挡部分弹火，减速对它的作用也较弱。让能量塔优先锁定高血量目标。'},
+    desc:'带队进攻的精英，物抗高于法抗，可用电弧减速。让能量塔优先锁定高血量目标。'},
   boss:{name:'蚀星暴君',hp:3300,speed:.58,hit:750,size:2.85,reward:105,...shields(3,2),
-    desc:'统率虫潮的巨型首领，能抵挡两类伤害和大部分减速。使用穿甲特化与轨道打击，别让它接近核心。'}
+    desc:'统率虫潮的巨型首领，能抵挡两类伤害。用能量武器和轨道打击拦截，别让它接近核心。'}
 }
+// The first waves teach supply with a small battery. Once all four lanes
+// open, layered kill zones and refits must keep pace with the larger swarms.
+// Index zero is unused. Tutorial encounters have separate health budgets.
+const CAMPAIGN_HP=[0,1,1.11,1.23,1.45,1.8,2.5,3.5,4.8,6,9,12.5,16,20,24,27]
 // Counts, deployment window and species mix. The last waves deliberately favor masses of light enemies.
 const WAVES=[
   [12,11,0,0,0], [20,13,.25,0,0], [30,16,.18,.10,0],
@@ -169,5 +167,5 @@ export function wavePlan(wave,seed=712) {
     mix[type]=(mix[type]||0)+1
   }
   const stage=Math.min(wave,TARGET_WAVE)
-  return {wave,list,mix,sources,span,count,hpFactor: 1+(stage-1)*.108+Math.max(0,stage-4)**2*.033+endless*.82}
+  return {wave,list,mix,sources,span,count,hpFactor: CAMPAIGN_HP[stage]+endless*3}
 }

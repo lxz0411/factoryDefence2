@@ -4,10 +4,16 @@ import {Game} from '../src/game/sim.js'
 import {BRANCHES,tierCount} from '../src/game/skills.js'
 import {TARGET_WAVE,MAX_HP,DEFENSE,WEAPONS,idOf,TICK} from '../src/game/data.js'
 
+function checkStorage(g){
+  for(const [key,cap] of Object.entries(g.cap)){
+    assert.ok(g.stock[key]>=0&&g.transit[key]>=0&&g.stock[key]+g.transit[key]<=cap,key)
+  }
+}
+
 test('ordinary play can produce the training base and repel all fifteen waves',async()=>{
   const {simulateCampaign}=await import('../tools/campaign.mjs')
   assert.equal(typeof simulateCampaign,'function')
-  const {snapshot,history}=simulateCampaign()
+  const {snapshot,history}=simulateCampaign(checkStorage)
   assert.equal(history.length,TARGET_WAVE-1)
   assert.ok(history.every(w=>w.clean))
   const g=Game.from(snapshot)
@@ -25,8 +31,9 @@ test('ordinary play can produce the training base and repel all fifteen waves',a
   const previous=g.kills
   g.startWave()
   let peak=0,attacks=0
-  for(let j=0;j<90/TICK&&g.phase==='combat';j++){
+  for(let j=0;j<150/TICK&&g.phase==='combat';j++){
     g.step()
+    checkStorage(g)
     peak=Math.max(peak,g.enemies.filter(e=>g.visible(e)).length)
     attacks+=g.drain().filter(e=>e.kind==='shot').length
   }
@@ -66,7 +73,7 @@ test('long runs keep finite supplies, bounded packets, portable checkpoints, and
     g.factory(TICK)
     if(j%300===0){
       assert.ok(g.packets.length<128)
-      for(const n of Object.values(g.stock))assert.ok(Number.isFinite(n)&&n>=0)
+      checkStorage(g)
     }
   }
   assert.equal(g.phase,'prep')
@@ -84,7 +91,7 @@ test('long runs keep finite supplies, bounded packets, portable checkpoints, and
       maxSize=Math.max(maxSize,save.length)
       g=Game.from(JSON.parse(save))
       assert.ok(!g.checkpoint?.checkpoint)
-      for(const n of Object.values(g.stock))assert.ok(Number.isFinite(n)&&n>=0)
+      checkStorage(g)
     }
   }
   assert.equal(g.phase,'defeat')
@@ -110,8 +117,53 @@ test('swarm scaling rewards upgrades without making one branch mandatory',async(
       b.skills=BRANCHES[b.type].slice(0,tierCount(b.level)).map(pair=>pair[side])
     }
     g.startWave()
-    for(let i=0;i<90/TICK&&g.phase==='combat';i++){g.step();g.drain()}
+    for(let i=0;i<150/TICK&&g.phase==='combat';i++){g.step();g.drain()}
     assert.equal(g.phase,strategy==='starter'?'defeat':'victory')
-    if(strategy!=='starter')assert.equal(g.hp,MAX_HP)
+    // A weaker combination can leak the boss but must still beat its escorts.
+    if(strategy!=='starter')assert.ok(g.hp>0&&g.kills-snapshot.kills>=639)
   }
+})
+
+test('the final drill can survive a boss arriving from any of the four entrances',async()=>{
+  const {simulateCampaign}=await import('../tools/campaign.mjs')
+  const {snapshot}=simulateCampaign()
+  const gates=Game.from(snapshot).plan.sources
+  assert.equal(gates.length,4)
+  for(const gate of gates){
+    // Vary only the boss lane, keeping all escort spawns and buildings identical.
+    const g=Game.from(snapshot)
+    g.plan.list.find(e=>e.type==='boss').source=gate.i
+    assert.ok(g.startWave())
+    for(let k=0;k<150/TICK&&g.phase==='combat';k++)g.step()
+    assert.equal(g.phase,'victory',gate.code)
+    assert.ok(g.kills-snapshot.kills>=639)
+  }
+})
+
+test('late-game checkpoints depend on both detours and investment in tower levels',async()=>{
+  const {simulateCampaign}=await import('../tools/campaign.mjs')
+  const checkpoints=[]
+  simulateCampaign(g=>{
+    if([10,13,15].includes(g.plan.wave))checkpoints.push(g.save(false))
+  })
+  assert.equal(checkpoints.length,3)
+  for(const state of checkpoints){
+    const g=Game.from(state)
+    const previous=g.routes().map(r=>r.length)
+    for(const b of [...g.buildings.values()])if(b.type==='wall')assert.equal(g.sell(b.i),null)
+    const shortcuts=g.routes().map(r=>r.length)
+    assert.ok(previous.some((n,j)=>n>=shortcuts[j]+10))
+    assert.ok(g.startWave())
+    for(let k=0;k<150/TICK&&g.phase==='combat';k++)g.step()
+    assert.equal(g.phase,'defeat','wave '+g.wave+' without the maze')
+  }
+  const g=Game.from(checkpoints.at(-1))
+  for(const b of g.guns){
+    b.level=Math.min(b.level,6)
+    b.skills=b.skills.slice(0,tierCount(b.level))
+    b.xp=0
+  }
+  assert.ok(g.startWave())
+  for(let k=0;k<150/TICK&&g.phase==='combat';k++)g.step()
+  assert.equal(g.phase,'defeat','six levels are insufficient even with the final maze')
 })

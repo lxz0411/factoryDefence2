@@ -4,7 +4,7 @@ import {Game,objective} from '../src/game/sim.js'
 import {DEFENSE,TICK,HOME,idOf as at,FIRST_PREP,TYPES,rangeOf,fireRate,wavePlan,levelCost} from '../src/game/data.js'
 import {pipePath} from '../src/game/pipes.js'
 import {gold,furnace,onboard,isolated} from './start.mjs'
-import {upgradeTime,choicesFor,SKILLS} from '../src/game/skills.js'
+import {upgradeTime,choicesFor,SKILLS,levelDamageFactor} from '../src/game/skills.js'
 
 function wait(g,seconds){for(let i=0;i<Math.round(seconds/TICK);i++)g.step()}
 function lay(g,a,b,remove=false){assert.equal(g.layPipe(pipePath(a,b),remove).error,null)}
@@ -88,7 +88,7 @@ test('timed work uses simulation seconds, survives a checkpoint, stops consumpti
   wait(g,time/2+.1)
   assert.equal(b.level,2)
   assert.ok(!b.upgrade)
-  g.stock.ammo=100
+  g.stock.ammo=g.cap.ammo
   wait(g,6)
   assert.ok(b.done>0)
   const fired=b.done
@@ -108,7 +108,7 @@ test('all 4 towers have three irreversible forks, rising durations and a hard ca
   const all=new Set()
   for(const type of DEFENSE)for(const side of [0,1]){
     const g=isolated(),b=place(g,type)
-    g.stock.metal=5000
+    g.stock.metal=g.cap.metal
     g.nextIn=1000
     let last=0
     for(let j=1;j<10;j++){
@@ -122,7 +122,9 @@ test('all 4 towers have three irreversible forks, rising durations and a hard ca
       assert.equal(b.level,j)
       g.step()
       assert.equal(b.level,j+1)
-      assert.ok(g.damageOf(b)>dmg&&rangeOf(b)>r&&fireRate(b)<rate&&fireRate(b)>0)
+      assert.ok(g.damageOf(b)>dmg&&Number.isInteger(g.damageOf(b)))
+      assert.equal(rangeOf(b),r)
+      assert.equal(fireRate(b),rate)
       const pair=choicesFor(b)
       if([3,6,10].includes(j+1)){
         assert.equal(pair.length,2)
@@ -141,12 +143,13 @@ test('all 4 towers have three irreversible forks, rising durations and a hard ca
   }
   assert.equal(all.size,24)
   assert.deepEqual(all,new Set(Object.keys(SKILLS)))
+  for(const id of all)assert.doesNotMatch(SKILLS[id].desc,/[()（）]/,id)
   for(let j=1;j<=20;j++)assert.ok(wavePlan(j+1).hpFactor>wavePlan(j).hpFactor)
 })
 function dummy(x,z,type='crawler'){
   return {x,z,from:at(Math.round(x),Math.round(z)),to:at(-2,0),progress:0,hp:5000,max:5000,type,slow:0,speed:1}
 }
-test('unmodified arc is single target. Its level 3 modules slow an area or chain to exactly three',()=>{
+test('unmodified arc is single target. Its level 3 modules slow that target or chain to exactly three',()=>{
   for(const skill of [null,'frost','chain']){
     const g=isolated(),b=place(g,'arc')
     if(skill){
@@ -159,7 +162,11 @@ test('unmodified arc is single target. Its level 3 modules slow an area or chain
     g.fire(b,g.enemies[0],-2,0)
     assert.equal(g.stock.power,0)
     assert.equal(g.enemies.filter(e=>e.hp<5000).length,skill==='chain'?3:1)
-    assert.equal(g.enemies.filter(e=>e.slow>0).length,skill==='frost'?4:0)
+    assert.equal(g.enemies.filter(e=>e.slow>0).length,skill==='frost'?1:0)
+    if(skill==='chain'){
+      const hits=g.enemies.map(lost).filter(Boolean).sort((a,b)=>b-a)
+      hits.forEach((n,i)=>nearEqual(n,g.damageOf(b)*.9**i))
+    }
   }
 })
 
@@ -167,7 +174,7 @@ function shot(type,mods,targets){
   const g=isolated(),b=place(g,type)
   b.level=10
   b.skills=mods
-  g.stock[TYPES[type].resource]=1000
+  g.stock[TYPES[type].resource]=30
   g.enemies=targets
   g.fire(b,targets[0],-2,0)
   return {g,b,events:g.drain(),damage:g.damageOf(b)}
@@ -177,14 +184,14 @@ const nearEqual=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b)
 test('gun branches distinguish armor, cycles, collateral targets and wounded targets',()=>{
   const [first,other,left]=[dummy(-4,0,'brute'),dummy(-4,1),dummy(-4,1.5)]
   const {...s}=shot('gun',['pierce','ricochet','grenade'],[first,other,left])
-  nearEqual(lost(first),s.damage+.45*s.damage)
+  nearEqual(lost(first),s.damage*1.45*.1)
   nearEqual(lost(other),.75*s.damage+.45*s.damage)
   nearEqual(lost(left),0)
   assert.ok(s.events.some(e=>e.bounce?.[0]===-4))
   const weak=dummy(-4,0)
   weak.hp=2300
   const {g,b,damage}=shot('gun',['burst','rotor','execute'],[weak])
-  nearEqual(2300-weak.hp,damage*3)
+  nearEqual(2300-weak.hp,damage*1.2)
   assert.equal(b.burst,1)
   for(let j=1;j<5;j++){
     assert.equal(b.cd,.095)
@@ -192,9 +199,12 @@ test('gun branches distinguish armor, cycles, collateral targets and wounded tar
     g.fire(b,weak,-2,0)
   }
   assert.equal(b.burst,0)
-  assert.equal(g.stock.ammo,995)
-  assert.ok(Math.abs(b.cd/fireRate({...b,skills:[]})-.62)<1e-6)
-  assert.ok(g.supply().ammo.usage>s.g.supply().ammo.usage)
+  assert.equal(g.stock.ammo,25)
+  assert.equal(b.cd,TYPES.gun.cycle)
+  nearEqual(fireRate(s.b),TYPES.gun.cycle*.62)
+  nearEqual(g.supply().ammo.usage,5/(38*TICK))
+  nearEqual(s.b.cd,.095*.62)
+  nearEqual(s.g.supply().ammo.usage,3/(20*TICK))
 })
 test('mortar impact preserves the launched shell, radius, delayed and cluster payloads through reload',()=>{
   const target=dummy(-4,0),edge=dummy(-4,2.2)
@@ -221,33 +231,34 @@ test('mortar impact preserves the launched shell, radius, delayed and cluster pa
   brute.speed=0
   const siege=shot('mortar',['chamber','stasis','siege'],[brute,outside])
   siege.g.detonate(siege.g.shells.shift())
-  nearEqual(siege.damage,TYPES.mortar.damage*5.48*1.45*1.55)
-  nearEqual(lost(brute),siege.damage)
-  assert.equal(brute.slow,2)
+  nearEqual(siege.damage,Math.round(TYPES.mortar.damage*levelDamageFactor(10)*1.45*1.5))
+  nearEqual(lost(brute),siege.damage*100/(100+900*.7))
+  assert.equal(brute.burn.remaining,3)
+  nearEqual(brute.burn.dps,siege.damage*.15)
   nearEqual(lost(outside),0)
-  assert.equal(outside.slow,0)
+  assert.equal(outside.burn,undefined)
 })
-test('electrical branches change range, scale, focused and radial damage without extra resource drain',()=>{
+test('electrical branches amplify in-range damage, retain the main shot and debit a single discharge',()=>{
   const a=dummy(-4,0),b=dummy(-4,1.82),c=dummy(-4,2.5)
   const storm=shot('arc',['frost','reach','nova'],[a,b,c])
-  assert.ok(Math.abs(rangeOf(storm.b)-rangeOf({...storm.b,skills:[]})-1.6)<1e-7)
-  nearEqual(lost(a),storm.damage+.85*storm.damage)
-  nearEqual(lost(b),.85*storm.damage)
+  assert.equal(rangeOf(storm.b),rangeOf({...storm.b,skills:[]}))
+  nearEqual(lost(a),1.85*storm.damage*1.1)
+  nearEqual(lost(b),.85*storm.damage*1.1)
   nearEqual(lost(c),0)
   const enemy=dummy(-4,0)
   const twin=shot('arc',['chain','surge','twin'],[enemy])
-  nearEqual(twin.damage,TYPES.arc.damage*5.48*1.5)
-  nearEqual(lost(enemy),3*twin.damage)
-  assert.equal(twin.g.stock.power,994)
+  nearEqual(twin.damage,Math.round(TYPES.arc.damage*levelDamageFactor(10)*1.2))
+  nearEqual(lost(enemy),twin.damage)
+  assert.equal(twin.g.stock.power,24)
   const main=dummy(-4,0),side=dummy(-5,0)
   const split=shot('arc',['chain','reach','twin'],[main,side])
-  nearEqual(lost(main),split.damage)
-  nearEqual(lost(side),3*split.damage)
+  nearEqual(lost(main),split.damage*1.1)
+  nearEqual(lost(side),.9*split.damage*1.1)
 })
 test('magnetic rails test beam width, extra lanes, heavy targets, charging and radial effects',()=>{
   const [heavy,near,far,behind]=[dummy(-5,0,'queen'),dummy(-5,.7),dummy(-6,1.8),dummy(-1,0)]
   const fan=shot('rail',['wide','hunter','fork'],[heavy,near,far,behind])
-  nearEqual(lost(heavy),fan.damage*2*.8) // Hunter doubles before the queen's 25 magic resistance.
+  nearEqual(lost(heavy),fan.damage*1.1*.8)
   nearEqual(lost(near),fan.damage)
   nearEqual(lost(far),fan.damage*.7)
   nearEqual(lost(behind),0)
@@ -261,9 +272,9 @@ test('magnetic rails test beam width, extra lanes, heavy targets, charging and r
   g.enemies=[target,side,deep]
   g.fire(b,target,-2,0)
   const dmg=g.damageOf(b)
-  nearEqual(lost(target),dmg+1.15*dmg)
-  nearEqual(lost(side),1.15*dmg)
-  nearEqual(lost(deep),dmg)
+  nearEqual(lost(target),dmg*(1+.2*3/rangeOf(b))+1.2*dmg)
+  nearEqual(lost(side),1.2*dmg)
+  nearEqual(lost(deep),dmg*1.2)
   assert.equal(g.stock.power,0)
   assert.ok(Math.abs(b.cd/fireRate({...b,skills:[]})-.68)<1e-6)
 })

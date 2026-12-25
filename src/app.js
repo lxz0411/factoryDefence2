@@ -1,7 +1,7 @@
 import {Game,objective} from './game/sim.js'
-import {Progress} from './game/progress.js'
+import {Progress,guideKey,needsContact} from './game/progress.js'
 import {titleWorld,frameTitle} from './title.js'
-import {GATE,POSTS} from './game/academy.js'
+import {POSTS} from './game/academy.js'
 import {toolKeys,STOCK,ORES,CORE,HOME,R,TYPES,X,Z,TICK,clamp,inside,idOf} from './game/data.js'
 import {World} from './view/world.js'
 import {PipeCamera} from './view/pipe-camera.js'
@@ -35,6 +35,7 @@ export class Application {
     this.rangeSave=null
     this.inMenu=true
     this.inLevels=false
+    this.gm=false
     if(save)try{const g=Game.from(save);if(g.mode==='campaign')this.campaign=g}catch{this.invalidSave=true}
     const academy=read(ACADEMY_KEY)
     if(academy?.mode==='academy')try{this.academySave=Game.from(academy)}catch{this.invalidCourse=true}
@@ -107,6 +108,7 @@ export class Application {
     this.pipeCamera.reset()
     this.watch=false
     this.inMenu=menu
+    this.gm=false
     if(!menu)this.inLevels=false
     this.game=game
     this.paused=resume&&game.phase==='combat'
@@ -245,7 +247,6 @@ export class Application {
       this.pipeAnchor=this.pipeAnchor===a?null:a
       return
     }
-    const before=g.violet
     const result=g.layPipe(gesturePath(g,a,b,this.vertical,this.erasing),this.erasing)
     if(result.error)return this.warn(result.error)
     const count=result.changes.length
@@ -258,10 +259,9 @@ export class Application {
     // Continue a mine → processor → reactor gesture at the input port.
     this.pipeAnchor=!this.erasing&&station?.fed&&!station.route.length?b:null
     if(!this.erasing&&unserved&&(CORE.includes(a)||CORE.includes(b)))this.hud.notify('核心只收成品，请把矿机接到'+TYPES[processor[unserved.output]].name,'warn',3000)
-    else if(!before&&g.violet)this.hud.notify('紫晶回路接通　·　能量塔伤害提升 25%','success')
     else if(!g.teaching||this.erasing){
       if(this.pipeAnchor!=null)this.hud.notify('原料已接通　·　再点核心铺设回传管','success',2050)
-      else this.hud.notify((this.erasing?'拆除 ':'铺设 ')+count+' 段管线　'+(this.erasing?'+':'−')+Math.abs(result.price)+' 合金','success',1450)
+      else this.hud.notify((this.erasing?'拆除 ':'铺设 ')+count+' 段管线　'+(this.erasing?'+':'−')+Number(Math.abs(result.price).toFixed(2))+' 合金','success',1450)
     }
     this.save()
     this.handleEvents()
@@ -307,6 +307,7 @@ export class Application {
     this.hud.update(true)
   }
   toggleWatch(){
+    if(!this.watch&&this.hud.cue?.hold)return
     this.cancel()
     this.watch=!this.watch
     this.lastMotion=performance.now()
@@ -336,14 +337,24 @@ export class Application {
     if(!this.game.events.length)return
     const list=this.game.drain()
     this.world.addEffects(list)
+    let refund=0,sold=false
     for(const e of list){
       this.sound.play(e)
       switch(e.kind){
         case 'sighting':
+          if(this.game.mode==='academy')break
           if(this.progress.encounter(e.type,e.max)){
             this.saveProgress()
             this.save()
           }
+          if(this.game.mode==='range'){
+            this.watch=false
+            this.hud.update(true)
+          }
+          break
+        case 'sell':
+          sold=true
+          refund+=e.value
           break
         case 'cargo':
           this.hud.notify(STOCK[e.key].name+'容量 +'+e.amount,'success')
@@ -352,6 +363,7 @@ export class Application {
           this.hud.notify('地块已清理　·　可部署设施','success',1300)
           break
         case 'order':
+          this.watch=false
           this.cancel()
           this.prefs.folded=false
           this.hud.dismissTip()
@@ -373,13 +385,13 @@ export class Application {
           if(this.game.teaching)break
           this.hud.notify('发现'+e.nest.dir+'部虫巢 '+e.nest.code+'　·　第 '+e.nest.start+' 波激活','warn',4100);break
         case 'collect':
-          this.hud.notify('矩阵核心 +1　合金 +75　弹药 +30','success',3200);break
+          this.hud.notify('矩阵核心 +1　合金 +'+Number(e.metal.toFixed(2))+'　弹药 +'+e.ammo,'success',3200);break
         case 'warning':
           this.hud.notify('距第 '+this.game.plan.wave+' 波入侵还有 10 秒','warn',2200)
           break
         case 'start':
           this.save()
-          if(e.reward&&!this.training)this.hud.notify('提前迎敌　·　合金 +'+e.reward,'success')
+          if(e.reward&&!this.training)this.hud.notify('提前迎敌　·　合金 +'+Number(e.reward.toFixed(2)),'success')
           if(this.game.lesson==='battle'){
             this.cancel()
             this.prefs.folded=false
@@ -392,7 +404,7 @@ export class Application {
           break
         case 'clear':
           if(this.game.teaching){this.save();break}
-          this.hud.notify('第 '+e.wave+' 波'+(e.clean?'完美防守':'已击退')+'　+'+e.reward+' 合金','success',3300)
+          this.hud.notify('第 '+e.wave+' 波'+(e.clean?'完美防守':'已击退')+'　+'+Number(e.reward.toFixed(2))+' 合金','success',3300)
           this.save()
           if(this.game.ended)this.dialog('result')
           break
@@ -409,6 +421,7 @@ export class Application {
         case 'repair':this.hud.notify('核心装甲已修复','success');break
       }
     }
+    if(sold)this.hud.notify('拆除回收　合金 +'+Number(refund.toFixed(2)),'success',1450)
   }
   placed(i,type,keep=false,silent=false) {
     const msg=this.game.build(i,type)
@@ -450,7 +463,6 @@ export class Application {
       this.hud.notify('在亮区边缘放置视野塔来探索此处')
       return
     }
-    if(g.lesson==='located'&&i===GATE.i)return this.command('guideAdvance')
     if(g.teaching&&!(i===POSTS.gun&&['estimate','upgrade','elite'].includes(g.lesson))){
       if(this.selected!=null)this.cancel()
       return
@@ -539,15 +551,16 @@ export class Application {
     }
     this.refreshHover(true)
     const i=this.hover
-    // A primary click selects; a primary drag orbits except when the
-    // selected tool owns the stroke. Middle drag always pans.
+    // A primary click selects; a primary drag pans except for tools with a
+    // drawing gesture. Shift pans through those tools. Middle drag orbits.
     const alt=e.button===0&&e.altKey
-    const pan=e.button===1||e.button===0&&e.shiftKey&&(this.underground||this.tool==='wall'||this.tool==='sell')
+    const pan=e.button===0&&e.shiftKey&&(this.underground||this.tool==='wall'||this.tool==='sell')
     const primary=e.button===0&&!alt&&!pan
     const wall=primary&&this.tool==='wall'
     const removal=primary&&this.tool==='sell'&&this.game.buildings.get(i)?.type==='wall'
-    const orbit=alt||primary&&!p.touch&&!this.underground&&!wall&&!removal
+    const orbit=alt||e.button===1
     this.drag={id:e.pointerId,button:e.button,x:p.x,y:p.y,px:p.x,py:p.y,i,moved:false,line:wall||removal,orbit,primary}
+    if(primary&&this.hud.cue?.advance)this.drag.guideText=this.hud.cue.text
     if(this.underground&&primary)this.drag.pipeStart=this.pipeAnchor??i
     else if(wall){
       this.drag.wallPath=i==null?[]:[i]
@@ -621,6 +634,10 @@ export class Application {
     else if(!aborted&&!d.moved&&!this.modal){
       if(this.watch)this.lastMotion=performance.now()
       else if(d.button===2)this.cancel()
+      else if(d.primary&&this.hud.cue?.advance){
+        // A line appearing between pointer-down and release is still unread.
+        if(d.guideText===this.hud.cue.text)this.command('guideAdvance')
+      }
       else if(d.primary)this.selectTile(d.i,e.shiftKey)
     }
     if(e.pointerType==='touch'||e.clientX<0||e.clientY<0)this.pointer=null
@@ -645,8 +662,9 @@ export class Application {
       this.cameraAdjusted=id!=='home'
     }
     switch(id){
-      case 'menuLevels':this.inLevels=true;break
-      case 'levelsBack':this.inLevels=false;break
+      case 'menuLevels':this.inLevels=true;this.gm=false;break
+      case 'levelsBack':this.inLevels=false;this.gm=false;break
+      case 'gmToggle':if(this.inMenu&&this.inLevels)this.gm=!this.gm;break
       case 'menuAtlas':this.dialog('manual',3);break
       case 'menuAcademy':this.playAcademy();break
       case 'menuRange':this.playAcademy(false,'range');break
@@ -698,6 +716,11 @@ export class Application {
       case 'dockToggle':this.togglePref('dockHidden');break
       case 'guideAdvance':{
         if(!g.teaching||!h.cue?.advance)break
+        if(h.cue.readKey){
+          g.guideRead=h.cue.readKey
+          this.save()
+          break
+        }
         if(g.lesson==='complete'){this.openMenu(true);break}
         if(this.paused&&['ready','detour','last'].includes(g.lesson))return this.warn('请先继续游戏')
         this.cancel()
@@ -767,6 +790,12 @@ export class Application {
     this.sound.click()
     this.hud.dismissTip()
     if(b.dataset.tool)this.setTool(b.dataset.tool)
+    else if(b.dataset.pass){
+      if(this.inMenu&&this.inLevels&&this.gm&&this.progress.grantThrough(b.dataset.pass)){
+        this.saveProgress()
+        this.hud.update(true)
+      }
+    }
     else if(b.dataset.cache!=null){
       if(!this.tool&&!this.underground)this.selectTile(Number(b.dataset.cache))
     }
@@ -774,6 +803,10 @@ export class Application {
     else if(b.dataset.enemy){
       const type=b.dataset.enemy,entry=this.progress.contacts[type]
       if(entry){entry.read=true;this.saveProgress()}
+      if(type==='crawler'&&needsContact(this.game)){
+        this.game.guideRead=guideKey(this.game)
+        this.save()
+      }
       this.dialog('enemy',type)
     }
     else if(b.dataset.choice!=null){
@@ -832,7 +865,6 @@ export class Application {
     if(e.repeat)return
     if(this.game.teaching&&(k==='Enter'||k==='NumpadEnter')){
       e.preventDefault()
-      if(!this.watch&&this.hud.cue?.advance)this.command('guideAdvance')
       return
     }
     if(k==='Delete'&&!this.watch&&!this.game.teaching&&this.game.buildings.has(this.selected)){
@@ -950,7 +982,7 @@ export class Application {
       }
     }else if(!document.hidden&&!this.contextLost){
       const g=this.game
-      const frozen=!!this.modal||this.paused
+      const frozen=!!this.modal||this.paused||!!this.hud.cue?.hold
       if(!this.modal&&(!this.drag||this.cameraDrag))this.pipeCamera.update(dt)
       this.moveCamera(dt)
       if(!frozen){

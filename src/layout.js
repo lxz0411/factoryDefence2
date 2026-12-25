@@ -1,3 +1,4 @@
+import {buildingMaxHp} from './game/sim.js'
 import {armorLine} from './foes.js'
 import {toolKeys,DEPOT_SPACE,expandCapacity} from './game/data.js'
 import {titleScreen} from './title.js'
@@ -59,7 +60,7 @@ export function layout(thumbs) {
         <strong id="missionTitle"></strong><span id="missionText" aria-live="polite"></span>
       </button>
       <div class="radioActions">
-        <button id="guideAdvance" data-key="Enter" hidden><b></b>${icon('arrow')}</button>
+        <span id="guideAdvance" hidden>点击空白处继续</span>
         <button id="guideSkip" hidden>主界面</button>
       </div>
     </aside>
@@ -110,9 +111,9 @@ export function layout(thumbs) {
           </div>
         </section>`).join('')}
       </div>
-      <div id="keyGuide"><span><b>W A S D</b> 移动</span><span>${icon('mouse')} 滚轮缩放</span><span>左键拖动转向</span><span>中键拖动平移</span><span>右键取消</span><span><b>B</b> 全局</span><span><b>C</b> 观战</span></div>
+      <div id="keyGuide"><span><b>W A S D</b> 移动</span><span>${icon('mouse')} 滚轮缩放</span><span>左键拖动平移</span><span>中键拖动旋转</span><span>右键取消</span><span><b>B</b> 全局</span><span><b>C</b> 观战</span></div>
     </div>
-    <button id="pipeCancel" data-key="Esc" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">中键拖动平移</span>${icon('close')}</button>
+    <button id="pipeCancel" data-key="Esc" hidden><b id="pipeHint"></b><em id="pipeCost"></em><span class="pipePan">Shift + 左键平移</span>${icon('close')}</button>
     <section id="utilities">
       <button id="orbital" data-key="Z" data-tool="pulse" aria-label="轨道打击，消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能">
         ${orbital}<span><b>轨道打击</b><span id="strikeInfo">${strikePrice}</span></span>
@@ -140,8 +141,8 @@ export function layout(thumbs) {
 
 const stat=n=>Number(n.toFixed(3))
 export function toolTip(type,g) {
-  if(type==='pipe')return `<h3>${icon('pipe')} 地下管线<kbd>P</kbd></h3><p>进入地下层，点选两端或拖动铺设。连接采矿机、工厂再到核心。可穿过地表障碍，不影响敌人通行。</p><div class="attrib">每段 1 合金　·　拆管全额返还</div>`
-  if(type==='sell')return `<h3>${icon('sell')} 拆除建筑<kbd>X</kbd></h3><p>点击建筑回收 80% 合金，防护墙全额返还。按住拖动可连续拆墙。</p>`
+  if(type==='pipe')return `<h3>${icon('pipe')} 地下管线<kbd>P</kbd></h3><p>进入地下层，点选两端或拖动铺设。连接采矿机、工厂再到核心。可穿过地表障碍，不影响敌人通行。</p><div class="attrib">每段 1 合金　·　有空位时拆管全额返还</div>`
+  if(type==='sell')return `<h3>${icon('sell')} 拆除建筑<kbd>X</kbd></h3><p>点击建筑回收 80% 合金，防护墙全额返还，受仓储上限限制。按住拖动可连续拆墙。</p>`
   if(type==='pulse')return `<h3>${icon('bolt')} 轨道打击<kbd>Z</kbd></h3><p>消耗 ${pulse.ammo} 弹药和 ${pulse.power} 电能，对半径 ${pulse.radius} 格内的敌人造成 ${pulse.damage} 点伤害。</p><div class="attrib">冷却 ${pulse.cooldown} 秒　·　无视双抗</div>`
   const t=TYPES[type]
   const b={type,level:1},burst=burstSize(b)
@@ -176,7 +177,7 @@ export function inventory(g) {
     <button id="openCore" class="lightButton">${stockIcon('matrix')}矩阵核心 × ${g.matrices}　核心 Lv.${g.coreLevel} ${icon('chevron')}</button>
     <div class="flowHeading">持续产量 / 满负荷消耗 <small>每秒</small></div>
     <div class="flowChart">${balance('ammo')+balance('power')}</div>
-    <p>矿石只存于各厂，成品运抵核心后共享。消耗按所有炮塔持续交火估算，不含轨道打击。战利品可超出容量。</p>
+    <p>矿石只存于各厂，成品运抵核心后共享。消耗按所有炮塔持续交火估算，不含轨道打击。战利品只填入空余仓位。</p>
     <button id="connect" data-key="P" class="lightButton">${icon('pipe')} 管理地下管线　${g.pipes.size} 段</button>
     <button data-manual="1" class="lightButton">查看生产配方 ${icon('chevron')}</button></div>`
 }
@@ -245,8 +246,13 @@ function controlsFor(g,b){
   if(training)return upgrade
   return upgrade+`<div class="bActions">
     ${canToggle?`<button id="switchB" ${work?'disabled':''}>${icon(b.off?'play':'pause')}${b.off?'启用':'停机'}</button>`:''}
-    <button id="recycle" data-key="Del" ${g.canDismantle?'':'disabled'}>${icon('sell')}拆除 +${g.refund(b)}</button>
+    <button id="recycle" data-key="Del" ${g.canDismantle?'':'disabled'}>${icon('sell')}拆除最多 +${g.refund(b)}</button>
   </div>`
+}
+
+function healthLine(b,preview){
+  const next=preview?' <em>→ '+buildingMaxHp(b.level+1)+'</em>':''
+  return row('生命值',b.hp+' / '+b.maxHp+next)
 }
 
 function gunControl(g,b,thumbs){
@@ -258,9 +264,9 @@ function gunControl(g,b,thumbs){
   const caption=statusLine(g,b,'击杀 '+b.kills+'　·　开火 '+b.done)
   const experience=maxed?'':`<div class="killProgress"><span>击杀升级</span>
     <i><em style="width:${100*b.xp/killsNeeded(b)}%"></em></i><b>${b.xp} / ${killsNeeded(b)}</b></div>`
-  const stats=`<div class="gunStats">${row((t.resource==='ammo'?'物理伤害':'法术伤害')+(burst>1?' × '+burst:''),value(v=>stat(g.damageOf(v))))}
-    ${row('射程 / 格',value(v=>Number(rangeOf(v).toFixed(2))))}
-    ${row('每轮间隔 / 秒',value(v=>volleyTime(v).toFixed(2)))}
+  const stats=`<div class="gunStats">${healthLine(b,preview)}${row((t.resource==='ammo'?'物理伤害':'法术伤害')+(burst>1?' × '+burst:''),value(v=>stat(g.damageOf(v))))}
+    ${row('射程 / 格',Number(rangeOf(b).toFixed(2)))}
+    ${row('每轮间隔 / 秒',volleyTime(b).toFixed(2))}
     ${row('每次消耗',stockIcon(t.resource)+t.consume+' '+STOCK[t.resource].name)}</div>`
   const priority=`<div class="priorities" aria-label="目标优先级">${Object.entries(PRIORITIES).map(([k,[label,hint]])=>
     `<button data-priority="${k}" data-hint="${hint}" aria-pressed="${(b.priority||'auto')===k}">${label}</button>`).join('')}</div>`
@@ -271,7 +277,7 @@ function gunControl(g,b,thumbs){
 export function buildingDetail(g,b,thumbs) {
   const t=TYPES[b.type]
   if(t.resource)return gunControl(g,b,thumbs)
-  let stats=''
+  let stats=healthLine(b,t.group===0&&b.level<3)
   if(t.group===0){
     stats+=row('单次产出',stockIcon(b.output)+b.amount+' '+STOCK[b.output].name)
     if(t.input){
@@ -294,7 +300,7 @@ export function buildingDetail(g,b,thumbs) {
       <div class="cargoOptions">${Object.entries(DEPOT_SPACE).map(([key,n])=>`<button data-cargo="${key}" aria-pressed="${key===b.cargo}" style="--cargo:${STOCK[key].color}">
         ${stockIcon(key)}<span>${STOCK[key].name}<b>+${expandCapacity(n,g.coreLevel)}</b></span></button>`).join('')}</div>`
     if(b.cargo)stats+=row(STOCK[b.cargo].name+'库存',Math.floor(g.stock[b.cargo])+' / '+g.cap[b.cargo])
-    stats+='<p>矿石仓位分给对应工厂。更换物资或拆除后保留原库存，超出容量时暂停入库。</p>'
+    stats+='<p>矿石仓位分给对应工厂。更换物资或拆除会丢弃超出容量的库存和在途货物。</p>'
   }
   const desc=b.type==='mine'?ORES[g.terrain[b.i]].name+' · '+ORES[g.terrain[b.i]].use:b.type==='depot'?'':t.desc
   const label=t.maxLevel===1?'':'LV. '+b.level+' / '+(t.maxLevel||3)

@@ -83,12 +83,13 @@ test('duplicate cache records and invalid levels cannot create new matrices or e
 test('reactor bonus reaches every warehouse, active line, subsequent construction and in-flight reservations',()=>{
   const g=onboard()
   explore(g)
-  g.stock.metal=2000
+  g.stock.metal=g.cap.metal
   const m=add(g,'mine',-4,3),a=add(g,'ammo',-3,3)
   add(g,'mine',4,1)
   add(g,'power',3,2)
   for(const path of [pipePath(m.i,a.i),pipePath(a.i,HOME),pipePath(at(4,1),at(3,2)),pipePath(at(3,2),HOME)])
     assert.equal(g.layPipe(path).error,null)
+  g.stock.metal=g.cap.metal
   const turrets=[add(g,'gun',-2,0),add(g,'arc',-3,0),add(g,'rail',2,0),add(g,'mortar',1,-2)]
   const bases=turrets.map(b=>g.damageOf(b)),cycles=g.plants.map(b=>b.cycle)
   const cap={...g.cap},before=g.supply()
@@ -100,16 +101,17 @@ test('reactor bonus reaches every warehouse, active line, subsequent constructio
   assert.deepEqual(g.transit,transit)
   assert.deepEqual(g.plants.map(b=>b.progress),progress)
   for(const key in cap)assert.equal(g.cap[key],Math.round(cap[key]*1.4),key)
-  for(const [j,b] of g.plants.entries())close(b.cycle,cycles[j]/1.05)
-  for(const [j,b] of turrets.entries())close(g.damageOf(b),bases[j]*1.05)
+  for(const [j,b] of g.plants.entries())close(b.cycle,cycles[j]/1.01)
+  for(const [j,b] of turrets.entries())close(g.damageOf(b),Math.round(bases[j]*1.01))
   for(const k of ['ammo','power']){
-    close(g.supply()[k].output,before[k].output*1.05)
+    close(g.supply()[k].output,before[k].output*1.01)
     close(g.supply()[k].usage,before[k].usage)
   }
+  g.stock.metal=g.cap.metal-g.transit.metal
   const later=add(g,'gun',2,2)
   close(g.damageOf(later),g.damageOf(turrets[0]))
   const other=add(g,'ammo',-2,-2)
-  close(other.cycle,2/1.05)
+  close(other.cycle,2/1.01)
   assert.equal(g.cap.iron,112)
   a.buffer=54-a.incoming
   assert.ok(shipment(g,m))
@@ -121,25 +123,27 @@ test('relay exploration can spend every matrix on small and large maps, even pas
     const g=onboard(new Game(seed))
     const crates=g.terrain.flatMap((v,i)=>v==='cache'?[i]:[])
     // Isolate the map constraint from the player's ability to earn alloy.
-    g.stock.metal=20000
+    g.stock.metal=g.cap.metal
     const gun=add(g,'gun',-2,0),damage=g.damageOf(gun),start={...g.cap}
     const cycles=g.plants.map(b=>b.cycle)
     for(const [j,i] of crates.entries()){
       while(!g.seen[i]){
+        g.stock.metal=g.cap.metal
         const candidates=g.terrain.flatMap((v,n)=>!v&&g.seen[n]&&!g.buildings.has(n)?[n]:[])
         candidates.sort((a,b)=>dist2(a,i)-dist2(b,i))
         const before=g.seen
         assert.ok(candidates.some(n=>g.build(n,'beacon')===null))
         assert.ok(g.seen.some((v,n)=>v&&!before[n]),'relay must actually uncover new territory')
       }
+      g.stock.metal=g.cap.metal
       assert.ok(g.collect(i))
       assert.equal(g.matrices,1)
       assert.equal(g.upgrade(HOME),null)
       assert.equal(g.coreLevel,j+2)
       assert.equal(g.matrices,0)
       for(const k in start)assert.equal(g.cap[k],Math.round(start[k]*(1+.4*(j+1))))
-      const multiplier=1+.05*(j+1)
-      close(g.damageOf(gun),damage*multiplier)
+      const multiplier=1+.01*(j+1)
+      close(g.damageOf(gun),Math.round(damage*multiplier))
       for(const [n,b] of g.plants.entries())close(b.cycle,cycles[n]/multiplier)
     }
     if(seed===146)assert.ok(g.coreLevel>15)
@@ -152,33 +156,33 @@ test('relay exploration can spend every matrix on small and large maps, even pas
   }
 })
 
-test('core damage stacks with violet and local specialization while shells keep their original payload',()=>{
+test('a connected crystal mine grants no damage bonus and shells keep their original integer payload',()=>{
   const g=onboard()
   explore(g)
-  g.stock.metal=1500
-  const violet=add(g,'mine',-9,-2),power=add(g,'power',-9,-3)
+  g.stock.metal=g.cap.metal
+  const crystal=add(g,'mine',-9,-2),power=add(g,'power',-9,-3)
   const arc=add(g,'arc',-2,0),mortar=add(g,'mortar',1,-2)
-  for(const path of [pipePath(violet.i,power.i),pipePath(power.i,HOME)])
+  for(const path of [pipePath(crystal.i,power.i),pipePath(power.i,HOME)])
     assert.equal(g.layPipe(path).error,null)
-  assert.equal(g.violet,true)
+  assert.equal(g.terrain[crystal.i],'crystal')
+  assert.equal(g.damageOf(arc),TYPES.arc.damage)
   arc.level=6
   arc.skills=['chain','surge']
-  const expected=TYPES.arc.damage*(1+.18*9+.01*81)*1.5*1.25
-  close(g.damageOf(arc),expected)
+  const expected=TYPES.arc.damage*(1+.16*9+.008*81)
+  close(g.damageOf(arc),Math.round(expected))
   g.startWave()
   g.spawn({source:at(-3,-2),type:'crawler',offset:0,v:0})
   g.fire(mortar,g.enemies[0],1,-2)
   assert.equal(g.shells[0].dmg,TYPES.mortar.damage)
   assert.equal(g.upgrade(HOME),null)
   assert.equal(g.shells[0].dmg,TYPES.mortar.damage)
-  close(g.damageOf(mortar),TYPES.mortar.damage*1.05)
-  close(g.damageOf(arc),expected*1.05)
+  close(g.damageOf(mortar),Math.round(TYPES.mortar.damage*1.01))
+  close(g.damageOf(arc),Math.round(expected*1.01))
 })
 
 // Count projectile impacts against the same stationary, unarmored crawler.
 // The time window includes all burst gaps, reloads and shell travel.
-test('actual level one single-target fire over 120 volleys respects all three DPS ratios',()=>{
-  const rate={}
+test('actual integer damage and cycle time agree over 120 volleys for every tower',()=>{
   for(const [type,ticks,count,old] of [['gun',32,3,16],['mortar',56,1,64],['arc',33,1,52],['rail',62,1,154]]){
     const g=isolated(),b=add(g,type,-2,0),t=TYPES[type]
     assert.ok(g.damageOf(b)<old)
@@ -194,13 +198,10 @@ test('actual level one single-target fire over 120 volleys respects all three DP
     assert.equal(g.shells.length,0)
     assert.equal(100000-g.stock[t.resource],b.done*t.consume)
     close(g.supply()[t.resource].usage,b.done*t.consume/(frames*TICK))
-    rate[type]=(enemy.max-enemy.hp)/(frames*TICK)
+    assert.equal(enemy.max-enemy.hp,b.done*t.damage)
     for(let level=1;level<=10;level++){
       const n=[0,2,4,4+5/3,4+10/3,9,10.25,11.5,12.75,14][level-1]
-      close(g.damageOf({...b,level}),t.damage*(1+.18*n+.01*n*n))
+      close(g.damageOf({...b,level}),Math.round(t.damage*(1+.16*n+.008*n*n)))
     }
   }
-  close(rate.mortar,.8*rate.gun)
-  close(rate.arc,1.05*rate.gun)
-  close(rate.rail,.9*rate.arc)
 })

@@ -61,20 +61,20 @@ for(const [type,machine,source] of [['power',at(3,2),at(4,1)],['ammo',at(-3,3),a
     assert.ok(upgradeTime(b)>seconds)
   })
 }
-test('a miner under construction contributes no power bonus or new ore, and keeps its manual stop',()=>{
+test('a miner under construction contributes no short-line bonus or new ore, and keeps its manual stop',()=>{
   const g=isolated()
   add(g,at(-7,0),'beacon')
   const m=add(g,at(-9,-2),'mine'),f=add(g,at(-9,-3),'power')
   join(g,m.i,f.i,HOME)
   step(g,m.cycle/2)
-  assert.ok(g.violet&&f.boost)
+  assert.ok(f.boost)
   const {progress}=m
   const first=begin(g,m)
   assert.equal(g.supply().power.input,0)
-  assert.ok(!g.violet&&!f.boost)
+  assert.ok(!f.boost)
   step(g,first)
   assert.equal(m.progress,progress)
-  assert.ok(g.violet&&f.boost&&m.level===2)
+  assert.ok(f.boost&&m.level===2)
   g.toggle(m.i)
   const second=begin(g,m)
   assert.ok(second>first)
@@ -82,7 +82,7 @@ test('a miner under construction contributes no power bonus or new ore, and keep
   step(g,second)
   assert.equal(g.status(m),'off')
   assert.equal(m.level,3)
-  assert.ok(!g.violet&&!f.boost)
+  assert.ok(!f.boost)
   assert.equal(m.progress,progress)
   assert.equal(m.done,0)
   g.toggle(m.i)

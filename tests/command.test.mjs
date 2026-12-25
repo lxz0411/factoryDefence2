@@ -34,7 +34,7 @@ test('repairs are charged once, scale across waves, and wait 20 simulation secon
   assert.equal(g.stock.metal,0)
   assert.equal(g.hp,600)
   assert.equal(g.repairCost,150)
-  g.stock.metal=1000
+  g.stock.metal=g.cap.metal
   wait(g,7)
   assert.equal(g.startWave(),true)
   g=Game.from(g.save())
@@ -95,7 +95,7 @@ test('each tower gains a free level every 40 × its current level, preserving de
       assert.equal(b.kills,kills)
       assert.equal(b.xp,0)
       assert.equal(b.spent,spent)
-      assert.equal(g.stock.metal,before+1)
+      assert.equal(g.stock.metal,Math.min(g.cap.metal,before+1))
       assert.ok(!b.upgrade)
       assert.equal(g.time,h.time)
       assert.equal(g.drain().filter(e=>e.kind==='upgrade'&&e.automatic).length,1)
@@ -108,20 +108,20 @@ test('each tower gains a free level every 40 × its current level, preserving de
     }
     assert.equal(b.skills.length,3)
     assert.ok(g.upgrade(b.i))
-    assert.equal(g.stock.metal,kills+500)
+    assert.equal(g.stock.metal,Math.min(g.cap.metal,kills+500))
     assert.ok(stock>0)
   }
 })
-test('level 1, 3, 6 and 10 retain the original four combat milestones',()=>{
+test('tower levels increase integer damage without increasing radius or firing frequency',()=>{
   for(const type of DEFENSE){
     const [g,b]=armed(type)
     for(const [lv,n] of [[1,0],[3,4],[6,9],[10,14]]){
       b.level=lv
       const t=TYPES[b.type]
       assert.equal(t.maxLevel,10)
-      assert.ok(Math.abs(g.damageOf(b)-t.damage*(1+.18*n+.01*n*n))<1e-6)
-      assert.ok(Math.abs(rangeOf(b)-(t.range+.095*n))<1e-8)
-      assert.ok(Math.abs(fireRate(b)-t.cycle/(1+.036*n))<1e-8)
+      assert.equal(g.damageOf(b),Math.round(t.damage*(1+.16*n+.008*n*n)))
+      assert.equal(rangeOf(b),t.range)
+      assert.equal(fireRate(b),t.cycle)
     }
   }
 })
@@ -147,7 +147,7 @@ test('paid refits retain progress, and in-flight shells cannot double-charge or 
   assert.ok(!b.upgrade)
   wait(g,30)
   assert.equal(b.level,10)
-  g.stock.ammo=500
+  g.stock.ammo=g.cap.ammo
   g.spawn({source:at(-3,0),type:'crawler',offset:0,v:0})
   g.fire(b,g.enemies[0],-2,0)
   assert.equal(g.sell(gunAt),null)

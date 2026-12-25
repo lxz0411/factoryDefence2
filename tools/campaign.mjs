@@ -6,20 +6,23 @@ import {choicesFor,upgradeTime} from '../src/game/skills.js'
 
 // Play the same economic and combat rules during the build to generate a small,
 // reproducible late-game checkpoint. Each string is "type x z [desired level]".
+// Close the inner shortcuts first. The western switchback carries several
+// approaches past the same crossfire, then the east wing diverts the fourth lane.
 const stages=[
  ['mine 5 -2 2','foundry 3 -2 2','mine -4 3','ammo -3 3','gun -2 0','gun -3 -2'],
  ['mine 4 1','power 3 2','arc -3 0'],
- ['beacon -7 0','mine -8 5','foundry -7 5','rail -2 2','wall -4 -3','wall -4 -2','wall -4 -1','wall -4 0'],
- ['beacon 1 -6','mortar 1 -2','wall -1 -5','wall -1 -4','wall -1 -3','wall -1 -2'],
- ['mine -9 -2','power -9 -3','rail -2 -3'],
- ['mine 5 -2 3','foundry 3 -2 3','mine -4 3 2','ammo -3 3 2'],
- ['beacon 7 0','mortar 2 0','rail 4 -1','wall 5 -1','wall 5 0','wall 5 1','wall 5 2'],
- ['power 3 2 2','mine 4 1 2','arc 3 -3'],
- ['mine 2 -5','ammo 3 -5','mortar -5 2'],
- ['beacon 1 7','mortar 1 3','arc -1 3','wall 0 5','wall 1 5','wall 0 6'],
- ['beacon -2 11','mine -9 -2 2','power -9 -3 2','gun 2 2','arc 4 3','rail 2 -2'],
- ['beacon 11 2','beacon 0 -10'],
- ['mine 2 -5 2','ammo 3 -5 2'],
+ ['beacon -7 0','mine -8 5','foundry -7 5','rail -2 2','wall -3 -1','wall 0 -2'],
+ ['beacon 1 -6','mortar 1 -2','wall -1 -3','wall 0 4','wall 5 0','rail 2 -2'],
+ ['mine -9 -2','power -9 -3','rail -2 -3','wall -7 1','wall -6 -1','wall 1 -4'],
+ ['mine 5 -2 3','foundry 3 -2 3','mine -4 3 2','ammo -3 3 2',
+  'wall -6 -3','wall -4 0','wall -5 -3','wall -4 -4','arc -2 -2'],
+ ['beacon 7 0','mortar 2 0','rail 4 -1'],
+ ['power 3 2 2','mine 4 1 2','arc 3 -3','wall 6 -4','arc -4 2'],
+ ['mine 2 -5','ammo 3 -5','mortar -5 2','gun 2 2'],
+ ['beacon 1 7','mortar 1 3','arc -1 3'],
+ ['beacon -2 11','mine -9 -2 2','power -9 -3 2','arc 4 3'],
+ ['beacon 11 2','beacon 0 -10','wall 5 1','wall 5 2','wall 6 -3','wall 6 -2','wall 7 -2','wall 6 3','wall 6 4'],
+ ['mine 2 -5 2','ammo 3 -5 2','rail -5 -6'],
  [],
  []
 ]
@@ -48,10 +51,10 @@ function firstLine(g){
 // Spend prep time on the towers covering the busiest turns. Later stages
 // reserve alloy for the next expansion, even if another refit could fit.
 const preferred={
-  gun:['pierce','ricochet','grenade'],
+  gun:['burst','ricochet','grenade'],
   mortar:['chamber','echo','cluster'],
-  arc:['chain','surge','nova'],
-  rail:['wide','charger','impact']
+  arc:['frost','surge','twin'],
+  rail:['optic','charger','impact']
 }
 const focuses=[idOf(1,-2),idOf(-3,0),idOf(4,-1),idOf(1,3),idOf(-2,0)]
 function refit(g,seconds){
@@ -68,7 +71,7 @@ function refit(g,seconds){
         if(error)throw Error(error)
       }
       if(j%15)continue
-      const cap=focuses.includes(b.i)?Math.min(10,Math.ceil((stage+2)*.65)):Math.min(6,Math.max(1,Math.round((stage-4)*.65)))
+      const cap=focuses.includes(b.i)?Math.min(10,Math.ceil((stage+2)*.65)):Math.min(10,Math.max(1,Math.round((stage-2)*.86)))
       // Leave one last specialization for players to complete in the drill.
       if(b.i===idOf(1,-2)&&b.level===9)continue
       if(b.level>=cap||upgradeTime(b)>seconds-j*TICK-.1)continue
@@ -112,7 +115,7 @@ export function simulateCampaign(onPrepared){
       const error=game.upgrade(HOME)
       if(error)throw Error('Reactor '+(game.wave+1)+' '+error)
     }
-    const prep=game.wave===0?70:game.wave===14?18:26
+    const prep=game.wave===0?70:game.wave===14?18:35
     refit(game,prep)
     supply(game)
     game.drain()

@@ -1,4 +1,4 @@
-import {BUGS,RESIST_VALUES,reduction} from './game/data.js'
+import {BUGS,RESIST_VALUES} from './game/data.js'
 import {icon} from './icons.js'
 
 const kinds=[['physical','物抗'],['magic','法抗']]
@@ -11,12 +11,11 @@ const shield=`<svg class="guard" viewBox="0 0 20 24" fill="none" aria-hidden="tr
 export function armorLine(b,detail=false){
   return kinds.map(([kind,name])=>{
     const value=b[kind],rank=RESIST_VALUES.indexOf(value)
-    const percent=Number((100*reduction(value)).toFixed(1))
-    const title=name+' '+rank+' 级，抗性 '+value+'，减伤 '+percent+'%'
+    const title=name+' '+rank+' 级'
     return `<span class="resistance ${kind}" data-rank="${rank}" title="${title}" aria-label="${title}">
       ${detail?`<strong>${name}</strong>`:''}
       <span class="guardGroup">${rank?shield.repeat(rank):'<i>无</i>'}</span>
-      ${detail?`<span>${rank} 级</span><b><em>抗性值</em>${value}</b><small>减伤 ${percent}%</small>`:''}
+      ${detail?`<span>${rank} 级</span>`:''}
     </span>`
   }).join('')
 }

@@ -316,7 +316,19 @@ export class FX{
         }
       }
       if(b.type==='power'&&active)light.glow(x,.818,z,1.79,0x2efafd,.41)
-      if(b.type==='arc'&&active&&g.stock.power>0)light.glow(x,1.08,z,1.25,0x20cbff,.44)
+      if(b.type==='arc'&&active){
+        if(g.stock.power>0)light.glow(x,1.08,z,1.25,0x20cbff,.44)
+        for(let j=0;j<(b.charge||0);j++)light.glow(x+(j-1)*.15,1.45,z,.24,0xffba44,.95)
+        if(b.laserTarget!=null){
+          const enemy=g.enemies.find(e=>e.id===b.laserTarget)
+          if(enemy&&g.visible(enemy)){
+            const start=[x+.161,1.427,z],end=[enemy.x,.22,enemy.z]
+            light.line(start,end,.125,0xd773ff,.67)
+            light.line(start,end,.035,0xffd9ff,1)
+            light.glow(...end,.62,0xf699ff,.92)
+          }
+        }
+      }
       if(b.type==='beacon'&&active&&g.seen[b.i]){
         light.glow(x,1.235,z,1.41,0x2affb1,.43)
         if(!w.reduced){
@@ -330,6 +342,11 @@ export class FX{
       const s=BUGS[e.type].size
       under.flat(e.x,.046,e.z,.98*s,.847*s,0x010716,.94,1)
       if(e.slow>0)light.glow(e.x,.15,e.z,s,0x29cdff,.62)
+      if(e.burn){
+        const flicker=w.reduced?.5:wave(t*17,e.id)
+        light.glow(e.x,.22*s,e.z,s*(1.05+.3*flicker),0xff7225,.89)
+        light.sprite(e.x,.45*s,e.z,.27*s,s*(.46+.32*flicker),0xffb430,.9,2)
+      }
       if(e.type==='queen')light.glow(e.x,.367,e.z,2.208,0xff1535,.41)
       if(e.type==='boss'){
         const beat=w.reduced?.5:wave(t*3.7)
@@ -458,11 +475,6 @@ export class FX{
         if(e.type==='mortar')haze.sprite(start[0]+f*.29,start[1]+.38*f,start[2],.61+f,.59+f,0xb4a093,fade*.64,2,a)
         if(e.type==='arc'){
           if(e.frost)light.ring(e.tx,.139,e.tz,e.frost*Math.sqrt(f),.094*fade,0x6efbff,.96*fade,44)
-          if(e.twin){
-            const twin=[e.twin[0],.197,e.twin[1]]
-            light.line([x+.161,1.427,z],twin,.142,0xd773ff,fade*.611)
-            light.line([x+.161,1.427,z],twin,.038,0xffd9ff,fade)
-          }
           for(const [ex,ez] of e.chain){
             let last=start
             for(let k=1;k<=6;k++){
@@ -505,7 +517,7 @@ export class FX{
       }else if(e.kind==='blast'||e.kind==='kill'||e.kind==='hitCore'||e.kind==='demolish'){
         const big=e.kind!=='kill'||e.type==='queen'||e.type==='boss'
         const radius=e.r||(e.type==='boss'?3:big?1.44:.441)
-        const c=e.orbital||e.plasma||e.slow?0x42caff:0xff892d
+        const c=e.orbital||e.plasma?0x42caff:0xff892d
         if(e.orbital){
           for(let s=1;s<=3;s++)light.line([x,0,z],[x,16,z],s*.546*fade,c,fade*.81)
         }

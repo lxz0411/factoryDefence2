@@ -338,7 +338,9 @@ test('old basin lessons migrate into free play without duplicating supplies or l
   }
 })
 test('all mineral sources double their base throughput, one iron miner feeds two close ammunition plants',()=>{
-  for(const [key,seconds] of [['iron',.8],['crystal',.8],['titanium',1.3],['violet',.8]])
+  assert.deepEqual(Object.keys(ORES).sort(),['crystal','iron','titanium'])
+  assert.equal(ORES.iron.name,'赤铜矿')
+  for(const [key,seconds] of [['iron',.8],['crystal',.8],['titanium',1.3]])
     assert.equal(ORES[key].cycle,seconds)
   const g=onboard()
   add(g,'mine',ore);add(g,'ammo',plant);add(g,'ammo',at(-2,3))

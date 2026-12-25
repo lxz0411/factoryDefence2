@@ -343,7 +343,7 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .tabs button{display:flex;flex:1;height:47px;color:#9bb7ca;font:500 14px var(--cn);letter-spacing:1px}
 .tabs .on{color:var(--cyan);background:#19435969;box-shadow:inset 0 -2px var(--cyan)}
 .guide{padding:18px 25px 27px}
-.oreAtlas{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.oreAtlas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .oreAtlas>div{display:flex;flex-direction:column;align-items:center;padding:3px 0 11px;gap:4px;background:radial-gradient(ellipse at top,color-mix(in srgb,var(--ore) 13%,transparent),#071627);border:1px solid #7dbaca2b;border-radius:5px}
 .oreAtlas img{width:96px;height:72px;object-fit:contain;filter:drop-shadow(0 4px 5px #01040880)}
 .oreAtlas b{color:var(--ore);font:600 14px var(--cn)}
@@ -640,8 +640,8 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 .radioActions button{height:29px;padding:0 10px;gap:7px;background:#123d4e;color:#affff4;border:1px solid #62dbf2ab;border-radius:4px;font:500 14px var(--cn)}
 .radioActions button:hover{background:#194964;color:#fff}
 .radioActions .ico{width:15px;height:15px}
-.radioActions #guideAdvance{color:#04222e;background:linear-gradient(115deg,#9fffea,#58deff);border-color:#acffea;padding:0 14px}
-.radioActions #guideAdvance:hover{background:#dbfff6}
+.radioActions #guideAdvance{color:var(--radio);font:500 14px var(--cn);letter-spacing:.4px;pointer-events:none}
+.portrait .radioActions #guideAdvance{font-size:17px}
 .radioActions #guideSkip{font-size:13px;border:0;background:none;color:#9ab3c5;padding:0 5px}
 #hud.short #mission.radio{padding-left:115px;min-height:109px;width:min(732px,calc(100% - 360px))}
 .short #tutorial{width:104px}
@@ -671,7 +671,6 @@ kbd{font:600 12px var(--font);color:#a5b9ca;display:inline-flex;justify-content:
 #hud.portrait #mission.radio:has(#objective[hidden]),#hud.short #mission.radio:has(#objective[hidden]){width:269px;min-height:0;padding-left:12px}
 #focusTarget:not(.onMap)>span{display:none}
 #focusTarget[data-target="upgrade"]{z-index:12}
-#focusTarget[data-target="guideAdvance"]{visibility:hidden}
 #focusTarget{position:absolute;pointer-events:none;z-index:7;transform:translate(-50%,-50%);color:#ffdb7d;border:1px solid #ffda7db3;box-shadow:0 0 0 240vmax #01081230,0 0 20px #ffc74925,inset 0 0 15px #fcad2822;border-radius:5px}
 #focusTarget.onMap{color:#85fff2;border-color:#83fff779;box-shadow:0 0 0 240vmax #01091233,0 0 23px #1df4ee47,inset 0 0 25px #15ffdc27}
 #focusTarget>i{position:absolute;width:18px;height:18px;border:3px solid currentColor;border-bottom:0;border-right:0;border-radius:5px 0 0;filter:drop-shadow(0 0 4px currentColor);animation:focusShine 2.3s ease-in-out infinite}

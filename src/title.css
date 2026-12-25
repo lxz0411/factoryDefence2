@@ -89,9 +89,20 @@
 #levelsBack:hover{background:#215470}
 #levelsBack .ico{transform:rotate(180deg)}
 .levelGrid{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:20px}
+.levelSlot{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
+.levelSlot:last-child{grid-column:1/-1}
+#gmToggle,.gmPass{background:#0e2434;border:1px solid #85d5ff63;border-radius:4px;color:#c9e8f7;font:600 16px var(--cn);gap:10px;min-height:44px;padding:0 14px;white-space:nowrap}
+#gmToggle b{padding:1px 7px;border-radius:12px;background:#3c5468;font-size:14px}
+#gmToggle[aria-checked=true],.gmPass{color:#ffcf87;border-color:#f9ad57;background:#39271a}
+#gmToggle[aria-checked=true] b{color:#261705;background:#ffcf87}
+#gmToggle:hover,.gmPass:hover{border-color:#fff}
+.gmPass{position:absolute;right:15px;top:14px;box-shadow:0 2px 10px #00101b80}
+.tallTitle .gmPass{font-size:15px;min-height:43px;padding:0 10px;right:10px;top:11px}
+.tallTitle #courseStatus{display:none}
+.tallTitle #saveScope{font-size:14px;letter-spacing:0}
 .levelCard{--accent:#8ff6ff;position:relative;display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;gap:0;text-align:left;isolation:isolate;overflow:hidden;border:1px solid #8bcdee6b;border-radius:5px;background:#122639;box-shadow:0 7px 22px #0004;--inset:30px}
 #menuRange{--accent:#dcc8ff}
-#menuCampaign{grid-column:1/-1;--accent:#ffcd86}
+#menuCampaign{--accent:#ffcd86}
 .levelCard img,.levelCard:before{width:100%;height:100%;position:absolute;inset:0;z-index:-2;object-fit:cover;object-position:68% 53%;transition:transform .65s;pointer-events:none}
 .levelCard:before{content:'';z-index:-1;background:linear-gradient(90deg,#031323f0,transparent 75%),linear-gradient(0deg,#020d1bed,transparent 65%)}
 .levelCard.current{border-color:var(--accent);box-shadow:0 0 25px #87def328}

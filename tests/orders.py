@@ -53,10 +53,10 @@ def run(t):
     base=pose()
     drag((674,406),(560,330),button='right')
     assert pose()==base
-    drag((672,406),(788,485),button='middle')
+    drag((672,406),(788,485))
     moved=pose()
     assert base[:3]==moved[:3] and base[3:]!=moved[3:]
-    drag((650,455),(722,430))
+    drag((650,455),(722,430),button='middle')
     new=pose()
     assert moved[:2]!=new[:2] and moved[2:]==new[2:]
     loc('#card-gun').click()
@@ -68,9 +68,9 @@ def run(t):
     loc('#menuCampaign').click()
     expect(loc('#mission')).to_be_hidden()
     base=pose()
-    drag((650,455),(722,430))
+    drag((650,455),(722,430),button='middle')
     assert pose()[:2]!=base[:2] and pose()[2:]==base[2:]
-    drag((665,430),(810,442),button='middle')
+    drag((665,430),(810,442))
     assert pose()[3:]!=base[3:]
     press('f')
     assert pose()==base
@@ -103,10 +103,10 @@ def run(t):
     mouse.click(*point(0,0))
     wait('probe.game.pipes.size===5 && probe.game.plants[0].linked && probe.game.plants[1].fed')
     saved=read('()=>[...probe.game.pipes]')
-    drag((792,456),(854,349),button='middle')
+    drag((792,456),(854,349),key='Shift')
     assert pose()[3:]!=base[3:]
     shot('pipe')
-    drag((654,466),(784,387),key='Alt')
+    drag((654,466),(784,387),button='middle')
     assert pose()[0]<1.56 and pose()[1]!=base[1]
     mouse.wheel(0,-215)
     wait('probe.world.zoom>1')
@@ -114,7 +114,7 @@ def run(t):
     press('p')
     wait('!probe.underground&&!probe.pipeCamera.transition')
     assert pose()==base and frozen()[:4]==initial
-    print('PASS left orbit, middle pan, free tutorial camera, paused wall drag, pipes, free orbit and exact camera restore',flush=True)
+    print('PASS left pan, middle orbit, free tutorial camera, paused wall drag, pipes, free orbit and exact camera restore',flush=True)
 
     mouse.click(*point(-4,3,.45))
     expect(loc('#inspect .panelHead')).to_contain_text('采矿机')

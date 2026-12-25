@@ -5,7 +5,6 @@ const pick=(r,l)=>l[Math.floor(r()*l.length)]
 const stone=[0x485365,0x3c4859,0x4e5864,0x57606c,0x343f4c,0x505665]
 const rust=[0xba5126,0xed6d24,0xcd6332,0xed8240,0x944326]
 const quartz=[0x0999d8,0x15b4fa,0x32d4ff,0x147dd1]
-const amethyst=[0xa575ff,0x7b47d5,0xb777ff,0xd98aff]
 
 // Fractured rock masses have a common lean, chipped rims, sparse sediment
 // seams and lighter, slanted cap faces. Smaller ones use the same profile.
@@ -51,9 +50,9 @@ export function ridge(g,seed){
   }
 }
 
-function crystal(g,r,x,y,z,w,h,c,tilt,yaw,purple){
+function crystal(g,r,x,y,z,w,h,c,tilt,yaw){
   g.at(x,y,z,yaw,()=>{
-    const n=purple?5:6
+    const n=6
     const tip=[w*(r()-.45),h,w*(r()-.45)]
     const ring=(height,scale)=>Array.from({length:n},(_,i)=>[Math.sin(i*TAU/n)*scale*w,height+Math.sin(i*TAU/n)*w*.28,Math.cos(i*TAU/n)*scale*w])
     const a=ring(-.06,.8),b=ring(h*.33,1),q=ring(h-w*1.08,.89)
@@ -62,9 +61,9 @@ function crystal(g,r,x,y,z,w,h,c,tilt,yaw,purple){
       const m=(i%2?.74:1.03)*(1-r()*.19)
       g.quad(a[i],a[j],b[j],b[i],tint(c,m*.68),.16)
       g.quad(b[i],b[j],q[j],q[i],tint(c,m+.1),.3+r()*.38)
-      g.tri(q[i],q[j],tip,i%2?tint(c,1.34):purple?0xf6c7ff:0xa6ffff,i%2?.8:1.34)
-      if(i%2===0) g.bar(q[i],tip,w*.028,purple?0xfce5ff:P.core,4,1.48)
-      if(i===0||i===3)g.bar(b[i],q[i],w*.021,purple?0xf977ff:P.cyan,4,1.59)
+      g.tri(q[i],q[j],tip,i%2?tint(c,1.34):0xa6ffff,i%2?.8:1.34)
+      if(i%2===0) g.bar(q[i],tip,w*.028,P.core,4,1.48)
+      if(i===0||i===3)g.bar(b[i],q[i],w*.021,P.cyan,4,1.59)
     }
   },tilt)
 }
@@ -108,12 +107,11 @@ export function deposit(g,type,seed){
       },.23+r()*.63,(r()-.5)*.65)
     }
   }else{
-    const violet=type==='violet'
     for(let j=0;j<15;j++){
       const a=j*2.4+r()*.39
       const len=j===0?0:.138+j*.024
       const h=(1-j*.05)*(.91+r()*.22)
-      crystal(g,r,Math.sin(a)*len,.043,Math.cos(a)*len,.183-j*.0068,h,pick(r,violet?amethyst:quartz),.06+j*.053,a,violet)
+      crystal(g,r,Math.sin(a)*len,.043,Math.cos(a)*len,.183-j*.0068,h,pick(r,quartz),.06+j*.053,a)
     }
   }
 }

@@ -58,7 +58,7 @@ test('distant rotating heads retain the full silhouette while avoiding subpixel 
   assert.ok(far<.57*near,[far,near])
 })
 test('wreck silhouettes, ore and exposed ridge geometry stay finite for every variant',()=>{
-  const types=['iron','crystal','violet','titanium']
+  const types=['iron','crystal','titanium']
   for(const key of types)check(g=>deposit(g,key,7))
   check(g=>ridge(g,13))
   const counts=Array.from({length:6},(_,i)=>check(g=>wreck(g,42,i)))
@@ -139,11 +139,11 @@ test('tactical camera keeps each portal above the construction bar and below the
 })
 test('mining equipment keeps the color of the deposit visible after construction',()=>{
   const palettes=new Set()
-  for(const type of ['iron','crystal','titanium','violet']){
+  for(const type of ['iron','crystal','titanium']){
     const geo=meshKit(g=>mine(g,type))
     palettes.add(geo.attributes.paint.array.reduce((s,n,i)=>s+n*(i%3+1),0).toFixed(2))
   }
-  assert.equal(palettes.size,4)
+  assert.equal(palettes.size,3)
 })
 
 import {visibleRuns,onRun,traceHead,paintInvasion} from '../src/view/invasion.js'

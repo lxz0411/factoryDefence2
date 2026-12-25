@@ -1,6 +1,5 @@
 """Exercise title controls, independent saves and a mid-lesson reload in the offline game."""
 from pathlib import Path
-from unlocked import cleared_profile
 import os
 from playwright.sync_api import sync_playwright,expect
 
@@ -13,7 +12,6 @@ def run(page):
     page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     page.set_default_timeout(35000)
-    cleared_profile(page)
     page.goto((ROOT/'index.html').as_uri())
     loc=page.locator
     key=page.keyboard.press
@@ -34,8 +32,20 @@ def run(page):
         expect(spot).to_be_visible()
         x,y=spot.evaluate('e=>{let r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}')
         page.mouse.click(x,y)
+    def advance():
+        expect(loc('#guideAdvance')).to_be_visible()
+        expect(loc('#guideAdvance')).to_have_text('点击空白处继续')
+        assert page.evaluate('document.elementFromPoint(704,320)?.id')=='world'
+        page.mouse.click(704,320)
+    def resize(w,h):
+        page.set_viewport_size({'width':w,'height':h})
+        # The WebGL canvas and scaled HUD resize together on the next frame.
+        page.wait_for_function('''()=>{
+            const r=document.getElementById('hud').getBoundingClientRect()
+            return Math.abs(r.width-innerWidth)<1 && Math.abs(r.height-innerHeight)<1
+        }''',timeout=10000)
     def check_title():
-        selectors=('menuAcademy','menuRange','menuCampaign','menuNew','levelsBack') if loc('#levels').is_visible() else ('menuLevels','menuAtlas','menuDrill','titleSound','titleHelp','titleSettings')
+        selectors=('menuAcademy','menuRange','menuCampaign','menuNew','levelsBack','gmToggle') if loc('#levels').is_visible() else ('menuLevels','menuAtlas','menuDrill','titleSound','titleHelp','titleSettings')
         for selector in selectors:
             assert loc('#'+selector).evaluate('''el=>{
                 const r=el.getBoundingClientRect(),center=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
@@ -43,6 +53,34 @@ def run(page):
             }'''),(page.viewport_size,selector)
     menu()
     assert bank() is None and bank(True) is None
+    click('menuLevels')
+    expect(loc('#gmToggle')).to_have_attribute('aria-checked','false')
+    expect(loc('#menuRange')).to_be_disabled()
+    expect(loc('#menuCampaign')).to_be_disabled()
+    expect(loc('.gmPass:visible')).to_have_count(0)
+    click('gmToggle')
+    expect(loc('.gmPass:visible')).to_have_count(3)
+    for w,h in [(320,568),(844,390),(1440,900)]:
+        resize(w,h)
+        page.wait_for_function('''()=>[...document.querySelectorAll('.gmPass')].every(b=>{
+          const r=b.getBoundingClientRect()
+          return r.width>0 && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+        })''', timeout=10000)
+    loc('[data-pass="range"]').click()
+    expect(loc('#menuAcademy .sectorStamp')).to_contain_text('已通过')
+    expect(loc('#menuRange .sectorStamp')).to_contain_text('已通过')
+    expect(loc('#menuCampaign')).to_be_enabled()
+    expect(loc('.gmPass:visible')).to_have_count(1)
+    click('gmToggle')
+    expect(loc('.gmPass:visible')).to_have_count(0)
+    click('gmToggle')
+    page.reload()
+    click('menuLevels')
+    expect(loc('#gmToggle')).to_have_attribute('aria-checked','false')
+    expect(loc('#menuCampaign')).to_be_enabled()
+    click('levelsBack')
+    assert bank() is None and bank(True) is None
+    print('PASS GM switch, ordered unlocks, retained credit and reset on reload',flush=True)
     expect(loc('#menuNew')).to_be_hidden()
     key('p')
     key('4')
@@ -53,8 +91,8 @@ def run(page):
     expect(loc('#modal [data-setting=sound]')).not_to_be_checked()
     click('resume')
     click('titleHelp')
-    expect(loc('.guide')).to_contain_text('左键拖动旋转')
-    expect(loc('.guide')).to_contain_text('中键拖动平移')
+    expect(loc('.guide')).to_contain_text('左键拖动平移')
+    expect(loc('.guide')).to_contain_text('中键拖动旋转')
     key('Escape')
     menu()
     assert bank() is None and bank(True) is None
@@ -76,13 +114,17 @@ def run(page):
     assert saved['nextIn']>0 and saved['stock']['metal']==355
     click('menuLevels')
     expect(loc('#menuCampaign b')).to_have_text('继续战役')
+    click('gmToggle')
+    loc('[data-pass="campaign"]').click()
+    expect(loc('#menuCampaign .sectorStamp')).to_contain_text('已通过')
+    assert bank()==saved
+    click('gmToggle')
     click('menuNew')
     click('cancelNew')
     expect(loc('#modal')).to_be_hidden()
     menu()
     for w,h in [(320,568),(390,844),(844,390),(768,1024),(1024,768),(1280,720),(1920,1080),(1440,900)]:
-        page.set_viewport_size({'width':w,'height':h})
-        page.wait_for_timeout(240)
+        resize(w,h)
         check_title()
         key('Escape')
         check_title()
@@ -134,12 +176,14 @@ def run(page):
     expect(loc('#topView')).to_have_attribute('aria-pressed','true')
     follow(645)
     follow(684)
+    follow('surface')
+    advance()
     expect(loc('#missionTitle')).to_have_text('全线供弹',timeout=19000)
-    click('guideAdvance')
+    advance()
     page.wait_for_timeout(750)
     follow(500)
     follow('upgrade')
-    click('guideAdvance')
+    advance()
     expect(loc('#amount-metal')).to_have_text('95')
     click('guideSkip')
     menu()

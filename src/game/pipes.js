@@ -104,8 +104,12 @@ export function rebuildPipes(g){
     }
   }
   g.junctions=neighbors
-  g.violet=false
   g.smelting=false
+  // The warehouse might have shrunk or an older save may be over capacity.
+  // Keep delivered goods first, then re-reserve the surviving shipments below.
+  for(const key of ['metal','ammo','power']){
+    g.stock[key]=clamp(g.stock[key]||0,0,g.cap[key])
+  }
   for(const r of rawKeys)g.stock[r]=0
   for(const b of g.plants){
     const t=TYPES[b.type],ore=ORES[g.terrain[b.i]]
@@ -115,7 +119,7 @@ export function rebuildPipes(g){
     b.fed=false
     b.incoming=0
     if(t.input){
-      b.buffer??=0
+      b.buffer=clamp(b.buffer||0,0,storage(b,g.coreLevel))
       g.stock[t.input]+=b.buffer
     }
     b.routes=connections(b,neighbors,g.buildings)
@@ -134,10 +138,7 @@ export function rebuildPipes(g){
       if(f.route.length)b.linked=true
       if(f.route.length&&!f.upgrade)workingReturn=true
     }
-    if(!b.off&&!b.upgrade&&workingReturn){
-      if(g.terrain[b.i]==='violet')g.violet=true
-      if(b.output==='titanium')g.smelting=true
-    }
+    if(!b.off&&!b.upgrade&&workingReturn&&b.output==='titanium')g.smelting=true
   }
   for(const b of g.plants){
     b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/LEVELS[b.level-1]/(b.boost?1.25:1)/g.coreMultiplier
@@ -147,13 +148,17 @@ export function rebuildPipes(g){
   for(const key of Object.keys(g.transit))g.transit[key]=0
   g.packets=g.packets.filter(p=>{
     if(!p.path?.length||!g.buildings.has(p.path[0]))return false
+    if(!Number.isSafeInteger(p.n)||p.n<=0||!Object.hasOwn(g.cap,p.key))return false
     if(p.path.some((i,k)=>k&&!g.pipes.has(edge(i,p.path[k-1]))))return false
     const dest=p.path.at(-1)
+    p.n=Math.min(p.n,Math.floor(g.freeSpace(p.key)))
     if(rawKeys.includes(p.key)){
       const b=g.buildings.get(dest)
       if(!b||TYPES[b.type].input!==p.key)return false
+      p.n=Math.min(p.n,storage(b,g.coreLevel)-b.buffer-b.incoming)
       b.incoming+=p.n
     }else if(!CORE.includes(dest))return false
+    if(!p.n)return false
     g.transit[p.key]+=p.n
     return true
   })

@@ -109,9 +109,11 @@ def run(page):
     button('#upgrade').click()
     expect(button('#amount-matrix')).to_have_text('0')
     expect(button('#inspect .panelHead')).to_contain_text('LV. 2')
+    expect(button('.coreGain').nth(2)).to_contain_text('+1%')
+    expect(button('.coreGain').nth(3)).to_contain_text('+1%')
     expanded=dict(metal=672,iron=56,crystal=0,titanium=56,ammo=168,power=84)
     assert capacity()==expanded,capacity()
-    assert page.evaluate('()=>probe.game.damageOf(probe.game.guns[0])')==13.44
+    assert page.evaluate('()=>probe.game.damageOf(probe.game.guns[0])')==13
     wait('probe.world.matrixRail.visible && probe.world.dynamic.get("matrix").mesh.count===1')
     capture('after')
     press('u')

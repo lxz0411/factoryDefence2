@@ -15,7 +15,7 @@ function gunBase(g,accent=P.amber){
   },PI/4)
 }
 
-const paint={iron:[0xff591e,0xff8334],crystal:[0x0e97db,0x3ad9ff],titanium:[0xff951e,0xffce29],violet:[0x9447f7,0xd090ff]}
+const paint={iron:[0xff591e,0xff8334],crystal:[0x0e97db,0x3ad9ff],titanium:[0xff951e,0xffce29]}
 export function mine(g,type='titanium'){
   const [armor,edge]=paint[type]
   feet(g,P.iron)

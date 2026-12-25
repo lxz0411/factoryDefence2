@@ -32,9 +32,9 @@ def run(page):
         mouse.click(*p[:2])
     def rotate(dx,dy):
         mouse.move(700,399)
-        mouse.down(button='left')
+        mouse.down(button='middle')
         mouse.move(700+dx,399+dy,steps=7)
-        mouse.up(button='left')
+        mouse.up(button='middle')
         mouse.move(2,2)
         wait('!probe.cameraDrag')
     def badge():

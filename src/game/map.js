@@ -8,7 +8,8 @@ export function terrainFor(seed,options={}) {
   put('iron',[[-4,3],[2,-5],[-9,-4],[7,8],[10,-8],[-11,9]])
   put('crystal',[[4,1],[-2,-4],[0,10],[-10,2],[9,-3],[-6,-10]])
   put('titanium',[[5,-2],[-8,5],[5,-10],[11,5],[-11,-10],[4,14]])
-  put('violet',[[-9,-2],[-2,-10],[11,1],[-3,11],[11,-11],[-13,11]])
+  // Keep deposit coordinates and the five-way RNG draw stable for saved maps.
+  put('crystal',[[-9,-2],[-2,-10],[11,1],[-3,11],[11,-11],[-13,11]])
   put('cache',[[-7,-4],[7,5],[-2,8],[4,-8],[10,-2],[-13,6],[-9,-11],[11,12]])
   put('ridge',[
     [-6,1],[-6,2],[-7,2],[-7,3],[-8,3],[-7,4],
@@ -35,7 +36,7 @@ export function terrainFor(seed,options={}) {
       if(!inside(px,pz)||Math.hypot(px,pz)<9.5) continue
       const i=idOf(px,pz)
       if(map[i] || NESTS.some(s=>dist2(i,s.i)<8)) continue
-      map[i]=n===0 && rand()<.43?['iron','crystal','titanium','violet','cache'][Math.floor(rand()*5)]:kind
+      map[i]=n===0 && rand()<.43?['iron','crystal','titanium','crystal','cache'][Math.floor(rand()*5)]:kind
     }
   }
   for(const s of NESTS) map[s.i]='nest'

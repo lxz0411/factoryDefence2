@@ -156,7 +156,7 @@ def release_smoke(page, release, captures):
     click('dismiss')
     click('help')
     page.locator('[data-manual="1"]').last.click()
-    expect(page.locator('.oreAtlas img')).to_have_count(4)
+    expect(page.locator('.oreAtlas img')).to_have_count(3)
     page.locator('[data-manual="2"]').last.click()
     expect(page.locator('.guide')).to_contain_text('电弧塔')
     expect(page.locator('.guide')).not_to_contain_text('三极连锁')

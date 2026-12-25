@@ -41,7 +41,7 @@ test('sparser basin and outskirts leave open deployment room without moving the 
   assert.ok(open.filter(i=>g.seen[i]).length>=146)
   assert.ok(open.length>=1090)
   assert.equal(g.terrain.filter(t=>t==='iron').length,12)
-  assert.equal(g.terrain.filter(t=>t==='violet').length,11)
+  assert.equal(g.terrain.filter(t=>t==='crystal').length,22)
   assert.equal(g.terrain.filter(t=>t==='cache').length,10)
   assert.ok(open.some(i=>Math.hypot(X(i),Z(i))>16))
 })

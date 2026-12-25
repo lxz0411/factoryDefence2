@@ -1,5 +1,6 @@
 import {HOME,TYPES,X,Z,clamp,levelCost} from './game/data.js'
-import {POSTS,MATERIALS,GATE} from './game/academy.js'
+import {POSTS,GATE} from './game/academy.js'
+import {guideKey,needsContact} from './game/progress.js'
 import {objective} from './game/sim.js'
 import {PIPE_PLANE} from './view/transport.js'
 
@@ -8,65 +9,67 @@ import {PIPE_PLANE} from './view/transport.js'
 export function guideCue(a,goal=objective(a.game)){
   const g=a.game
   if(!g.teaching)return null
-  const cue=(target,caption,text,advance,alert=false)=>({target,caption,text,advance,alert})
+  const cue=(target,caption,text,advance=false,alert=false)=>({target,caption,text,advance,alert})
+  // The simulation itself would advance these lines (delivery, upgrade,
+  // battle). Hold it until the player acknowledges the line, once per step.
+  const readKey=guideKey(g)
+  const wait=(text,alert=false)=>g.guideRead===readKey?null:{...cue(null,'',text,true,alert),hold:true,readKey}
   const b=g.guns[0],at=goal.at
   const range=g.mode==='range',iron=g.lesson==='opening'||g.lesson==='munitions'
   const wall=g.lesson==='gaps'
-  const plant=iron?'弹药厂':range?'发电站':'合金炉',ore=iron?'赤铁矿':range?'蓝晶矿':'钛金矿'
+  const plant=iron?'弹药厂':range?'发电站':'合金炉',ore=iron?'赤铜矿':range?'蓝晶矿':'钛金矿'
   const combat=['ready','detour','last'].includes(g.lesson)
+  if(a.underground&&goal.tool!=='pipe')return {...cue('surface','返回地表','管线接通了。点「返回地表」，我们去看看生产线的运转情况。'),hold:true}
   if(a.paused&&(combat||g.lesson==='battle'||b?.upgrade||(!goal.tool&&(iron||g.lesson==='alloy'||g.lesson==='energy'))))
     return cue('pauseNote','恢复行动','时间已暂停。点「战术暂停」继续，生产、施工和战斗也会随之恢复。')
-  if(a.underground&&goal.tool!=='pipe')return cue('surface','返回地表','管线接通了。点「返回地表」，我们去看看生产线的运转情况。')
   if(range){
     switch(g.lesson){
-      case 'ready':return cue(null,'','第一队是没有抗性的「噬铁虫」。观察机枪塔的短点射，看看它们能跑多远。','迎击第一波')
-      case 'armor':return cue(null,'','接下来是「重甲虫」！三面银盾代表高物抗，子弹很难打穿它的外壳。我们得用电弧绕过这层甲。','搭建供电线',true)
-      case 'detour':return cue(null,'','电弧塔已接入电网。重甲虫的「法抗为零」，这次让它们尝尝放电的滋味！','迎击第二波')
-      case 'types':return cue(null,'','记住这两组搭配。「机枪塔、榴弹炮」消耗弹药，造成物理伤害。「电弧塔、磁轨炮」消耗电能，造成法术伤害。','查看下一波')
-      case 'last':return cue(null,'','银盾挡实弹，蓝盾挡法术。让榴弹覆盖成群的疾行兽，再用磁轨炮贯穿重甲虫。指挥官，准备迎敌！','迎击混合虫潮',true)
-      case 'battle':return cue(null,'',[
-        '',
-        '先锋靠近了！遇见新敌人时，点右侧带「红色叹号」的头像，就能查看它的生命和抗性。',
-        '看，子弹被厚甲挡住了，电弧却能直击甲壳之下。银盾越多，换用「法术火力」就越有效。',
-        '看疾行兽身上的「三面蓝盾」。满血时它能扛住一发磁轨炮，榴弹却能一炮打掉一群！'
-      ][g.wave])
-      case 'complete':return cue(null,'','峡谷守住了！两次训练都已完成。指挥官，您可以前往「灰烬盆地」接管防线了。','返回关卡选择')
-      case 'energy':if(!goal.tool)return cue(null,'','蓝晶矿正在送往发电站。等首批「电能」沿管线回到核心，我们就能给电弧塔供电。')
+      case 'ready':return cue(null,'','第一队是没有抗性的「噬铁虫」。观察机枪塔的短点射，看看它们能跑多远。',true)
+      case 'armor':return cue(null,'','接下来是「重甲虫」！三面银盾代表高物抗，子弹很难打穿它的外壳。我们得用电弧绕过这层甲。',true,true)
+      case 'detour':return cue(null,'','电弧塔已接入电网。重甲虫的「法抗为零」，这次让它们尝尝放电的滋味！',true)
+      case 'types':return cue(null,'','记住这两组搭配。「机枪塔、榴弹炮」消耗弹药，造成物理伤害。「电弧塔、磁轨炮」消耗电能，造成法术伤害。',true)
+      case 'last':return cue(null,'','银盾挡实弹，蓝盾挡法术。让榴弹覆盖成群的疾行兽，再用磁轨炮贯穿重甲虫。指挥官，准备迎敌！',true,true)
+      case 'battle':
+        if(g.wave===1)return needsContact(g)?{...cue('contacts','查看敌人情报','先锋靠近了！点右侧带「红色叹号」的噬铁虫头像，查看它的生命和抗性。'),hold:true,readKey}:null
+        if(g.wave===2)return g.sightings.brute?wait('看，子弹被厚甲挡住了，电弧却能直击甲壳之下。银盾越多，换用「法术火力」就越有效。'):null
+        return g.sightings.swift?wait('看疾行兽身上的「三面蓝盾」。满血时它能扛住一发磁轨炮，榴弹却能一炮打掉一群！'):null
+      case 'complete':return cue(null,'','峡谷守住了！两次训练都已完成。指挥官，您可以前往「灰烬盆地」接管防线了。',true)
+      case 'energy':if(!goal.tool)return wait('蓝晶矿正在送往发电站。等首批「电能」沿管线回到核心，我们就能给电弧塔供电。')
     }
   }
   if(g.lesson==='battle'){
-    return cue(null,'',[
+    return wait([
       '',
       '它们正沿着「直道」逼近。看，敌人一旦进入射程，机枪塔就会自动开火。',
       '虫群被迫穿过整条岩廊。它们绕路的这段时间，机枪塔可以多打好几轮。',
       '「巢母」现身了！它的甲壳能抵挡部分子弹。看看新装上的特化能发挥多大作用。'
-    ][g.wave],null,g.wave===3)
+    ][g.wave],g.wave===3)
   }
-  if(g.lesson==='supply')return cue('stock-ammo','核心弹药库','第一批弹药入库了！核心会把「弹药」自动分配给所有使用实弹的防御塔。现在来检查机枪塔的升级费用。','检查机枪塔')
-  if(g.lesson==='shortage')return cue('stock-metal','合金不足','升级要「'+levelCost(b)+' 合金」，仓库只剩 '+g.stock.metal+'。我调来了一批建材，刚好够建矿机和合金炉。我们自己炼合金。','接收 '+MATERIALS+' 合金')
-  if(g.lesson==='forged')return cue('stock-metal','合金入库','有合金了！「建造设施和防御塔、升级设备、修复核心」都要用到它。现在可以给机枪塔升级了。','返回升级')
+  if(g.lesson==='supply')return cue('stock-ammo','核心弹药库','第一批弹药入库了！核心会把「弹药」自动分配给所有使用实弹的防御塔。现在来检查机枪塔的升级费用。',true)
+  if(g.lesson==='shortage')return cue('stock-metal','合金不足','升级要「'+levelCost(b)+' 合金」，仓库只剩 '+g.stock.metal+'。我调来了一批建材，刚好够建矿机和合金炉。我们自己炼合金。',true)
+  if(g.lesson==='forged')return cue('stock-metal','合金入库','有合金了！「建造设施和防御塔、升级设备、修复核心」都要用到它。现在可以给机枪塔升级了。',true)
   if(['estimate','upgrade','elite'].includes(g.lesson)){
     const elite=g.lesson==='elite',estimate=g.lesson==='estimate'
-    if(b.upgrade)return cue(null,'','机枪塔正在施工。升级期间它会「暂停射击」，尽量把施工安排在两波敌人之间。')
+    if(b.upgrade)return wait('机枪塔正在施工。升级期间它会「暂停射击」，尽量把施工安排在两波敌人之间。')
     if(a.selected!==POSTS.gun)return cue(POSTS.gun,'选中机枪塔',estimate
       ?'点一下刚才建好的「机枪塔」，在设备面板里查看升级费用。'
       :elite?'最后一波发现高威胁目标，精英「巢母」！点选机枪塔，'+(b.level===3?'给它装上特化。':'升到 3 级，解锁第一次特化。')
       :'点选「机枪塔」，用刚炼好的合金加强火力。',null,elite)
-    if(b.level===3)return cue('skillOptions','选择一项特化','两种特化都能迎战巢母。「五连速射」增加每轮弹数，「钨芯穿甲」无视护甲。选一项装上吧。')
+    if(b.level===3)return cue('skillOptions','选择一项特化','两种特化都能迎战巢母。「五连速射」增加每轮弹数，「钨芯穿甲」缩短射击间隔。选一项装上吧。')
     return cue('upgrade','升级机枪塔',estimate
       ?'点一下底部的「升至 Lv.2」，看看我们还缺多少材料。'
       :'点击「升至 Lv.'+(b.level+1)+'」。升级会占用施工时间，完工后才能开火。')
   }
-  if(g.lesson==='ready')return cue(null,'','机枪塔已升到 2 级。北面岩壁留下了一条「笔直的通道」，虫群会从这里直冲核心。准备好就迎战！','迎击第一波')
+  if(g.lesson==='ready')return cue(null,'','机枪塔已升到 2 级。北面岩壁留下了一条「笔直的通道」，虫群会从这里直冲核心。准备好就迎战！',true)
   if(g.lesson==='located'){
     const count=g.count('wall')
     const plan=count===2?'两道防护墙正好挡住了它们的去路。':'我们可以用「防护墙」堵住'+(count?'剩下的缺口':'这两处缺口')+'，逼它们绕路。'
-    return cue(at,'北侧虫巢','找到虫巢了！看，它正对着两排岩石的缺口。下一波有「'+g.plan.count+' 只」敌人。'+plan,count===2?'查看防线':'布置防护墙')
+    return cue(at,'北侧虫巢','找到虫巢了！看，它正对着两排岩石的缺口。下一波有「'+g.plan.count+' 只」敌人。'+plan,true)
   }
-  if(g.lesson==='detour')return cue(null,'','两处缺口都堵住了！路线从「12 格」延长到「'+g.field[GATE.i]+' 格」。虫群要绕过两排岩石，我们有更充足的时间开火了。','迎击第二波')
-  if(g.lesson==='last')return cue(null,'','特化已就绪！北部虫巢传来一阵强烈的震动。指挥官，准备迎战最后一波！','迎战巢母',true)
-  if(g.lesson==='complete')return cue(null,'','巢母已被击退，北隘安全了！指挥官，今天的基础训练到此结束。','返回关卡选择')
-  if(!goal.tool)return cue(null,'',iron?'赤铁矿正送往弹药厂。等第一批弹药沿着「回传管线」进入核心，炮塔就有弹药可用了。'
+  if(g.lesson==='detour')return cue(null,'','两处缺口都堵住了！路线从「12 格」延长到「'+g.field[GATE.i]+' 格」。虫群要绕过两排岩石，我们有更充足的时间开火了。',true)
+  if(g.lesson==='last')return cue(null,'','特化已就绪！北部虫巢传来一阵强烈的震动。指挥官，准备迎战最后一波！',true,true)
+  if(g.lesson==='complete')return cue(null,'','巢母已被击退，北隘安全了！指挥官，今天的基础训练到此结束。',true)
+  if(!goal.tool)return wait(iron?'赤铜矿正送往弹药厂。等第一批弹药沿着「回传管线」进入核心，炮塔就有弹药可用了。'
     :'合金炉开工了。每批「2 份钛金矿」能炼成 3 合金。等仓库攒够 '+levelCost(b)+' 合金，我们就去升级。')
   if(a.prefs.dockHidden&&a.tool!==goal.tool&&!a.underground)return cue('dockToggle','展开设施','点「展开设施」，我把接下来要用的设备标出来了。')
   if(goal.tool==='pipe'){
@@ -80,9 +83,9 @@ export function guideCue(a,goal=objective(a.game)){
   const name=TYPES[goal.tool].name
   if(range){
     const orders={
-      mine:iron?['指挥官，欢迎来到双脊峡谷。先选「采矿机」，让我们给防线备好弹药。','点击核心左侧的「赤铁矿」，部署采矿机。']
+      mine:iron?['指挥官，欢迎来到双脊峡谷。先选「采矿机」，让我们给防线备好弹药。','点击核心左侧的「赤铜矿」，部署采矿机。']
         :['电弧塔需要电能。选「采矿机」，这次去采集发光的蓝晶矿。','点击核心右侧的「蓝晶矿」，部署第二台采矿机。'],
-      ammo:['选择「弹药厂」，把刚采出的赤铁矿制成弹药。','把弹药厂放在矿机和核心之间的「高亮空地」。'],
+      ammo:['选择「弹药厂」，把刚采出的赤铜矿制成弹药。','把弹药厂放在矿机和核心之间的「高亮空地」。'],
       power:['选「发电站」，把蓝晶矿转化成电能。','点击蓝晶矿机旁的「高亮空地」，建造发电站。'],
       gun:['弹药已入库！选「机枪塔」，它的实弹能对虫群造成物理伤害。','在峡谷右侧的「高亮空地」部署机枪塔，守住直道。'],
       arc:['电能已入库。选「电弧塔」，用法术伤害对付这批重甲虫。','把电弧塔放在机枪塔对面，两座塔就能同时攻击峡谷中的目标。'],
@@ -95,7 +98,7 @@ export function guideCue(a,goal=objective(a.game)){
   if(a.tool===goal.tool){
     const text={
       gun:'点击两排岩石之间的「高亮空地」。机枪塔能从这里覆盖中间的直道。',
-      mine:iron?'点击「橙色的赤铁矿」，放下采矿机。':'点击金黄色的「钛金矿」，放下第二台采矿机。',
+      mine:iron?'点击「橙色的赤铜矿」，放下采矿机。':'点击金黄色的「钛金矿」，放下第二台采矿机。',
       ammo:'点击矿机和核心之间的「空地」，建一座弹药厂。',
       foundry:'点击钛金矿机旁的「空地」，建一座合金炉。',
       beacon:'点击北侧雾边的「高亮空地」。视野塔能驱散周围的迷雾，让我们看清虫群从哪里来。',
@@ -105,8 +108,8 @@ export function guideCue(a,goal=objective(a.game)){
   }
   const text={
     gun:'指挥官，我是工程副官岚。北侧雾区侦测到虫群，正向核心逼近！请先选择「机枪塔」。',
-    mine:iron?'机枪塔上亮起了红色叹号，它还没有弹药。选「采矿机」，我们先开采赤铁矿。':'选择「采矿机」。这次要开采炼制合金的钛金矿。',
-    ammo:'光有矿石还不能开火。选择「弹药厂」，把赤铁矿加工成子弹。',
+    mine:iron?'机枪塔上亮起了红色叹号，它还没有弹药。选「采矿机」，我们先开采赤铜矿。':'选择「采矿机」。这次要开采炼制合金的钛金矿。',
+    ammo:'光有矿石还不能开火。选择「弹药厂」，把赤铜矿加工成子弹。',
     foundry:'有钛金矿了。选「合金炉」，用它把矿石炼成合金。',
     beacon:'第一波守住了，指挥官！虫群是从北侧的雾里冲出来的。选「视野塔」，我们去找出虫巢的位置。',
     wall:g.count('wall')?'选「防护墙」，封住靠近核心的最后一处缺口。':'选「防护墙」，先堵靠近虫巢的缺口，再堵靠近核心的缺口。留意红色路线的变化。'
@@ -149,7 +152,7 @@ export function moveFocus(hud){
     box.hidden=true
     edge.hidden=false
     edge.firstElementChild.style.transform='rotate('+Math.atan2(y-hud.height*.42,x-hud.width*.5)+'rad)'
-    const msg=caption+'　·　'+(matchMedia('(pointer:coarse)').matches?'双指拖动地图':'中键拖动地图')
+    const msg=caption+'　·　'+(matchMedia('(pointer:coarse)').matches?'双指拖动地图':a.underground||a.tool==='wall'?'Shift + 左键拖动地图':'左键拖动地图')
     if(edge.lastElementChild.textContent!==msg)edge.lastElementChild.textContent=msg
     return
   }

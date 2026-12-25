@@ -8,18 +8,18 @@ import {STAGES} from './game/progress.js'
 // player's simulation, construction queue or save slot.
 export function titleWorld(){
   const g=new Game()
-  g.stock.metal=2000
   for(const [type,x,z,yaw] of [
     ['gun',-2,1,-.97],['gun',2,-1,1.2],['arc',-2,-1,0],['rail',1,-3,1.1],
     ['wall',-3,1],['wall',-3,2],['wall',-2,2],['ammo',-3,-2],
     ['power',3,1],['beacon',-1,-3],['foundry',3,-3]
   ]){
     const i=at(x,z)
+    g.stock.metal=g.cap.metal
     if(g.build(i,type))continue
     if(yaw!=null)g.buildings.get(i).yaw=yaw
   }
-  g.stock.ammo=100
-  g.stock.power=200
+  g.stock.ammo=g.cap.ammo
+  g.stock.power=g.cap.power
   g.events=[]
   return g
 }
@@ -78,16 +78,17 @@ export const titleScreen=`
       <button id="levelsBack" data-key="Esc" aria-label="返回主界面">${icon('arrow')}</button>
       <h2>关卡选择</h2><i></i><small>SECTOR　/　07</small>
       <span id="courseStatus"></span>
+      <button id="gmToggle" role="switch" aria-checked="false" aria-label="GM 跳关">GM <b>关</b></button>
     </div>
     <div class="levelGrid">
-      ${sectors.map(([id,no,name,sub],i)=>`<button id="${id}" class="levelCard">
+      ${sectors.map(([id,no,name,sub],i)=>`<div class="levelSlot"><button id="${id}" class="levelCard">
         <img alt="" draggable="false"><span class="sectorLabel">${no}</span>
         <span class="sectorTitle"><strong>${name}</strong><span>${sub}</span></span>
         <span class="sectorFooter"><small></small><b></b></span>
         <span class="sectorStamp"></span>
-      </button>`).join('')}
+      </button><button class="gmPass" data-pass="${STAGES[i]}" aria-label="将${name}设为已通过" hidden>设为已通过</button></div>`).join('')}
     </div>
-    <div class="levelFooter"><span>${icon('save')}<small>各关进度独立保存</small></span>
+    <div class="levelFooter"><span>${icon('save')}<small id="saveScope">各关进度独立保存</small></span>
       <button id="menuNew" hidden>${icon('next')}重新开始战役</button></div>
   </section>
   <div class="titleMark"><span>${icon('signal')} 星区 <b>07</b>灰烬盆地</span><i></i><b>核心在线</b></div>
@@ -100,6 +101,9 @@ export function fillTitle(app){
   by('titleScreen').classList.toggle('selecting',app.inLevels)
   by('levels').hidden=!app.inLevels
   by('courseStatus').textContent='教学进度　'+next+' / 2'
+  by('gmToggle').setAttribute('aria-checked',String(app.gm))
+  by('gmToggle').firstElementChild.textContent=app.gm?'开':'关'
+  by('saveScope').textContent=app.gm?'同时通过前置关卡，保留原存档':'各关进度独立保存'
   by('nextStage').textContent=sectors[next][1]+'　/　'+sectors[next][2]
   by('menuDrill').disabled=!unlocked
   by('menuDrill').querySelector('small').textContent=unlocked?'四面防线　/　首领战':'完成双脊峡谷后开放'
@@ -115,9 +119,10 @@ export function fillTitle(app){
     el.disabled=!open
     el.classList.toggle('cleared',cleared)
     el.classList.toggle('current',current)
-    if(current)el.dataset.key='Enter'
+    if(current&&!app.gm)el.dataset.key='Enter'
     else delete el.dataset.key
-    el.querySelector('.sectorStamp').innerHTML=cleared?icon('check')+' 已通过':open?'':icon('lock')+' 未解锁'
+    el.nextElementSibling.hidden=!app.gm||cleared
+    el.querySelector('.sectorStamp').innerHTML=cleared?icon('check')+' 已通过':open||app.gm?'':icon('lock')+' 未解锁'
     el.querySelector('b').innerHTML=hint+(open?icon('arrow'):'')
     el.querySelector('small').textContent=resume&&open?(g.ended?(g.phase==='victory'?'已通关':'防线失守'):'第 '+g.plan.wave+' 波'):(i===2?'15':'03')+' 波'
     el.setAttribute('aria-label',name+' · '+hint)

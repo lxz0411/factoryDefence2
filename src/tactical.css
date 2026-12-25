@@ -15,11 +15,9 @@
 #hud #radarShell button[data-key]::after{top:-8px;right:-4px}
 #hud #controls .runControls{gap:3px}
 #hud .titleNav button[data-key]::after{top:-6px;right:-4px}
-#hud :is(#guideAdvance,#menuLevels,#startWave,#resume)[data-key]::after{color:#103248;background:#fff7}
-#hud :is(#guideAdvance,#startWave)[data-key]::after{font-size:10px;line-height:12px;height:12px}
+#hud :is(#menuLevels,#startWave,#resume)[data-key]::after{color:#103248;background:#fff7}
+#hud #startWave[data-key]::after{font-size:10px;line-height:12px;height:12px}
 #hud .levelCard[data-key]::after,#hud #menuLevels[data-key]::after{top:7px;right:7px;font-size:12px;padding:1px 5px;height:17px}
-#hud #guideAdvance{padding:0 37px 0 11px;gap:6px}
-#hud #guideAdvance>.ico{width:13px}
 #hud #sideTools button[data-key]::after{font-size:10px;min-width:11px;height:13px;line-height:13px;right:1px;top:1px}
 #hud .tool strong{font-size:clamp(12px,calc(var(--tile)*.212),14px);letter-spacing:.25px;white-space:nowrap}
 #hud.portrait .tool strong{font-size:14px}
@@ -108,11 +106,8 @@
 .enemyName b{font:600 21px var(--font);color:#feaf88}
 .dossier p{font:500 15px/1.7 var(--cn);color:#c5dceb}
 .resistTable{display:grid;gap:6px;margin:16px 0}
-.resistance{display:grid;grid-template-columns:44px 63px 47px 1fr 99px;align-items:center;gap:9px;font:500 15px var(--cn)}
+.resistance{display:grid;grid-template-columns:44px 1fr 47px;align-items:center;gap:9px;font:500 15px var(--cn)}
 .resistTable .resistance{padding:11px 13px;background:#21354980;border-left:3px solid currentColor}
-.resistance b{display:flex;align-items:center;gap:8px;font:700 20px var(--font)}
-.resistance b em{font:500 12px var(--cn);color:#a6bdd0;white-space:nowrap;margin:0}
-.resistance small{color:#b4c8d5;font-size:13px;text-align:right}
 .enemyFacts{font-size:14px;color:#9ebad0}
 .enemyFacts span{margin-left:auto}
 .enemyFacts .ico{width:16px;height:16px;color:#81e4f3}
@@ -121,8 +116,7 @@
 #modal .atlasEntry img{width:104px;height:auto}
 .atlasEntry h3 small{color:#94b4c8;font-weight:500;font-size:13px}
 .atlasRanks{display:grid;gap:4px;margin-top:9px}
-.atlasRanks .resistance{grid-template-columns:37px 57px 45px 82px 100px;font-size:13px;gap:5px}
-.atlasRanks .resistance b{font-size:15px}
+.atlasRanks .resistance{grid-template-columns:37px 57px 45px;font-size:13px;gap:5px}
 .atlasRanks .resistance .guard{width:14px;height:17px}
 .defenseKey{color:#bdcfdf;font:500 14px var(--cn);margin:6px 0 17px}
 .defenseKey .magic{margin-left:20px}
@@ -133,5 +127,5 @@
 #hud.short .resistTable{margin:10px 0}
 #hud.short .enemyName{margin-top:12px}
 #hud.portrait .atlasEntry img{width:73px}
-#hud.portrait .atlasRanks .resistance{grid-template-columns:36px 51px 40px 74px 91px}
+#hud.portrait .atlasRanks .resistance{grid-template-columns:36px 51px 40px}
 #hud.portrait .defenseKey{font-size:13px}

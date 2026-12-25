@@ -134,7 +134,7 @@ export class HUD{
       const tutorial=g.teaching
       const goal=tutorial?objective(g):{}
       this.cue=guideCue(a,goal)
-      hide('mission',!tutorial&&!a.training)
+      hide('mission',!this.cue&&!a.training)
       hide('passStatus',!tutorial)
       if(tutorial){
         txt('passName',LESSON_NAMES[g.mode])
@@ -143,7 +143,6 @@ export class HUD{
       }
       hide('guideSkip',!tutorial)
       hide('guideAdvance',!this.cue?.advance)
-      if(this.cue?.advance)byId('guideAdvance').firstElementChild.textContent=this.cue.advance
       const alert=!!this.cue?.alert
       flag('mission','radio',tutorial)
       byId('missionHead').tabIndex=byId('objective').tabIndex=tutorial?-1:0
@@ -155,7 +154,7 @@ export class HUD{
       flag('pipeLayer','locked',tutorial&&goal.tool!=='pipe'&&!a.underground)
       flag('pipeLayer','expensive',g.stock.metal<1)
       byId('pipeLayer').setAttribute('aria-pressed',String(a.underground))
-      if(tutorial){
+      if(this.cue){
         txt('missionTitle',goal.title)
         html('missionText',this.cue.text.replace(/「([^」]+)」/g,'<em>$1</em>'))
         txt('stage',alert?'紧急通讯':'频道 01')
@@ -228,7 +227,7 @@ export class HUD{
     const msg=a.erasing?'沿已有管线选取两端':anchor!=null?'选择终点':'点选两端或拖动铺设'
     const target=selected?.type==='mine'?'点选'+TYPES[processor[selected.output]].name:TYPES[selected?.type]?.input?'点选核心':''
     txt('pipeHint',p?.error||(a.erasing?msg:title?title+'　→　'+(target||msg):msg))
-    txt('pipeCost',p&&!p.error?action+' '+p.changes.length+' 段　'+(p.price<0?'+':p.price>0?'−':'')+Math.abs(p.price)+' 合金':a.erasing?'全额返还':'1 合金 / 段')
+    txt('pipeCost',p&&!p.error?action+' '+p.changes.length+' 段　'+(p.price<0?'最多 +':p.price>0?'−':'')+Math.abs(p.price)+' 合金':a.erasing?'按空余仓位返还':'1 合金 / 段')
     flag('pipeHint','invalid',!!p?.error)
     flag('pipeRemove','active',a.erasing)
     flag('pipeBend','vertical',a.vertical)
@@ -286,7 +285,7 @@ export class HUD{
     const secs=remaining(g)
     txt('phase',combat?'交战中':'入侵倒计时')
     txt('arrival',digits(Math.floor(secs/60))+':'+digits(secs%60))
-    if(!combat)txt('earlyBonus','+'+earlyReward(g.nextIn))
+    if(!combat)txt('earlyBonus','+'+Number(Math.min(earlyReward(g.nextIn),g.freeSpace('metal')).toFixed(2)))
     flag('threat','urgent',!combat&&secs<=10)
     byId('prepFill').style.transform='scaleX('+clamp(g.nextIn/(g.wave?PREP:FIRST_PREP),0,1)+')'
     byId('startWave').disabled=this.app.paused
@@ -311,8 +310,8 @@ export class HUD{
     const short=this.width<780
     const wall=a.preview?.filled
     const guidance=wall?('预铺 '+wall.length+' 格　·　'+a.preview.price+' 合金'+(a.preview.detour?'　·　绕行 +'+a.preview.detour+' 格':'')+(a.preview.skipped.length?'　·　跳过 '+a.preview.skipped.length+' 格':'')):short?'点击取消':({
-      mine:'点击矿脉部署',ammo:'接通铁矿机 · 3 段内加速',power:'接通晶矿机 · 3 段内加速',foundry:'接通钛金矿机 · 3 段内加速',
-      sell:'点击回收 · 拖动可连续拆墙',pulse:a.paused?'恢复战斗后可发射':'选择目标区域',wall:'左键拖动布墙 · 中键移动地图',
+      mine:'点击矿脉部署',ammo:'接通赤铜矿机 · 3 段内加速',power:'接通晶矿机 · 3 段内加速',foundry:'接通钛金矿机 · 3 段内加速',
+      sell:'点击回收 · 拖动可连续拆墙',pulse:a.paused?'恢复战斗后可发射':'选择目标区域',wall:'左键拖动布墙 · Shift + 左键平移',
       beacon:'在已照亮的边缘接力探索',depot:'建成后选择一种物资扩容',charge:'选一格岩石、残骸或腐蚀池'
     })[t]||'点击部署 · 按住 Shift 连续建造'
     html('activeTool','<b>'+name+'</b> '+guidance+icon('close'))
@@ -501,7 +500,7 @@ export class HUD{
       }
       else if(t==='sell'){
         const b=g.buildings.get(i)
-        if(b)text='拆除 '+TYPES[b.type].name+'　+'+g.refund(b)+' 合金'
+        if(b)text='拆除 '+TYPES[b.type].name+'　最多 +'+g.refund(b)+' 合金'
       }else if(t==='charge'){
         text='清理'+TERRAIN[g.terrain[i]].name+'　−'+TYPES.charge.cost+' 合金'
         cls='good'
