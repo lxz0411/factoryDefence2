@@ -1,5 +1,6 @@
 """Exercise title controls, independent saves and a mid-lesson reload in the offline game."""
 from pathlib import Path
+from unlocked import start_sortie
 import os
 from playwright.sync_api import sync_playwright,expect
 
@@ -15,7 +16,10 @@ def run(page):
     page.goto((ROOT/'index.html').as_uri())
     loc=page.locator
     key=page.keyboard.press
-    click=lambda id:loc('#'+id).click()
+    def click(id):
+        loc('#'+id).click()
+        if id in ('menuCampaign','menuDunes','menuAcademy','menuRange','confirmNew'):
+            start_sortie(page)
     def bank(course=False):
         slot='ashen-orbit:'+('north-pass-v1' if course else 'campaign-v5')
         return page.evaluate('key=>JSON.parse(localStorage.getItem(key))',slot)
@@ -45,7 +49,7 @@ def run(page):
             return Math.abs(r.width-innerWidth)<1 && Math.abs(r.height-innerHeight)<1
         }''',timeout=10000)
     def check_title():
-        selectors=('menuAcademy','menuRange','menuCampaign','menuNew','levelsBack','gmToggle') if loc('#levels').is_visible() else ('menuLevels','menuAtlas','menuDrill','titleSound','titleHelp','titleSettings')
+        selectors=('menuAcademy','menuRange','menuCampaign','menuDunes','menuNew','levelsBack','gmToggle') if loc('#levels').is_visible() else ('menuLevels','menuAtlas','menuDrill','titleSound','titleHelp','titleSettings')
         for selector in selectors:
             assert loc('#'+selector).evaluate('''el=>{
                 const r=el.getBoundingClientRect(),center=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
@@ -59,7 +63,7 @@ def run(page):
     expect(loc('#menuCampaign')).to_be_disabled()
     expect(loc('.gmPass:visible')).to_have_count(0)
     click('gmToggle')
-    expect(loc('.gmPass:visible')).to_have_count(3)
+    expect(loc('.gmPass:visible')).to_have_count(4)
     for w,h in [(320,568),(844,390),(1440,900)]:
         resize(w,h)
         page.wait_for_function('''()=>[...document.querySelectorAll('.gmPass')].every(b=>{
@@ -70,7 +74,7 @@ def run(page):
     expect(loc('#menuAcademy .sectorStamp')).to_contain_text('已通过')
     expect(loc('#menuRange .sectorStamp')).to_contain_text('已通过')
     expect(loc('#menuCampaign')).to_be_enabled()
-    expect(loc('.gmPass:visible')).to_have_count(1)
+    expect(loc('.gmPass:visible')).to_have_count(2)
     click('gmToggle')
     expect(loc('.gmPass:visible')).to_have_count(0)
     click('gmToggle')

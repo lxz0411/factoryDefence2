@@ -29,9 +29,9 @@
 #menuLevels{color:#06192a;border-color:#b3fafa;background:linear-gradient(100deg,#a2fff7,#65dcff 70%,#44bcea);box-shadow:inset 0 0 20px #dafdff63}
 #menuLevels small{color:#13516b}
 #menuDrill:disabled{opacity:.79;filter:saturate(.48);transform:none}
-#menuNew{align-self:flex-start;min-height:32px;border:none;background:transparent;color:#b1ccdf;font-size:15px;box-shadow:none;gap:7px;padding:0 4px}
-#menuNew:hover{color:#fff}
-#menuNew>.ico{width:15px;height:15px}
+#menuNew,#menuDunesNew{align-self:flex-start;min-height:32px;border:none;background:transparent;color:#b1ccdf;font-size:15px;box-shadow:none;gap:7px;padding:0 4px}
+#menuNew:hover,#menuDunesNew:hover{color:#fff}
+#menuNew>.ico,#menuDunesNew>.ico{width:15px;height:15px}
 .astro,.titleDust{pointer-events:none;position:absolute}
 .astro{width:min(51%,95vh);top:51%;left:69.5%;transform:translate(-50%,-50%);color:#86e4ff;opacity:.45;filter:drop-shadow(0 0 3px #53ccff66)}
 .rotor{animation:orbitRing 140s linear infinite}
@@ -90,7 +90,13 @@
 #levelsBack .ico{transform:rotate(180deg)}
 .levelGrid{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:20px}
 .levelSlot{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr)}
-.levelSlot:last-child{grid-column:1/-1}
+.levelFooter nav{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:flex-end}
+#menuDunes{--accent:#ffb56f}
+.tallTitle .levelFooter:has(nav button:not([hidden]))>span{display:none}
+.tallTitle .levelFooter nav{width:100%;justify-content:space-around}
+.hullHP{position:absolute;width:37px;height:5px;transform:translate(-50%,-100%);background:#290e14ea;border:1px solid #071825;box-shadow:0 0 3px #0009;pointer-events:none}
+.hullHP i{display:block;width:100%;height:100%;transform-origin:left}
+
 #gmToggle,.gmPass{background:#0e2434;border:1px solid #85d5ff63;border-radius:4px;color:#c9e8f7;font:600 16px var(--cn);gap:10px;min-height:44px;padding:0 14px;white-space:nowrap}
 #gmToggle b{padding:1px 7px;border-radius:12px;background:#3c5468;font-size:14px}
 #gmToggle[aria-checked=true],.gmPass{color:#ffcf87;border-color:#f9ad57;background:#39271a}

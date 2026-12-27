@@ -36,7 +36,7 @@ test('rotation and moving enemies repaint without rerasterizing the radar terrai
   assert.equal(front.calls.clearRect,31)
   radar(front,w,g,map)
   assert.equal(front.calls.clearRect,31)
-  g.build(idOf(-7,0),'beacon')
+  g.build(idOf(-6,0),'beacon')
   radar(front,w,g,map)
   assert.ok(map.calls.fillRect>2*tiles)
   const updated=map.calls.fillRect

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {X,Z,HOME,CORE,TYPES,STOCK,ORES,SIZE,TOTAL} from '../game/data.js'
+import {X,Z,HOME,CORE,TYPES,STOCK,ORES,GRID as SIZE,MAX_TILES as TOTAL} from '../game/data.js'
 import {processor,ends} from '../game/pipes.js'
 import {objective} from '../game/sim.js'
 import {pipeRuns,flowMarkers} from './flow.js'
@@ -220,7 +220,7 @@ export class Subsurface {
     for(const b of g.plants){
       if(!g.seen[b.i])continue
       const color=b.type==='mine'?ORES[g.terrain[b.i]].color:TYPES[b.type].color
-      portAt(b.i,b.off||b.upgrade?P.iron:color)
+      portAt(b.i,b.hp<=0||b.off||b.upgrade?P.iron:color)
     }
     for(const i of cells)this.bed.add(X(i),depth,Z(i))
     this.goal=g.teaching?objective(g):{}
@@ -269,7 +269,7 @@ export class Subsurface {
     const highlight=i=>mark(i,0x3dffb7,(i===HOME?3.07:1.1)+Math.sin(t*4)*.056)
     if(!erasing){
       if(source?.type==='mine'){
-        for(const b of g.plants)if(!b.off&&b.type===processor[source.output])highlight(b.i)
+        for(const b of g.plants)if(b.hp>0&&!b.off&&b.type===processor[source.output])highlight(b.i)
       }else if(TYPES[source?.type]?.input)highlight(HOME)
       else if(anchor==null&&this.goal.tool==='pipe'){
         highlight(this.goal.from);highlight(this.goal.to)

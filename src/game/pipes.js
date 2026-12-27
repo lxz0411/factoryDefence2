@@ -1,12 +1,18 @@
-import {CORE,NEAR,X,Z,idOf,TOTAL,TYPES,productionFactor,ORES,clamp,expandCapacity} from './data.js'
+import {CORE,NEAR,X,Z,idOf,TOTAL,MAX_TILES,TYPES,productionFactor,ORES,clamp,expandCapacity} from './data.js'
 
 import {academyPipe} from './academy.js'
 
 export const PIPE_COST=1
 export const PIPE_SPEED=3.6
-export const edge=(i,j)=>Math.min(i,j)*TOTAL+Math.max(i,j)
-export const ends=k=>[Math.floor(k/TOTAL),k%TOTAL]
-export const isTile=i=>Number.isInteger(i)&&i>=0&&i<TOTAL
+// Reserve the original key range for pipes entirely inside the basin grid.
+const outerOffset=TOTAL*TOTAL
+export function edge(i,j){
+  const lo=Math.min(i,j),hi=Math.max(i,j)
+  return hi<TOTAL?lo*TOTAL+hi:outerOffset+lo*MAX_TILES+hi
+}
+export const ends=k=>k<outerOffset?[Math.floor(k/TOTAL),k%TOTAL]:
+  [Math.floor((k-outerOffset)/MAX_TILES),(k-outerOffset)%MAX_TILES]
+export const isTile=i=>Number.isInteger(i)&&i>=0&&i<MAX_TILES
 export const processor={iron:'ammo',crystal:'power',titanium:'foundry'}
 export const rawKeys=Object.keys(processor)
 export const storage=(b,coreLevel=1)=>expandCapacity(40*b.level,coreLevel)+(b.extra||0)
@@ -84,7 +90,7 @@ function connections(origin,neighbors,buildings){
       const core=CORE.includes(j)
       if(!core)q.push(j)
       const b=buildings.get(j)
-      if(mine?(!b||b.off||TYPES[b.type].input!==origin.output):!core)continue
+      if(mine?(!b||b.off||b.hp<=0||TYPES[b.type].input!==origin.output):!core)continue
       const route=[j]
       while(route.at(-1)!==origin.i)route.push(prior.get(route.at(-1)))
       routes.push(route.reverse())
@@ -131,14 +137,14 @@ export function rebuildPipes(g){
     let workingReturn=false
     for(const route of b.routes){
       const f=g.buildings.get(route.at(-1))
-      if(!b.off){
+      if(!b.off&&b.hp>0){
         f.fed=true
         if(!b.upgrade&&!f.upgrade&&route.length<=4)f.boost=true
       }
       if(f.route.length)b.linked=true
       if(f.route.length&&!f.upgrade)workingReturn=true
     }
-    if(!b.off&&!b.upgrade&&workingReturn&&b.output==='titanium')g.smelting=true
+    if(!b.off&&b.hp>0&&!b.upgrade&&workingReturn&&b.output==='titanium')g.smelting=true
   }
   for(const b of g.plants){
     b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/productionFactor(b.level)/(b.boost?1.25:1)/g.coreMultiplier
@@ -185,7 +191,7 @@ export function shipment(g,b){
 export function productionRates(g,rates){
   const groups=new Map()
   for(const b of g.plants){
-    if(b.off||b.upgrade)continue
+    if(b.off||b.hp<=0||b.upgrade)continue
     if(b.type!=='mine'){
       const rate=rates[b.output]
       if(!rate||!b.route.length)continue

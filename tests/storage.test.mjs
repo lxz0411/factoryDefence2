@@ -4,7 +4,7 @@ import {Game,buildingMaxHp} from '../src/game/sim.js'
 import {buildingDetail} from '../src/layout.js'
 import {TICK,TYPES,HOME,idOf as at} from '../src/game/data.js'
 import {pipePath,storage,rawKeys} from '../src/game/pipes.js'
-import {onboard,furnace} from './start.mjs'
+import {onboard,furnace,fixedBasin} from './start.mjs'
 
 function place(g,type,i){
   assert.equal(g.build(i,type),null)
@@ -28,7 +28,7 @@ function waitPacket(g,key){
 }
 test('loot, kill rewards, early starts and wave clears cannot take reserved slots',()=>{
   const g=onboard()
-  place(g,'beacon',at(-7,0))
+  place(g,'beacon',at(-6,0))
   waitPacket(g,'metal')
   const reserved=g.transit.metal
   g.stock.metal=g.cap.metal-reserved-1
@@ -74,7 +74,7 @@ test('refunding pipes and buildings uses the post-removal cap and reports the ac
   bounded(g)
 })
 test('reassigning a depot in flight clips the shipment to the remaining warehouse space',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   const m=place(g,'mine',at(-4,3)),f=place(g,'ammo',at(-3,3)),d=place(g,'depot',at(-2,0))
   for(const path of [pipePath(m.i,f.i),pipePath(f.i,HOME)])assert.equal(g.layPipe(path).error,null)
   assert.equal(g.setCargo(d.i,'ammo'),null)
@@ -98,7 +98,7 @@ test('reassigning a depot in flight clips the shipment to the remaining warehous
   bounded(restored)
 })
 test('reloading and unrelated construction preserve bin assignments when one processor is full',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   const m=place(g,'mine',at(-4,3)),f=place(g,'ammo',at(-3,3))
   place(g,'ammo',at(-2,3))
   const d=place(g,'depot',at(-2,0))
@@ -129,32 +129,39 @@ test('previous saves clamp all six inventories and the input at each individual 
 })
 test('every facility starts at 100 HP and each paid or automatic level preserves missing HP',()=>{
   for(const type of Object.keys(TYPES).filter(k=>k!=='charge')){
-    const g=new Game()
+    const g=type==='repair'?Game.dunes():fixedBasin()
     const i=type==='mine'?at(-4,3):at(-2,0)
     const b=place(g,type,i)
     assert.equal(b.maxHp,100)
     assert.equal(b.hp,100)
     const panel=buildingDetail(g,b,{}).body
     assert.match(panel,/生命值.*100 \/ 100/)
-    assert.match(panel,/生命值.*→ 110/)
     assert.equal(g.hp,1000)
     b.hp-=32
-    assert.equal(g.upgrade(i),null)
-    for(let k=0;k<10/TICK&&b.upgrade;k++)g.step()
-    assert.equal(b.maxHp,110)
-    assert.equal(b.hp,78)
-    if(TYPES[type].resource){
-      for(let k=0;k<80;k++)g.creditKill(b)
-      assert.equal(b.maxHp,120)
-      assert.equal(b.hp,88)
+    if(TYPES[type].group===2){
+      assert.doesNotMatch(panel,/生命值.*→/)
+      assert.ok(g.upgrade(i))
+      assert.equal(b.hp,68)
+    }else{
+      const expected=TYPES[type].resource?200:110
+      assert.match(panel,new RegExp('生命值.*→ '+expected))
+      assert.equal(g.upgrade(i),null)
+      for(let k=0;k<10/TICK&&b.upgrade;k++)g.step()
+      assert.equal(b.maxHp,expected)
+      assert.equal(b.hp,expected-32)
+      if(TYPES[type].resource){
+        for(let k=0;k<80;k++)g.creditKill(b)
+        assert.equal(b.maxHp,300)
+        assert.equal(b.hp,268)
+      }
     }
     const save=g.save(),copy=Game.from(save).buildings.get(i)
     assert.equal(copy.hp,b.hp)
-    assert.equal(copy.maxHp,buildingMaxHp(b.level))
+    assert.equal(copy.maxHp,buildingMaxHp(b.level,b.type))
     delete save.buildings[0].hp
     delete save.buildings[0].maxHp
     const migrated=Game.from(save).buildings.get(i)
-    assert.equal(migrated.hp,buildingMaxHp(b.level))
+    assert.equal(migrated.hp,buildingMaxHp(b.level,b.type))
     assert.equal(migrated.hp,migrated.maxHp)
   }
 })

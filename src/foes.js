@@ -1,4 +1,4 @@
-import {BUGS,RESIST_VALUES} from './game/data.js'
+import {BUGS,RESIST_VALUES,isBoss,isElite} from './game/data.js'
 import {icon} from './icons.js'
 
 const kinds=[['physical','物抗'],['magic','法抗']]
@@ -26,7 +26,7 @@ export function contactBadge(type,thumbs){
 }
 export function enemyCard(type,app){
   const b=BUGS[type]
-  return `<header class="panelHead">${icon('bug')}<strong>敌人情报</strong><small>${type==='boss'?'首领单位':type==='queen'?'精英单位':'虫群单位'}</small>
+  return `<header class="panelHead">${icon('bug')}<strong>敌人情报</strong><small>${isBoss(type)?'首领单位':isElite(type)?'精英单位':'虫群单位'}</small>
       <button id="dismissEnemy" class="symbol" data-key="Esc" aria-label="关闭">${icon('close')}</button></header>
     <section class="dossier">
       <div class="specimen"><i></i><img src="${app.world.thumbnails[type]}" alt="${b.name}"></div>

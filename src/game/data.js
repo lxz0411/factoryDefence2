@@ -3,7 +3,7 @@ import {has,TIERS,burstSize,towerSteps} from './skills.js'
 export const R = 18
 export const SIZE = R * 2 + 1
 export const TOTAL = SIZE * SIZE
-export const RANGE = 7.5
+export const RANGE = 6.5
 export const TARGET_WAVE = 15
 export const TICK = 1 / 30
 export const BURST_GAP=.095
@@ -21,10 +21,23 @@ export const PREP = 40
 export const earlyReward=seconds=>Math.floor(Math.max(0,seconds??0)*50/60+1e-9)
 export const REPAIR = {base:100,increment:50,amount:200,cooldown:20}
 export const MAX_HP = 1000
-export const idOf = (x,z) => (z+R)*SIZE+x+R
-export const X = i => (i%SIZE)-R
-export const Z = i => Math.floor(i/SIZE)-R
-export const inside = (x,z) => x>=-R && x<=R && z>=-R && z<=R
+// Extend the saved 37×37 tile numbering with an outer band. Map textures use
+// ordinary row-major texels, so saves and previews never need their IDs rewritten.
+export const DUNE_R=21, GRID=DUNE_R*2+1, MAX_TILES=GRID*GRID
+export const inside=(x,z,r=R)=>x>=-r&&x<=r&&z>=-r&&z<=r
+const ids=new Int16Array(MAX_TILES),xs=new Int8Array(MAX_TILES),zs=new Int8Array(MAX_TILES)
+const gridAt=(x,z)=>(z+DUNE_R)*GRID+x+DUNE_R
+let outer=TOTAL
+for(let z=-DUNE_R;z<=DUNE_R;z++)for(let x=-DUNE_R;x<=DUNE_R;x++){
+  const i=inside(x,z)?(z+R)*SIZE+x+R:outer++
+  ids[gridAt(x,z)]=i
+  xs[i]=x
+  zs[i]=z
+}
+export const idOf=(x,z)=>inside(x,z,DUNE_R)?ids[gridAt(x,z)]:-1
+export const X=i=>xs[i]
+export const Z=i=>zs[i]
+export const texelOf=i=>gridAt(xs[i],zs[i])
 export const dist2 = (a,b) => (X(a)-X(b))**2 + (Z(a)-Z(b))**2
 export const dist = (a,b) => Math.sqrt(dist2(a,b))
 export const HOME = idOf(0,0)
@@ -32,7 +45,8 @@ export const CORE = Array.from({length:9}, (_, i) => idOf(i%3-1, Math.floor(i/3)
 export const clamp = (x,a,b) => Math.max(a, Math.min(b,x))
 export const digits = n => String(n).padStart(2,'0')
 export const DIRS = [1,SIZE,-1,-SIZE]
-export const NEAR = Array.from({length:TOTAL},(_,i)=> DIRS.map(d=>i+d).filter(j=> j>=0 && j<TOTAL && Math.abs(X(i)-X(j))<=1))
+export const NEAR = Array.from({length:MAX_TILES},(_,i)=>
+  [[1,0],[0,1],[-1,0],[0,-1]].map(([dx,dz])=>idOf(X(i)+dx,Z(i)+dz)).filter(j=>j>=0))
 
 export function random(seed) {
   let state = seed >>> 0
@@ -78,14 +92,15 @@ export const TYPES = {
   mortar:{name:'榴弹炮',group:1,maxLevel:TIERS.at(-1),cost:95,color:'#ff8456',desc:'高爆弹覆盖半径 1.65 格，适合轰击弯道上聚集的虫群。',detail:'范围爆破 · 实弹',range:5.4,cycle:MORTAR_CYCLE,damage:54,resource:'ammo',consume:5},
   arc:{name:'电弧塔',group:1,maxLevel:TIERS.at(-1),cost:85,color:'#52eafa',desc:'聚焦电弧，精准打击逼近防线的敌人。',detail:'聚焦放电 · 电能',range:3.4,cycle:1.1,damage:ARC_DAMAGE,resource:'power',consume:6},
   rail:{name:'磁轨炮',group:1,maxLevel:TIERS.at(-1),cost:125,color:'#cf9dff',desc:'磁轨射束贯穿重甲和整列目标，沿长直道部署效果最佳。',detail:'直线穿透 · 电能',range:4.4,cycle:RAIL_CYCLE,damage:70,resource:'power',consume:12},
-  wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。仓位充足时拆除全额返还。',detail:'改变进攻路线，升级提升生命值'},
-  beacon:{name:'视野塔',group:2,cost:40,color:'#77f1bd',desc:'沿迷雾边缘接力部署，寻找新矿藏、补给箱和虫巢。升级扩大视野。',detail:'初始视野半径 6.5 格',range:6.5},
+  wall:{name:'防护墙',group:2,cost:5,color:'#fad591',desc:'拖动预览新的路线，松开铺设，按 Esc 取消。自动跳过封路的格子。仓位充足时拆除全额返还。',detail:'引导虫群绕行'},
+  beacon:{name:'视野塔',group:2,cost:40,color:'#77f1bd',desc:'沿迷雾边缘接力部署，寻找新矿藏、补给箱和虫巢。',detail:'视野半径 6.5 格',range:6.5},
   foundry:{name:'合金炉',group:0,cost:50,color:'#ffcc65',desc:'熔炼钛金矿。将合金运回核心，供建造与升级使用。',detail:'2 钛金矿 → 3 合金',input:'titanium',output:'metal',amount:3},
-  depot:{name:'扩展仓库',group:2,cost:30,color:'#8bffd5',desc:'建成后选择一种物资扩容。仓库可以叠加，容量随仓库和核心等级提升。',detail:'专用仓位 · 可调整物资'},
-  charge:{name:'爆破单元',group:2,maxLevel:1,cost:80,color:'#ff9655',desc:'选中一格岩石、旧城残骸或腐蚀池，清理地表并腾出一块空地。',detail:'一次性 · 不损伤地下管线'}
+  depot:{name:'扩展仓库',group:2,cost:30,color:'#8bffd5',desc:'建成后选择一种物资扩容。多座仓库可叠加，核心升级可扩大仓容。',detail:'专用仓位 · 可调整物资'},
+  charge:{name:'爆破单元',group:2,maxLevel:1,cost:80,color:'#ff9655',desc:'清除一格岩石、水域或废墟，腾出部署空间。',detail:'一次性 · 不损伤地下管线'},
+  repair:{name:'维修站',group:2,cost:70,color:'#68ffbd',range:4.5,desc:'派出 3 架无人机修复周边设施，每架每秒恢复 2 点生命。可架设在防护墙上。',detail:'半径 4.5 格 · 可修复残骸'}
 }
 export const ORDER = Object.keys(TYPES)
-export const toolKeys=Object.fromEntries(ORDER.map((name,i)=>[name,'1234567890KL'[i]]))
+export const toolKeys=Object.fromEntries(ORDER.map((name,i)=>[name,'1234567890KLN'[i]]))
 export const DEFENSE = ORDER.filter(k=>TYPES[k].resource)
 export const PRIORITIES={
   auto:['自动','拦截即将突破的敌人，磁轨炮偏向高生命目标'],
@@ -95,7 +110,7 @@ export const PRIORITIES={
 }
 export const CHAIN_TIME=.85
 export const facilityLimit=coreLevel=>coreLevel+2
-export const maxLevelFor=(b,coreLevel)=>TYPES[b.type].maxLevel??facilityLimit(coreLevel)
+export const maxLevelFor=(b,coreLevel)=>TYPES[b.type].group===2?1:TYPES[b.type].maxLevel??facilityLimit(coreLevel)
 // Preserve the original 1×, 1.72×, 2.65× outputs, then keep the last increment.
 export const productionFactor=level=>level===1?1:(172+93*(level-2))/100
 export function levelCost(b){
@@ -105,13 +120,13 @@ export function levelCost(b){
 }
 export const radius = type => TYPES[type]?.range??0
 export const rangeOf = b => b.type==='beacon'
-  ? (b.legacyRange??radius('beacon'))+.5*((b.level??1)-1)
+  ? (b.legacyRange??radius('beacon'))
   : radius(b.type)+(has(b,'optic')?2:0)
 export function fireRate(b){
   return TYPES[b.type].cycle*intervalScale(b)
 }
 export const WEAPONS = {
-  pulse:{name:'轨道打击',damage:3500,radius:2.7,ammo:100,power:100,cooldown:17}
+  pulse:{name:'轨道打击',damage:3500,radius:2.7,ammo:100,power:100,cooldown:90}
 }
 export const NESTS = [
   {x:-13,z:0,start:1,dir:'西',code:'A'},
@@ -119,6 +134,20 @@ export const NESTS = [
   {x:15,z:3,start:7,dir:'东',code:'C'},
   {x:-5,z:15,start:10,dir:'南',code:'D'}
 ].map(n=>({...n,i:idOf(n.x,n.z)}))
+export const DUNE_NESTS=[
+  {x:-19,z:-3,start:1,dir:'西',code:'A'},
+  {x:3,z:-20,start:4,dir:'北',code:'B'},
+  {x:20,z:4,start:7,dir:'东',code:'C'},
+  {x:-4,z:20,start:10,dir:'南',code:'D'}
+].map(n=>({...n,i:idOf(n.x,n.z)}))
+export const DESERT_TERRAIN={
+  ...TERRAIN,
+  ridge:{name:'赤岩石柱',desc:'风化的红色砂岩。可以阻挡虫群。'},
+  pool:{name:'绿洲',desc:'水下遍布流沙，设施和虫群都无法通过。'},
+  ruins:{name:'荒废聚落',desc:'半埋在沙丘中的旧居，不可通行或建造。'}
+}
+export const isBoss=type=>type==='boss'||type==='devourer'
+export const isElite=type=>type==='queen'||type==='worm'
 export const RESIST_K=100
 export const RESIST_VALUES=[0,25,100,900]
 export const damageType=type=>TYPES[type]?.resource==='power'?'magic':'physical'
@@ -135,13 +164,20 @@ export const BUGS = {
     desc:'体型小，成群涌入时很容易越过单体火力。把它们引入狭道，用榴弹炮覆盖密集区域。'},
   queen:{name:'巢母',hp:1275,speed:.84,hit:300,size:2.15,reward:35,...shields(2,1),
     desc:'带队进攻的精英，物抗高于法抗，可用电弧减速。让能量塔优先锁定高血量目标。'},
+  worm:{name:'沙虫',hp:830,speed:.84,hit:120,size:1.7,reward:16,...shields(0,2),
+    pulse:{interval:10,radius:1.5,damage:20},
+    desc:'每隔 10 秒震击周围 1.5 格，范围内的设施损失 20 点生命。用实弹拦截它，避免防线遭到连续冲击。'},
+  devourer:{name:'巨噬沙虫',hp:4000,speed:.34,hit:750,size:3.12,reward:120,...shields(2,2),
+    pulse:{interval:20,radius:2,damage:60},
+    desc:'锁定攻击力最高的防御塔，每隔 20 秒震击目标周围 2 格，造成 60 点伤害。它在场时，所有沙虫移动速度提升 15%。'},
   boss:{name:'蚀星暴君',hp:3300,speed:.58,hit:750,size:2.85,reward:105,...shields(3,2),
     desc:'统率虫潮的巨型首领，能抵挡两类伤害。用能量武器和轨道打击拦截，别让它接近核心。'}
 }
 // The first waves teach supply with a small battery. Once all four lanes
 // open, layered kill zones and refits must keep pace with the larger swarms.
 // Index zero is unused. Tutorial encounters have separate health budgets.
-const CAMPAIGN_HP=[0,1,1.11,1.23,1.45,1.8,2.5,3.5,4.8,6,9,12.5,16,20,24,27]
+export const DESERT_HP=[0,1,1.11,1.23,1.45,1.8,2.5,3.5,4.8,6,9,12.5,16,20,24,27]
+const BASIN_HP=[0,1,1.08,1.18,1.36,1.67,2.28,3.15,4.3,5.35,8,11,14,17.4,20.7,23]
 // Counts, deployment window and species mix. The last waves deliberately favor masses of light enemies.
 const WAVES=[
   [12,11,0,0,0], [20,13,.25,0,0], [30,16,.18,.10,0],
@@ -150,32 +186,41 @@ const WAVES=[
   [178,23,.19,.24,.29], [215,20,.16,.10,.65], [286,25,.21,.21,.38],
   [358,26,.23,.15,.41], [468,27,.18,.19,.44], [640,30,.12,.14,.56]
 ]
-export function wavePlan(wave,seed=712) {
+export function wavePlan(wave,seed=712,desert=false) {
   const endless = Math.max(0,wave-TARGET_WAVE)
   const [base,span,swift,brute,swarm]=WAVES[Math.min(wave,TARGET_WAVE)-1]
   const count=Math.min(860,base+endless*12)
-  const sources=NESTS.filter(n=>wave>=n.start)
+  const sources=(desert?DUNE_NESTS:NESTS).filter(n=>wave>=n.start)
   const rnd=random(581+wave*93719)
   const list=[]
   const mix={}
   const finale=wave===TARGET_WAVE
   const queens=!finale&&wave%5===0?Math.min(sources.length,Math.floor(wave/5)):0
   const queenStart=Math.floor(count*.46)
+  const worms=new Set()
+  if(desert&&wave>=3){
+    const packs=Math.min(9,1+Math.floor((wave-3)/2))
+    for(let j=0;j<packs;j++){
+      let k=Math.floor(count*(.16+.75*(j+.5)/packs))
+      if(k>=queenStart&&k<queenStart+Math.max(1,queens))k=queenStart+Math.max(1,queens)
+      worms.add(k)
+    }
+  }
   // A separate seeded draw keeps the lane stable across retries without
   // changing the positions or timings of the ordinary escort.
   const gate=finale?sources[Math.floor(random(Math.imul(seed,0x9e3779b1))()*sources.length)]:null
   for(let k=0;k<count;k++){
     const r=rnd()
     const boss=finale&&k===queenStart
-    const type=boss?'boss':k>=queenStart&&k<queenStart+queens?'queen':r<swarm?'swarm':r<swarm+swift?'swift':r<swarm+swift+brute?'brute':'crawler'
+    const type=boss?(desert?'devourer':'boss'):worms.has(k)?'worm':k>=queenStart&&k<queenStart+queens?'queen':r<swarm?'swarm':r<swarm+swift?'swift':r<swarm+swift+brute?'brute':'crawler'
     const source=boss?gate.i:sources[(k+wave-1)%sources.length].i
     const f = k/count
     const surge=wave<4?.016:.043
     const t = (f - surge*Math.sin(f*6*Math.PI))*span
     const offset=(rnd()-.5)*.68,v=0.93+rnd()*.14
-    list.push({type,source,t,offset:boss?0:offset,v:boss?1:v})
+    list.push({type,source,t,offset:boss?0:offset,v:boss||type==='worm'?1:v})
     mix[type]=(mix[type]||0)+1
   }
   const stage=Math.min(wave,TARGET_WAVE)
-  return {wave,list,mix,sources,span,count,hpFactor: CAMPAIGN_HP[stage]+endless*3}
+  return {wave,list,mix,sources,span,count,hpFactor:(desert?DESERT_HP:BASIN_HP)[stage]+endless*3}
 }

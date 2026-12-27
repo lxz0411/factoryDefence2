@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Game,objective} from '../src/game/sim.js'
 import {DEFENSE,TICK,HOME,idOf as at,FIRST_PREP,TYPES,rangeOf,fireRate,wavePlan,levelCost} from '../src/game/data.js'
 import {pipePath} from '../src/game/pipes.js'
-import {gold,furnace,onboard,isolated} from './start.mjs'
+import {gold,furnace,onboard,isolated,fixedBasin} from './start.mjs'
 import {upgradeTime,choicesFor,SKILLS,levelDamageFactor} from '../src/game/skills.js'
 
 function wait(g,seconds){for(let i=0;i<Math.round(seconds/TICK);i++)g.step()}
@@ -14,7 +14,7 @@ function place(g,type,x=-2,z=0){
   return g.buildings.get(i)
 }
 test('the campaign starts its clock immediately with a free choice of first tower and line',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   assert.equal(g.phase,'prep')
   assert.equal(g.nextIn,FIRST_PREP)
   assert.equal(objective(g),null)
@@ -35,7 +35,7 @@ test('the campaign starts its clock immediately with a free choice of first towe
   assert.equal(unattended.phase,'combat')
 })
 test('delivering alloy, relaying a return and restoring the game never reset a campaign countdown',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   assert.equal(g.build(gold,'mine'),null)
   assert.equal(g.build(furnace,'foundry'),null)
   lay(g,gold,furnace)
@@ -57,7 +57,7 @@ test('delivering alloy, relaying a return and restoring the game never reset a c
   assert.ok(!copy.drain().some(e=>e.kind==='detected'))
 })
 test('campaign refunds use normal rates and paid infrastructure survives older save migration',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   const balance=g.stock.metal
   assert.equal(g.build(gold,'mine'),null)
   assert.equal(g.sell(gold),null)

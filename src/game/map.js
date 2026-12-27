@@ -1,6 +1,33 @@
-import {R,TOTAL,HOME,CORE,NEAR,NESTS,RANGE,dist2,random,idOf,X,Z,inside,rangeOf} from './data.js'
+import {R,DUNE_R,MAX_TILES,DUNE_NESTS,TOTAL,HOME,CORE,NEAR,NESTS,RANGE,dist2,random,idOf,X,Z,inside,rangeOf} from './data.js'
 
-// A small authored basin keeps the first hour predictable. Seeded outlying strata vary per expedition.
+// Shuffle only the near deposits, on a separate random stream. Each site has
+// room for an adjacent processor, without closing a route from a nest.
+function scatterOre(map,seed,nests){
+  const rand=random(seed^0x4ac78179),sites=[],placed=[],empty=new Map()
+  for(let i=0;i<map.length;i++){
+    const d=dist2(i,HOME)
+    if(d>RANGE**2)continue
+    if(['iron','crystal','titanium'].includes(map[i]))map[i]=null
+    if(!map[i]&&d>=16&&d<=36)sites.push(i)
+  }
+  for(let j=sites.length-1;j>0;j--){
+    const k=Math.floor(rand()*(j+1))
+    ;[sites[k],sites[j]]=[sites[j],sites[k]]
+  }
+  for(const kind of ['titanium','iron','crystal','iron','crystal']){
+    const i=sites.find(i=>{
+      if(map[i]||placed.some(j=>dist2(i,j)<8))return false
+      if(NEAR[i].filter(j=>!map[j]&&dist2(j,HOME)<=RANGE**2).length<3)return false
+      const field=flowField(map,empty,i)
+      return nests.every(n=>field[n.i]>=0)
+    })
+    if(i===undefined)throw Error('起始矿区空间不足')
+    map[i]=kind
+    placed.push(i)
+  }
+}
+
+// Keep legacy geography for saved campaigns and the recorded endgame drill.
 export function terrainFor(seed,options={}) {
   const map=Array(TOTAL).fill(null)
   const rand=random(seed)
@@ -68,6 +95,40 @@ export function terrainFor(seed,options={}) {
     if(basin[i]?!landmarks.has(i):retain()>.51)map[i]=null
   }
   if(!options.legacy)spaceCaches(map,basin,options)
+  if(!options.classic&&!options.legacy)scatterOre(map,seed,NESTS)
+  return map
+}
+
+// The dune shelf has four open trade roads, broken sandstone arcs and dry
+// settlements. Author the supply basins first so no seed can strand a start.
+export function desertFor(seed,options={}){
+  const map=Array(MAX_TILES).fill(null),rand=random(seed^0x765141)
+  const place=(kind,coords)=>{for(const [x,z] of coords)map[idOf(x,z)]=kind}
+  place('iron',[[-4,3],[2,-5],[-9,-6],[9,8],[12,-9],[-11,10],[18,-4],[-19,11],[-6,18]])
+  place('titanium',[[5,-2],[-8,5],[8,-10],[12,4],[-14,-8],[4,15],[0,-18],[17,14],[-17,18]])
+  place('crystal',[[4,1],[-3,-5],[-9,-2],[-2,10],[10,-3],[-14,4],[7,18],[-8,-17],[15,-15],[-20,-7]])
+  place('cache',[[-8,2],[8,5],[-2,9],[3,-8],[-8,-8],[12,-6],[-16,7],[-6,16],[13,14],[2,-17],[-15,-14],[19,-1]])
+  place('ridge',[[-5,2],[-6,2],[-6,3],[-7,4],[-4,-5],[-5,-5],[0,-5],[0,-6],[1,-7],
+    [5,2],[6,2],[7,3],[8,3],[-3,6],[-2,7],[-1,7],[2,6],[3,6],[4,7]])
+  place('pool',[[4,-4],[5,-4],[5,-5],[6,-5],[-6,6],[-7,6],[-7,7],[-8,7],
+    [9,10],[10,10],[10,11],[11,11],[-12,-7],[-12,-6],[-13,-6],[4,-13],[5,-13],[5,-14]])
+  place('ruins',[[-4,-2],[-5,-2],[-5,-3],[5,4],[6,4],[6,5],[-8,-10],[-9,-10],[-8,-11],[10,0],[10,1]])
+  for(const n of DUNE_NESTS)map[n.i]='nest'
+  const basin=map.slice(),roads=flowField(map,new Map()),keep=new Set()
+  for(const n of DUNE_NESTS)for(const i of approach(n.i,roads))keep.add(i)
+  for(let c=0;c<77;c++){
+    const x=Math.round((2*rand()-1)*DUNE_R),z=Math.round((2*rand()-1)*DUNE_R)
+    const d=rand(),kind=d<.18?'pool':d<.48?'ruins':'ridge',length=2+Math.floor(rand()*5)
+    const angle=rand()*Math.PI
+    for(let n=0;n<length;n++){
+      const u=x+Math.round(Math.cos(angle)*n),v=z+Math.round(Math.sin(angle)*n+Math.sin(n*.9))
+      const i=idOf(u,v)
+      if(i<0||map[i]||keep.has(i)||Math.hypot(u,v)<10||DUNE_NESTS.some(s=>dist2(s.i,i)<7))continue
+      map[i]=kind
+    }
+  }
+  if(options.cacheSites)spaceCaches(map,basin,options)
+  scatterOre(map,seed^0x765141,DUNE_NESTS)
   return map
 }
 
@@ -75,7 +136,7 @@ export function terrainFor(seed,options={}) {
 // leaving the starter basin, mineral deposits and enemy paths intact.
 function spaceCaches(map,basin,{cacheSites,occupied,seen,collected=[]}){
   const keep=[],pending=[]
-  for(let i=0;i<TOTAL;i++){
+  for(let i=0;i<map.length;i++){
     if(map[i]!=='cache')continue
     map[i]=null
     if(cacheSites)continue
@@ -106,12 +167,12 @@ function spaceCaches(map,basin,{cacheSites,occupied,seen,collected=[]}){
   for(const i of keep)map[i]='cache'
 }
 
-export function visionFor(buildings,exclude=-1,baseRange=RANGE) {
-  const seen=new Uint8Array(TOTAL)
+export function visionFor(buildings,exclude=-1,baseRange=RANGE,radius=R) {
+  const seen=new Uint8Array((2*radius+1)**2)
   const reveal=(i,r)=>{
     const bound=Math.ceil(r)
-    for(let x=Math.max(-R,X(i)-bound);x<=Math.min(R,X(i)+bound);x++)
-      for(let z=Math.max(-R,Z(i)-bound);z<=Math.min(R,Z(i)+bound);z++){
+    for(let x=Math.max(-radius,X(i)-bound);x<=Math.min(radius,X(i)+bound);x++)
+      for(let z=Math.max(-radius,Z(i)-bound);z<=Math.min(radius,Z(i)+bound);z++){
         const j=idOf(x,z)
         if(dist2(i,j)<=r*r) seen[j]=1
       }
@@ -119,13 +180,13 @@ export function visionFor(buildings,exclude=-1,baseRange=RANGE) {
   reveal(HOME,baseRange)
   // Only relays reachable from the reactor can project vision. Two isolated
   // towers must not be able to sustain each other after an earlier sale.
-  const pending=[...buildings.values()].filter(b=>b.type==='beacon'&&b.i!==exclude)
+  const pending=[...buildings.values()].filter(b=>b.type==='beacon'&&b.i!==exclude&&!(b.hp<=0))
   let oldLength=-1
   while(oldLength!==pending.length){
     oldLength=pending.length
     for(let j=pending.length-1;j>=0;j--){
       const b=pending[j]
-      if(seen[b.i]){
+      if(seen[b.i]||b.legacyLink){
         reveal(b.i,rangeOf(b))
         pending.splice(j,1)
       }
@@ -138,15 +199,15 @@ export const walkable = t => !t || t==='nest' || t==='cache'
 // Reverse breadth-first search. Every legal build must preserve reachability for all
 // portals (including undiscovered ones) as well as both endpoints of every moving unit.
 export function flowField(terrain,buildings,block=-1) {
-  const field=new Int16Array(TOTAL).fill(-1)
-  const q=new Int16Array(TOTAL)
+  const field=new Int16Array(terrain.length).fill(-1)
+  const q=new Int16Array(terrain.length)
   let start=0,end=0
   for(const i of CORE) { field[i]=0; q[end++]=i }
   while(start<end) {
     const i=q[start++]
     const cost=field[i]+1
     for(const j of NEAR[i]){
-      if(field[j]>=0 || j===block || buildings.has(j) || !walkable(terrain[j])) continue
+      if(j>=field.length || field[j]>=0 || j===block || buildings.has(j) || !walkable(terrain[j])) continue
       field[j]=cost
       q[end++]=j
     }
@@ -157,7 +218,7 @@ export function flowField(terrain,buildings,block=-1) {
 export function nextTile(i,field,prev=-1) {
   const value=field[i]-1
   if(value<0) return -1
-  const straight=i+i-prev
+  const straight=prev>=0?idOf(2*X(i)-X(prev),2*Z(i)-Z(prev)):-1
   let next=-1,nearest=Infinity
   for(const n of NEAR[i]){
     if(field[n]!==value) continue

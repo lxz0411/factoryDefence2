@@ -3,7 +3,7 @@ import {paintInvasion} from './invasion.js'
 import {PASS} from '../game/academy.js'
 import {PI,TAU} from './kit.js'
 import {has,towerSteps} from '../game/skills.js'
-import {X,Z,HOME,random,clamp,ORES,TYPES,BUGS,rangeOf,WEAPONS} from '../game/data.js'
+import {X,Z,HOME,random,clamp,ORES,TYPES,BUGS,isBoss,isElite,rangeOf,WEAPONS} from '../game/data.js'
 
 const vs=`
   attribute vec4 tint;
@@ -221,7 +221,7 @@ export class FX{
     this.seeds=Array.from({length:258},()=>[r(),r(),r(),r()])
   }
   add(event) {
-    const length={build:.7,upgrade:.92,sell:.46,collect:.56,shot:duration[event.type],kill:.396,blast:.67,demolish:.78,hitCore:.51,repair:.64,discover:1.45}[event.kind]
+    const length={shock:.91,wreck:.77,restored:.58,build:.7,upgrade:.92,sell:.46,collect:.56,shot:duration[event.type],kill:.396,blast:.67,demolish:.78,hitCore:.51,repair:.64,discover:1.45}[event.kind]
     if(length) this.anim.push({...event,age:0,length,seed:Math.random()})
   }
   render(world,game,time,dt,ui){
@@ -338,7 +338,22 @@ export class FX{
         }
       }
     }
+    for(const {p,dest} of w.flights||[]){
+      const start=[p.x,p.y-.036,p.z],end=[X(dest.i),dest.hp<=0?.22:dest.type==='wall'?.48:.67,Z(dest.i)]
+      light.line(start,end,.042,0x1cfd91,.82)
+      light.line(start,end,.013,0xc6ffef,1.15)
+      light.glow(...end,.416,0x22fe94,.74)
+      light.glow(...start,.23,0x32ffe6,.93)
+    }
     for(const b of g.buildings.values()){
+      if(b.hp<=0){
+        if(w.onScreen(X(b.i),Z(b.i),1)&&g.seen[b.i]){
+          const f=(t*.43+b.i*.161)%1
+          light.glow(X(b.i),.3,Z(b.i),.63,0xff3511,.39)
+          if(!w.reduced)haze.sprite(X(b.i)+f*.37,.33+f*.94,Z(b.i),.31+f*.64,.7+f*.39,0x362525,Math.sin(f*PI)*.67,2,f)
+        }
+        continue
+      }
       const x=X(b.i),z=Z(b.i)
       const field=has(b,'reach')&&!b.off&&!b.upgrade&&!ui.underground
       if(!w.onScreen(x,z,field?rangeOf(b):2))continue
@@ -404,13 +419,29 @@ export class FX{
       }
     }
     for(const e of g.enemies){
+      if(e.type==='devourer'&&e.lock!=null&&g.seen[e.lock]&&!ui.underground){
+        const x=X(e.lock),z=Z(e.lock),pct=1-e.pulseIn/20
+        const col=e.pulseIn<3?0xff4622:0xff9a24
+        light.ring(x,.089,z,2,.047,col,.92,64,true,w.reduced?0:t*.36)
+        light.ring(x,.095,z,.35+pct*1.65,.029,col,.8,64)
+        under.flat(x,.081,z,4,4,col,.075+.19*pct,2)
+        for(let j=0;j<4;j++){
+          const a=j*PI*.5
+          light.line([x+Math.sin(a)*2.149,.083,z+Math.cos(a)*2.149],[x+Math.sin(a)*1.78,.083,z+Math.cos(a)*1.78],.063,col,.95)
+        }
+      }
       if(!g.visible(e)||!w.onScreen(e.x,e.z,1))continue
       const s=BUGS[e.type].size
       under.flat(e.x,.046,e.z,.98*s,.847*s,0x010716,.94,1)
       if(e.slow>0)light.glow(e.x,.15,e.z,s,0x29cdff,.62)
       if(e.burn)burningEnemy(light,haze,e,s,t,w,g.enemies.length>150)
       if(e.type==='queen')light.glow(e.x,.367,e.z,2.208,0xff1535,.41)
-      if(e.type==='boss'){
+      if(e.type==='worm'||e.type==='devourer'){
+        const f=(t*1.4+e.id*.41)%1
+        haze.sprite(e.x-Math.sin(e.yaw)*s*.28,.178,e.z-Math.cos(e.yaw)*s*.28,s*1.04,.59*s,0xffb561,.42,2,f)
+        if(e.type==='worm'&&e.pulseIn<=1.6)light.ring(e.x,.064,e.z,1.5,.052,0xffae3d,.83,36,true,t*.53)
+      }
+      if(isBoss(e.type)){
         const beat=w.reduced?.5:wave(t*3.7)
         light.ring(e.x,.061,e.z,1.62,.04,0xff3622,.68,64)
         light.ring(e.x,.062,e.z,1.7,.064,0xff8b36,.74,48,true,w.reduced?0:t*.37)
@@ -481,7 +512,7 @@ export class FX{
     const type=tool||b?.type
     const r=type==='pulse'?WEAPONS.pulse.radius:tool?TYPES[type]?.range:b?rangeOf(b):0
     if(!r)return
-    const x=X(idx),z=Z(idx),c=type==='beacon'?0x5effb6:type==='pulse'?0xff9752:0x54dbff
+    const x=X(idx),z=Z(idx),c=(type==='beacon'||type==='repair')?0x5effb6:type==='pulse'?0xff9752:0x54dbff
     const col=tool&&preview?.error?0xff6046:c
     under.flat(x,.063,z,2*r,2*r,col,.155,2)
     light.ring(x,.086,z,r,.032,col,.78,100)
@@ -498,9 +529,9 @@ export class FX{
       const y=.059+f*(1.36+c*3.92)
       if(j%4===0){
         const l=2.64+c*3.74
-        haze.sprite(x,y*.45,z,l,l*.53,0x99bac9,.073*Math.sin(f*PI),2,.1)
+        haze.sprite(x,y*.45,z,l,l*.53,g.desert?0xffbf60:0x99bac9,.073*Math.sin(f*PI),2,.1)
       }else{
-        const col=c<.54?0xffaf59:0x89e6ff
+        const col=g.desert?0xffbd56:c<.54?0xffaf59:0x89e6ff
         const alpha=Math.sin(f*PI)*(.32+c*.751)
         light.glow(x,y,z,.032+a*.06,col,alpha)
         if(c<.45&&j%7===2)light.line([x,y,z],[x+.049,y+.038,z],.013,col,alpha)
@@ -598,9 +629,24 @@ export class FX{
           }
           light.glow(...end,.81,c,fade)
         }
+      }else if(e.kind==='shock'){
+        const radius=e.r*(1-fade*fade),size=e.heavy?1.45:1
+        light.ring(x,.105,z,radius,.097*fade+.024,0xffbd58,fade*1.42,54)
+        light.ring(x,.113,z,radius*.86,.044,0xff7031,fade,52)
+        light.glow(x,.32,z,e.r*2.66,0xffcd6c,fade*fade*.77)
+        for(let j=0;j<(w.reduced?5:19);j++){
+          const a=j*2.4+e.seed,d=radius*(.82+r()*.29)
+          const px=x+Math.sin(a)*d,pz=z+Math.cos(a)*d
+          const lift=.13+f*fade*(.95+r()*.91)*size
+          haze.sprite(px,lift,pz,(.74+r()*.83)*size,(.47+f*.63)*size,j%3?0xd4893f:0xffca81,fade*.86,2,a)
+          light.line([px,lift,pz],[px+.12*Math.sin(a),lift+.122,pz+.12*Math.cos(a)],.028,0xffc15b,fade*.94)
+        }
+      }else if(e.kind==='wreck'){
+        cone(0xff7023,14,.67,.46)
+        haze.sprite(x,.32+f*.53,z,1.42,1.29,0x3d2421,fade*.83,2,f)
       }else if(e.kind==='blast'||e.kind==='kill'||e.kind==='hitCore'||e.kind==='demolish'){
-        const big=e.kind!=='kill'||e.type==='queen'||e.type==='boss'
-        const radius=e.r||(e.type==='boss'?3:big?1.44:.441)
+        const big=e.kind!=='kill'||isElite(e.type)||isBoss(e.type)
+        const radius=e.r||(isBoss(e.type)?3:big?1.44:.441)
         const c=e.orbital||e.plasma?0x42caff:0xff892d
         if(e.orbital){
           for(let s=1;s<=3;s++)light.line([x,0,z],[x,16,z],s*.546*fade,c,fade*.81)

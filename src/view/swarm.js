@@ -78,7 +78,43 @@ function tyrant(g){
     fang(g,[x*.219,.479+(h-.47)*.48,z*.219-.103],[x*.302,h+.021,z*.302-.103],.037,gold,1.17)
   }
 }
+function sandBody(g,big,low){
+  const shell=big?0x802844:0xae482a,crest=big?0xff5a17:0xf6ac37,throat=big?0xff351c:0xff8214
+  const segments=big?6:5
+  for(let j=0;j<segments;j++){
+    const u=j/(segments-1),w=(big?.259:.193)*(1-u*.67),z=.076-.55*u
+    const x=Math.sin(u*4.3)*.102,y=.161-u*.128
+    plate(g,x,y,z,w,w*.75,.137,tint(shell,1-u*.35))
+    if(low)continue
+    plate(g,x,y+.064,z-.012,w*.86,w*.55,.083,tint(crest,1.-u*.33))
+    fang(g,[x,y+.079,z],[x,y+.154+w*.43,z-.124],w*.3,shell)
+    for(const s of sides){
+      fang(g,[x+s*w*.65,y+.038,z],[x+s*w*1.49,y+.078,z-.109],w*.378,shell)
+      g.beam([x+s*w*.332,y+w*.68,z-.025],[x+s*w*.853,y+.051,z+.043],.017,.019,throat,1.43)
+    }
+  }
+  if(low)return
+  const size=big?.245:.179
+  // Nested rows of hooked teeth around an open, incandescent throat.
+  g.at(0,.296,.197,0,k=>{
+    k.cyl(0,-.048,0,size*.73,.196,0x531d2b,12,size)
+    k.cyl(0,.057,0,size*.86,.023,0x270f26,14)
+    k.band(0,.073,0,size*.192,size*.593,.01,throat,1.25,14)
+    k.cyl(0,.083,0,size*.27,.018,0xffdf87,10,size*.261,1.8)
+    k.repeat(big?14:10,size*.893,.068,(m,j)=>{
+      const extra=big&&j%2===0?.064:0
+      fang(m,[0,0,0],[0,.103+extra,.039+extra],size*.32,j%2?crest:shell)
+      fang(m,[0,.035,-.017],[0,.112,-size*.404],size*.164,0xffdea0,.23)
+    })
+    if(big)k.repeat(5,size*1.08,-.051,m=>{
+      fang(m,[0,0,0],[0,.184,.153],.093,shell)
+      fang(m,[0,.078,.085],[0,.186,.159],.037,0xffb63b,.91)
+    })
+  },big?.58:.76)
+  for(const s of sides)for(let j=0;j<3;j++)g.sphere(s*(size+.021),.29-j*.025,.138-j*.043,.019,.024,.022,0xffe285,2,6)
+}
 export function carapace(g,type,low=false) {
+  if(type==='worm'||type==='devourer')return sandBody(g,type==='devourer',low)
   if(type==='boss')return tyrant(g)
   const [base,light,eye]=shells[type]
   const queen=type==='queen'
@@ -150,6 +186,17 @@ export function carapace(g,type,low=false) {
 }
 
 export function claws(g,type,set,low=false) {
+  if(type==='worm'||type==='devourer'){
+    const big=type==='devourer'
+    for(let i=0;i<4;i++){
+      const s=i%2?set:-set,z=.16-i*.129,u=(big?.34:.247)-i*.021
+      const root=[s*u*.57,.127,z],joint=[s*u,.217,z-.042],tip=[s*(u+.065),.013,z-.134]
+      if(!low)g.beam(root,joint,.062,.057,0x702c2b)
+      fang(g,joint,tip,.052,big?0xff7940:0x9e342a,.12)
+      if(!low)fang(g,joint,[s*(u+.123),.236,z-.083],.037,0xffdb8f,.51)
+    }
+    return
+  }
   if(type==='boss'){
     for(let n=0;n<4;n++){
       const s=(n%2?1:-1)*set,z=.178-n*.135

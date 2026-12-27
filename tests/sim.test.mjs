@@ -28,12 +28,12 @@ test('authored basin holds across map seeds, no hidden portal disconnected',()=>
     }
   }
 })
-test('opening a corridor through random outer terrain never erases an authored starting deposit',()=>{
+test('changing inner ore locations leaves the basin obstacles unchanged',()=>{
   const start=terrainFor(712)
   for(const seed of [23,44,72,98,113,294,547,992,1044]){
     const t=terrainFor(seed)
     for(const j of start.keys()){
-      if(Math.hypot(X(j),Z(j))<9.5)assert.equal(t[j],start[j],seed+' erased '+[X(j),Z(j)])
+      if(Math.hypot(X(j),Z(j))<9.5&&['ridge','pool','ruins','cache'].includes(start[j]))assert.equal(t[j],start[j],seed+' erased '+[X(j),Z(j)])
     }
   }
 })
@@ -97,7 +97,9 @@ test('first ammo line supplies two guns, spends 60 rounds and clears the first w
 test('remote deposits produce standard crystals without changing energy tower damage',()=>{
   const g=isolated()
   assert.match(g.build(idOf(-9,-2),'mine'),/迷雾/)
-  const tower=build(g,'beacon',-7,0)
+  const tower=build(g,'beacon',-6,0)
+  assert.ok(!g.known.has(NESTS[0].i))
+  const relay=build(g,'beacon',-7,0)
   assert.ok(g.known.has(NESTS[0].i))
   const base=g.damageOf({type:'arc',level:1})
   const b=build(g,'mine',-9,-2)
@@ -112,6 +114,8 @@ test('remote deposits produce standard crystals without changing energy tower da
   assert.ok(g.stock.power>0)
   g.toggle(b.i)
   assert.equal(g.sell(b.i),null)
+  assert.equal(g.sell(p.i),null)
+  assert.equal(g.sell(relay.i),null)
   assert.equal(g.sell(tower.i),null)
   assert.equal(g.seen[b.i],0)
 })
@@ -197,7 +201,7 @@ test('installed pipes persist when a processor is removed or paused, but cannot 
 })
 test('a disconnected pair of beacons cannot support each other after removing a relay',()=>{
   const g=isolated()
-  const first=build(g,'beacon',-7,0)
+  const first=build(g,'beacon',-6,0)
   build(g,'beacon',-10,-1)
   build(g,'beacon',-10,-2)
   assert.ok(g.sell(first.i),'must keep the link to home')

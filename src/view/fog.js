@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {SIZE,NEAR,random,clamp} from '../game/data.js'
+import {GRID as SIZE,texelOf,NEAR,random,clamp} from '../game/data.js'
 import {groundVS} from './shaders.js'
 
 // Tileable volume noise with a second channel sampled towards the sunlight.
@@ -55,11 +55,11 @@ const densityFS=`
   uniform sampler2D uGeo,uField,perimeter;
   uniform highp sampler3D vapor;
   uniform vec3 eye;
-  uniform float wind;
+  uniform float wind,boundary;
   uniform int samples;
   const float WIDTH=${SIZE}.0;
   float sight(vec2 p){
-    float bound=.5*WIDTH-max(abs(p.x),abs(p.y));
+    float bound=boundary-max(abs(p.x),abs(p.y));
     return texture2D(uField,p/WIDTH+.5).r*smoothstep(-.62,.45,bound);
   }
   float jitter(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711056,.00583715))));}
@@ -118,7 +118,7 @@ const cloudVS=`
 `
 const cloudFS=`
   uniform sampler2D volume;
-  uniform float highBand;
+  uniform float highBand,desert;
   varying vec2 sampleAt;
   void main(){
     vec4 d=texture2D(volume,sampleAt);
@@ -127,6 +127,10 @@ const cloudFS=`
     float l=clamp(layer.x/max(layer.y,.004),.0,1.);
     vec3 ink=vec3(.016,.036,.069);
     vec3 silver=mix(vec3(.219,.381,.497),vec3(.304,.483,.586),highBand);
+    if(desert>.5){
+      ink=vec3(.069,.058,.088);
+      silver=mix(vec3(.596,.314,.186),vec3(.812,.546,.298),highBand);
+    }
     vec3 fog=mix(ink,silver,l*l*.78+l*.22);
     gl_FragColor=vec4(fog,layer.y*mix(.805,.841,highBand));
   }
@@ -138,7 +142,7 @@ export class FogVolume{
     this.rim.minFilter=this.rim.magFilter=T.LinearFilter
     this.rim.unpackAlignment=1
     this.field=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
-    this.uniforms={uGeo:w.u.uGeo,uField:w.u.uField,perimeter:{value:this.rim},vapor:{value:vaporMap()},eye:w.u.eye,wind:{value:0},samples:{value:12}}
+    this.uniforms={boundary:w.u.boundary,uGeo:w.u.uGeo,uField:w.u.uField,perimeter:{value:this.rim},vapor:{value:vaporMap()},eye:w.u.eye,wind:{value:0},samples:{value:12}}
     this.scene=new T.Scene()
     this.scene.add(new T.Mesh(w.ground.geometry,new T.ShaderMaterial({
       vertexShader:groundVS,fragmentShader:densityFS,uniforms:this.uniforms,depthTest:false,depthWrite:false
@@ -146,7 +150,7 @@ export class FogVolume{
     this.bands=[.62,1.964].map((height,index)=>{
       const pass=new T.Mesh(w.ground.geometry,new T.ShaderMaterial({
         vertexShader:cloudVS,fragmentShader:cloudFS,transparent:true,depthWrite:false,
-        uniforms:{volume:{value:this.field.texture},highBand:{value:index}}
+        uniforms:{desert:w.u.desert,volume:{value:this.field.texture},highBand:{value:index}}
       }))
       pass.position.y=height
       pass.renderOrder=5+index
@@ -160,13 +164,13 @@ export class FogVolume{
       pixels.fill(0)
       const rim=[]
       for(const i of g.seen.keys()){
-        if(g.seen[i]&&NEAR[i].some(j=>!g.seen[j])){pixels[i]=255;rim.push(i)}
+        if(g.seen[i]&&NEAR[i].some(j=>!g.seen[j])){pixels[texelOf(i)]=255;rim.push(i)}
       }
       for(let j=0;j<rim.length;j++){
         const i=rim[j]
-        if(pixels[i]<=54)continue
-        for(const n of NEAR[i])if(!pixels[n]&&!g.seen[n]){
-          pixels[n]=pixels[i]-54
+        if(pixels[texelOf(i)]<=54)continue
+        for(const n of NEAR[i])if(!pixels[texelOf(n)]&&!g.seen[n]){
+          pixels[texelOf(n)]=pixels[texelOf(i)]-54
           rim.push(n)
         }
       }

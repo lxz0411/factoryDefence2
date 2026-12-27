@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {random,clamp,X,Z,HOME,SIZE,R,ORES} from '../game/data.js'
+import {random,clamp,X,Z,HOME,GRID as SIZE,DUNE_R as R,ORES} from '../game/data.js'
 
 function texture(data,n,repeat=false){
   const t=new T.DataTexture(data,n,n,T.RGBAFormat)
@@ -87,7 +87,7 @@ export function fieldTexture(game,existing){
     if(t==='ridge'||t==='ruins'||t==='nest'||t==='cache'||ORES[t]){
       dab(o,i,1.32,.78,'shade')
     }
-    if(t==='ruins')dab(pad,i,1.49,.8,'max')
+    if(t==='ruins'&&!game.desert)dab(pad,i,1.49,.8,'max')
   }
   for(const b of game.buildings.values()){
     dab(o,b.i,1.04,.857,'shade')

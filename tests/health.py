@@ -15,10 +15,10 @@ def run(page):
     for w,h in [(1440,900),(390,844),(844,390),(320,568)]:
         page.set_viewport_size({'width':w,'height':h})
         page.wait_for_function('w=>probe.world.width===w',arg=w)
-        for mode,wave in [('range',2),('range',3),('campaign',5),('campaign',15)]:
+        for mode,wave in [('range',2),('range',3),('campaign',5),('campaign',15),('dunes',3),('dunes',15)]:
             samples=page.evaluate('''([mode,wave])=>{
               const a=probe,Game=a.game.constructor
-              const g=mode==='range'?Game.range():new Game()
+              const g=mode==='range'?Game.range():mode==='dunes'?Game.dunes():new Game()
               g.wave=wave
               g.plan=g.planFor(wave)
               g.phase='combat'
@@ -53,7 +53,7 @@ def run(page):
                 assert width>=.95 and height>=3.3,(w,mode,wave,kind,expected,width,height)
                 if expected>=.5:assert abs(ratio-expected)<.045,(w,mode,wave,kind,expected,ratio)
     assert not errors,errors
-    print('PASS full, damaged and low health, pooled bars in the second course and campaign at four viewport sizes')
+    print('PASS full, damaged and low health, pooled bars in the second course and both campaigns at four viewport sizes')
 
 if __name__=='__main__':
     with sync_playwright() as pw:

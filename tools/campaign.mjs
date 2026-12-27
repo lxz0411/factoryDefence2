@@ -11,17 +11,17 @@ import {choicesFor,upgradeTime} from '../src/game/skills.js'
 const stages=[
  ['mine 5 -2 2','foundry 3 -2 2','mine -4 3','ammo -3 3','gun -2 0','gun -3 -2'],
  ['mine 4 1','power 3 2','arc -3 0'],
- ['beacon -7 0','mine -8 5','foundry -7 5','rail -2 2','wall -3 -1','wall 0 -2'],
+ ['beacon -6 -1','mine -8 5','foundry -7 5','rail -2 2','wall -3 -1','wall 0 -2'],
  ['beacon 1 -6','mortar 1 -2','wall -1 -3','wall 0 4','wall 5 0','rail 2 -2',
-  'wall 1 -4','wall -7 1','wall -6 -1','wall -6 -3','wall -4 0','wall -5 -3',
+  'wall 1 -4','wall -7 1','beacon -7 0','wall -6 -3','wall -4 0','wall -5 -3',
   'wall -4 -4'],
  ['mine -9 -2','power -9 -3','rail -2 -3','rail 4 -1'],
  ['mine 5 -2 3','foundry 3 -2 3','mine -4 3 2','ammo -3 3 2','arc -2 -2'],
- ['beacon 7 0','mortar 2 0','wall 6 -4','wall 5 1','wall 5 2','wall 6 -3',
+ ['beacon 6 0','mortar 2 0','wall 6 -4','wall 5 1','wall 5 2','wall 6 -3',
   'wall 6 -2','wall 7 -2','wall 6 3','wall 6 4','arc -1 3'],
  ['power 3 2 2','mine 4 1 2','arc 3 -3','arc -4 2'],
  ['mine 2 -5','ammo 3 -5','mortar -5 2','gun 2 2'],
- ['beacon 1 7','mortar 1 3'],
+ ['beacon 1 6','mortar 1 3'],
  ['beacon -2 11','mine -9 -2 2','power -9 -3 2','arc 4 3','mine 4 1 3','power 3 2 3'],
  ['beacon 11 2','beacon 0 -10','arc -5 -2','arc -6 0','arc -2 -6','arc -4 -6',
   'mine 4 1 4','power 3 2 4'],
@@ -71,7 +71,7 @@ const interceptors=new Set(stages.slice(10).flat().filter(order=>order.startsWit
 const voltage=new Set([idOf(-6,0),idOf(-2,-7)])
 function refit(g,seconds){
   const stage=g.wave+1
-  const reserve=[0,95,300,95,90,40,185,100,155,125,150,90,80,55,0,0][stage]
+  const reserve=[0,95,300,95,90,40,185,100,155,125,150,150,80,55,0,0][stage]
   const weight=b=>focuses.includes(b.i)?focuses.indexOf(b.i):focuses.length
   const ranked=g.guns.slice().sort((a,b)=>weight(a)-weight(b)||a.level-b.level)
   for(let j=0;j<Math.round(seconds/TICK);j++){
@@ -98,7 +98,7 @@ function refit(g,seconds){
   }
 }
 export function simulateCampaign(onPrepared){
-  const game=new Game()
+  const game=new Game(712,'campaign',null,{classic:true})
   const history=[]
   firstLine(game)
   for(const orders of stages){

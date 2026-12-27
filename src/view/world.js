@@ -1,9 +1,11 @@
 import * as T from 'three'
-import {X,Z,idOf,R,SIZE,HOME,CORE,inside,random,clamp,ORES,BUGS,TYPES,ORDER,CLEARABLE} from '../game/data.js'
+import {X,Z,idOf,R,GRID as SIZE,HOME,isElite,isBoss,CORE,inside,random,clamp,ORES,BUGS,TYPES,ORDER,CLEARABLE} from '../game/data.js'
 import {TAU,PI,meshKit,P} from './kit.js'
 import {reactor,plasma,gyro,drone,matrixRail,matrixSocket} from './core.js'
 import {ownerOf,moduleArt,gradeBand,scaffold,previewKeys} from './specializations.js'
-import {units,upgradeRing,depotCargo} from './buildings.js'
+import {sandstone,oasis,outpost,sandScatter,windSheet} from './desert.js'
+import {droneDestination} from '../game/structures.js'
+import {units,upgradeRing,depotCargo,medic,destroyed} from './buildings.js'
 import {ridge,deposit,cache,nest,wreck,waste} from './environment.js'
 import {carapace,claws} from './swarm.js'
 import {geologyTexture,fieldTexture} from './textures.js'
@@ -117,7 +119,7 @@ export class World{
       uGeo:{value:tex},uField:{value:fieldTexture(game)},tm:{value:0},
       uShadow:{value:this.shadowTarget.depthTexture},sun:{value:light},lightMatrix:{value:lightMatrix},
       pixel:{value:1/size},shadowOn:{value:1},thumb:{value:0},eye:{value:this.eye},
-      academy:{value:0},gridStrength:{value:1},ghost:{value:0},ghostTint:{value:new T.Vector3(.087,.86,.93)}
+      desert:{value:0},boundary:{value:R+.5},academy:{value:0},gridStrength:{value:1},ghost:{value:0},ghostTint:{value:new T.Vector3(.087,.86,.93)}
     }
     this.solid=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:solidFS})
     this.miniature=new T.ShaderMaterial({uniforms:this.u,vertexShader:solidVS,fragmentShader:miniatureFS})
@@ -128,6 +130,8 @@ export class World{
     this.ground=new T.Mesh(new T.PlaneGeometry(200,200).rotateX(-PI/2),new T.ShaderMaterial({uniforms:this.u,vertexShader:groundVS,fragmentShader:groundFS}))
     this.ground.layers.set(3)
     this.scene.add(this.ground)
+    this.wind=windSheet(this)
+    this.scene.add(this.wind)
     this.fog=new FogVolume(this)
     this.post=new PostFX(this.renderer,this.software?0:4)
     this.staticPass=new StaticPass(this.scene)
@@ -167,6 +171,7 @@ export class World{
     this.matrixRail.position.y=1.633
     this.matrixRail.userData.cell=HOME
     this.dynamic.set('matrix',new Batch(this.scene,this.geo('matrix',matrixSocket),this.solid,SIZE*SIZE))
+    this.dynamic.set('medic',new Batch(this.scene,this.geo('medic',medic),this.solid,SIZE*SIZE*3))
     this.haulers=[this.mesh('drone',drone,false),this.mesh('drone',drone,false)]
     this.unitArt={}
     this.ghosts={}
@@ -184,7 +189,7 @@ export class World{
       this.scene.add(group)
       this.ghosts[key]=group
       group.visible=false
-      this.staticBatch(key,u.base,key==='wall'||key==='depot'?SIZE*SIZE:256)
+      this.staticBatch(key,u.base,TYPES[key].group===2?SIZE*SIZE:256)
       if(top)this.rotating(key+'-top',u.top)
     }
     for(const ore of Object.keys(ORES)){
@@ -194,8 +199,8 @@ export class World{
       this.rotating(key+'-top',g=>units.mine.top(g,ore),80)
     }
     for(const type of Object.keys(BUGS))for(const low of [false,true]){
-      if(low&&(type==='queen'||type==='boss'))continue
-      const limit=type==='boss'?1:type==='queen'?4:860
+      if(low&&(isElite(type)||isBoss(type)))continue
+      const limit=isBoss(type)?1:isElite(type)?16:860
       const key=(low?'far-':'')+type
       const body=this.geo('bug-'+key,k=>carapace(k,type,low))
       const material=low?this.miniature:this.solid
@@ -309,6 +314,10 @@ export class World{
   }
   reset(game) {
     this.current=game
+    this.u.desert.value=game.desert?1:0
+    this.u.boundary.value=(game.radius??R)+.5
+    this.medicPaths=new WeakMap()
+    this.flights=[]
     this.u.academy.value=game.teaching?1:0
     this.revision=-1
     this.visionRevision=-1
@@ -378,7 +387,7 @@ export class World{
   tileAt(px,py,height=0) {
     const p=this.unproject(px,py+height*this.up.y*this.scale)
     const x=Math.round(p.x),z=Math.round(p.z)
-    return inside(x,z)?idOf(x,z):null
+    return inside(x,z,this.current?.radius??R)?idOf(x,z):null
   }
   pipeAt(px,py,g){
     const lower=this.tileAt(px,py,PIPE_PLANE),upper=this.tileAt(px,py)
@@ -417,8 +426,9 @@ export class World{
       Math.abs(dx*this.up.x+dz*this.up.z)<=this.height/(2*this.scale)+margin
   }
   panTo(x,z) {
-    this.focusX=clamp(x,-R,R)
-    this.focusZ=clamp(z,-R,R)
+    const radius=this.current?.radius??R
+    this.focusX=clamp(x,-radius,radius)
+    this.focusZ=clamp(z,-radius,radius)
     this.cameraUpdate()
   }
   pan(dx,dy) {
@@ -510,7 +520,10 @@ export class World{
       if(CLEARABLE.includes(type))this.clearable.push(i)
       const n=Math.floor(r*6)
       const seed=912951+n*31825
-      if(type==='ridge'){
+      if(game.desert&&CLEARABLE.includes(type)){
+        const make=type==='ridge'?sandstone:type==='pool'?oasis:outpost
+        this.staticBatch('dune-'+type+n,k=>make(k,seed),96).add(x,0,z,type==='ruins'?Math.floor(a*2/PI)*PI/2:a)
+      }else if(type==='ridge'){
         this.staticBatch('ridge'+n,g=>ridge(g,seed)).add(x,0,z,a,game.teaching?.805+r*.105:.96+r*.135)
       }else if(type==='ruins'){
         const [kind,angle]=relics.get(i)||[n,Math.floor(a/PI*2)*PI*.5]
@@ -526,7 +539,8 @@ export class World{
         this.sources.push({i,type,phase:a})
       }
       if(x%3===0&&z%3===0){
-        this.staticBatch('debris'+n,g=>waste(g,seed),90,false).add(x,0,z,a)
+        if(game.desert)this.staticBatch('sand'+n,k=>sandScatter(k,seed),90,false).add(x,0,z,a)
+        else this.staticBatch('debris'+n,g=>waste(g,seed),90,false).add(x,0,z,a)
       }
     }
     // Rebuild foundations, grade bands and scaffolds only on a world edit.
@@ -535,7 +549,14 @@ export class World{
     for(const b of game.buildings.values()){
       const x=X(b.i),z=Z(b.i),spec=units[b.type]
       const key=b.type==='mine'&&game.terrain[b.i]!=='titanium'?'mine-'+game.terrain[b.i]:b.type
-      this.statics.get(key).selectable(b.i,x,0,z)
+      const lift=b.wall?.hp>0?.474:0
+      if(lift)this.statics.get('wall').selectable(b.i,x,0,z)
+      if(b.hp<=0){
+        const shape=TYPES[b.type].resource?b.type:'plant'
+        this.staticBatch('wreck-'+shape,k=>destroyed(k,shape),SIZE*SIZE).selectable(b.i,x,lift,z)
+        continue
+      }
+      this.statics.get(key).selectable(b.i,x,lift,z)
       if(b.type==='depot'&&b.cargo)this.staticBatch('cargo-'+b.cargo,k=>depotCargo(k,b.cargo),SIZE*SIZE).selectable(b.i,x,0,z)
       if(b.upgrade)this.statics.get('scaffold').add(x,0,z)
       if(b.level>1){
@@ -563,6 +584,35 @@ export class World{
         if(!this.reduced)this.kick.set(e.i,{k:e.type==='rail'?.142:e.type==='gun'?.078:.087,age:0})
       }
       this.fx.add(e)
+    }
+  }
+  moveMedics(g,dt,t){
+    this.flights.length=0
+    const batch=this.dynamic.get('medic')
+    for(const station of g.stations){
+      if(station.hp<=0)continue
+      const x=X(station.i),z=Z(station.i)
+      let flight=this.medicPaths.get(station)
+      if(!flight){flight=[];this.medicPaths.set(station,flight)}
+      for(let j=0;j<3;j++){
+        const angle=j*TAU/3,hangar=.473+(station.wall?.hp>0?.474:0)
+        const dockX=x+Math.sin(angle)*.335,dockZ=z+Math.cos(angle)*.335
+        const f=flight[j]??={x:dockX,y:hangar,z:dockZ}
+        const dest=droneDestination(g,station.drones?.[j])
+        const arrive=dest&&dest.hp<dest.maxHp
+        const orbit=angle+t*.72
+        const px=arrive?X(dest.i)+Math.sin(orbit)*.36:dockX
+        const pz=arrive?Z(dest.i)+Math.cos(orbit)*.36:dockZ
+        const py=arrive?1.646+.107*Math.cos(orbit*3+j*2.6):hangar
+        const left=Math.hypot(px-f.x,pz-f.z)
+        const k=this.reduced?1:Math.min(1,dt*9/Math.max(.04,left))
+        f.x+=(px-f.x)*k
+        f.z+=(pz-f.z)*k
+        f.y+=((left>.27?Math.max(1.71,py):py)-f.y)*(this.reduced?1:1-Math.exp(-dt*13))
+        if(!this.onScreen(f.x,f.z,1.5))continue
+        batch.add(f.x,f.y,f.z,arrive?orbit+PI:angle,arrive?1.1:.79,Math.min(.22,.24*left))
+        if(arrive&&left<.52)this.flights.push({p:f,dest})
+      }
     }
   }
   animate(g,dt,t,ui) {
@@ -627,13 +677,14 @@ export class World{
       head.selectable(b.i,px,py,pz,yaw,k*growth,pitch)
       for(const part of mods)part?.selectable(b.i,px,py,pz,yaw,k*growth,pitch)
     }
+    this.moveMedics(g,dt,t)
     const lod=this.software||!this.midMode?57:34
     for(const e of g.enemies){
-      if(!g.visible(e)||!this.onScreen(e.x,e.z,e.type==='boss'?3:1.5))continue
+      if(!g.visible(e)||!this.onScreen(e.x,e.z,isBoss(e.type)?3:1.5))continue
       const s=BUGS[e.type].size,cycle=t*e.speed*14+e.id*7.831
-      const key=(this.scale*s<lod&&e.type!=='queen'&&e.type!=='boss'?'far-':'')+e.type
+      const key=(this.scale*s<lod&&!isElite(e.type)&&!isBoss(e.type)?'far-':'')+e.type
       const stride=Math.sin(cycle)
-      if(e.hurt>0&&e.type==='boss')tint.setRGB(1.55,1.17,1.08)
+      if(e.hurt>0&&isBoss(e.type))tint.setRGB(1.55,1.17,1.08)
       else if(e.hurt>0)tint.setRGB(3.2,2.83,2.54)
       else if(e.slow>0)tint.setRGB(.51,1.43,2.46)
       else tint.setRGB(1,1,1)
@@ -652,10 +703,10 @@ export class World{
     if(ui.preview?.filled){
       this.u.ghostTint.value.set(.063,.786,.969)
       for(const n of ui.preview.filled)this.wallPlan.add(X(n),.077,Z(n))
-    }else if(ghost&&i!=null&&!g.buildings.has(i)&&g.seen[i]){
+    }else if(ghost&&i!=null&&(!g.buildings.has(i)||ui.preview?.mounted)&&g.seen[i]){
       this.activeGhost=ghost
       ghost.visible=true
-      const rise=ui.tool==='charge'&&ui.preview?.clearing===i&&g.terrain[i]!=='pool'?1.14:.09
+      const rise=ui.preview?.mounted&&g.buildings.get(i)?.hp>0?.51:ui.tool==='charge'&&ui.preview?.clearing===i&&g.terrain[i]!=='pool'?1.14:.09
       ghost.position.set(X(i),rise,Z(i))
       if(ui.preview?.error)this.u.ghostTint.value.set(.969,.159,.098)
       else this.u.ghostTint.value.set(.057,.877,.98)
@@ -672,6 +723,7 @@ export class World{
     this.t+=dt
     const t=this.t
     this.u.tm.value=t
+    this.wind.visible=game.desert&&!ui.underground&&!this.reduced&&(t+3)%16<10
     const strength=ui.tool?1.91:ui.grid===false?0:1
     if(this.u.gridStrength.value!==strength || this.shadowDirty)this.staticPass.dirty=true
     this.u.gridStrength.value=strength

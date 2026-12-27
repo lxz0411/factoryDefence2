@@ -1,7 +1,7 @@
 """Real pointer orders while paused. Small fixtures supply damage and prior kill credit."""
 import os
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -13,7 +13,7 @@ def run(t):
     t.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     t.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     t.set_default_timeout(35000)
-    cleared_profile(t)
+    cleared_profile(t,fixed=True)
     t.goto((ROOT/'.checks/playtest.html').as_uri())
     mouse=t.mouse
     press=t.keyboard.press
@@ -49,6 +49,7 @@ def run(t):
 
     loc('#menuLevels').click()
     loc('#menuAcademy').click()
+    start_sortie(t)
     wait('probe.game.teaching')
     base=pose()
     drag((674,406),(560,330),button='right')
@@ -66,6 +67,7 @@ def run(t):
     loc('#menuLevels').click()
     expect(loc('#menuAcademy b')).to_have_text('继续教学')
     loc('#menuCampaign').click()
+    start_sortie(t)
     expect(loc('#mission')).to_be_hidden()
     base=pose()
     drag((650,455),(722,430),button='middle')

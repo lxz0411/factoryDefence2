@@ -55,7 +55,7 @@ export function choicesFor(b){
 export function upgradeTime(b){
   const n=towerSteps(b.level)
   if(BRANCHES[b.type])return Math.round((2+.5*n+.05*n*n)*10)/10
-  return b.type==='charge'?0:3*b.level
+  return ['mine','ammo','power','foundry'].includes(b.type)?3*b.level:0
 }
 export const burstSize=b=>b.type==='gun'?(has(b,'burst')?5:3):1
 export const blastRadius=b=>has(b,'fuse')?2.35:1.65

@@ -1,6 +1,6 @@
 """Playtest UI checks. The probe is read-only and no in-game time is skipped."""
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 import os
 from playwright.sync_api import sync_playwright, expect
 
@@ -14,7 +14,7 @@ def run(page):
     page.on('pageerror', lambda e: errors.append(str(e) + (e.stack or '')))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.set_default_timeout(40000)
-    cleared_profile(page)
+    cleared_profile(page,fixed=True)
     page.goto((ROOT / '.checks' / 'playtest.html').resolve().as_uri())
     page.wait_for_function('()=>!!window.probe')
     key = page.keyboard.press
@@ -46,6 +46,7 @@ def run(page):
 
     page.locator('#menuLevels').click()
     click('#menuCampaign')
+    start_sortie(page)
     click('#card-mine')
     tile(5,-2)
     click('#card-foundry')
@@ -60,6 +61,7 @@ def run(page):
     page.reload()
     page.locator('#menuLevels').click()
     click('#menuCampaign')
+    start_sortie(page)
     wait('probe.game.phase==="prep" && probe.game.pipes.size===2 && probe.game.nextIn>0')
     expect(button('#dockToggle')).to_have_attribute('aria-expanded','false')
     key('p')
@@ -116,6 +118,7 @@ def run(page):
     page.reload()
     page.locator('#menuLevels').click()
     click('#menuCampaign')
+    start_sortie(page)
     wait('probe.game.guns[0].level===2')
     assert tower()[1]==0
     tile(-2,0,.45)
@@ -129,6 +132,7 @@ def run(page):
     page.reload()
     page.locator('#menuLevels').click()
     click('#menuCampaign')
+    start_sortie(page)
     wait('probe.game.guns[0].level===3')
     click('.signal.choice[data-choice="682"]')
     expect(button('#skillOptions')).to_be_visible()
@@ -165,6 +169,7 @@ def run(page):
     page.reload()
     page.locator('#menuLevels').click()
     click('#menuCampaign')
+    start_sortie(page)
     wait('probe.paused && probe.game.phase==="combat"')
     assert tower()==stopped
     key('Space')

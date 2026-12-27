@@ -52,19 +52,23 @@ test('running, blocked by storage, starved and waiting for a refit use live prod
 test('the separate footer contains all instant actions, including refit time and progress',()=>{
   const g=onboard()
   g.build(at(-2,0),'arc')
-  g.build(at(-7,0),'beacon')
+  g.build(at(-6,0),'beacon')
   g.build(at(-2,2),'wall')
   for(const b of g.buildings.values()){
     const {body,controls}=buildingDetail(g,b,{})
     assert.doesNotMatch(body,/从这里铺管|id="(?:upgrade|connect|switchB|recycle)"/)
     assert.match(controls,/id="recycle"/)
     const tactical=b.type==='wall'||b.type==='beacon'
-    if(tactical)assert.doesNotMatch(controls,/id="switchB"/)
-    else assert.match(controls,/id="switchB"/)
-    assert.match(controls,tactical?/id="upgrade".*施工 .+ 秒/:/id="upgrade".*停机 .+ 秒/)
+    if(tactical){
+      assert.doesNotMatch(controls,/id="(?:switchB|upgrade)"/)
+      assert.match(g.upgrade(b.i),/战术设施/)
+      continue
+    }
+    assert.match(controls,/id="switchB"/)
+    assert.match(controls,/id="upgrade".*停机 .+ 秒/)
     assert.equal(g.upgrade(b.i),null)
     const after=buildingDetail(g,b,{})
     assert.match(after.controls,/id="upgradeProgress"/)
-    assert.match(after.body,tactical?/升级施工/:/升级停机/)
+    assert.match(after.body,/升级停机/)
   }
 })

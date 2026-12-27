@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {SIZE} from '../game/data.js'
+import {GRID as SIZE} from '../game/data.js'
 
 const lightGLSL=`
 uniform sampler2D uGeo;
@@ -192,15 +192,16 @@ export const groundVS=`
 
 export const groundFS=lightGLSL+`
   varying vec3 vPos;
-  uniform float gridStrength,academy;
+  uniform float gridStrength,academy,desert,boundary;
   uniform vec3 eye;
   vec2 rot(vec2 v) {return mat2(.797,.604,-.604,.797)*v;}
   void main(){
     vec2 p=vPos.xz;
     vec4 f=field(p);
-    float edge=.5*WORLD-max(abs(p.x),abs(p.y));
+    float edge=boundary-max(abs(p.x),abs(p.y));
     float visibility=f.r*smoothstep(-.65,.45,edge);
     vec3 fog=dust(p)*.72;
+    if(desert>.5)fog=mix(vec3(.053,.041,.077),vec3(.53,.298,.18),fog.b*2.15);
     if(academy>.5){
       vec2 q=vec2(4.5,8.5)-abs(p-vec2(0.,-6.));
       float board=min(q.x,q.y);
@@ -238,6 +239,18 @@ export const groundFS=lightGLSL+`
     float sand=pow(max(.01,noise.r),2.)*.097;
     soil+=detail+vec3(.92,.82,.63)*sand;
     soil*=1.-.38*crack;
+    if(desert>.5){
+      // Long leeward crests and cross-wind ripples at three scales.
+      float v=p.x*.47+p.y*.87;
+      float swale=sin(v*1.41+continent.g*4.7+hills.g*.97);
+      float ridge=pow(.5+.5*swale,2.5);
+      float ripple=sin(v*23.+hills.r*16.+noise.r*1.93);
+      float fine=1.-smoothstep(.04,.16,length(fwidth(p)));
+      soil=mix(vec3(.544,.293,.142),vec3(.928,.691,.394),clamp(.22+ridge*.43+stone*.49,0.,1.));
+      soil+=vec3(1.,.74,.52)*(detail*.69+ripple*.031*fine+sin(v*4.+noise.b)*.022);
+      soil*=1.-crack*.12;
+      bump=bump*.54+vec2(.11,.213)*(cos(v*1.41+continent.g*4.7)+ripple*.39*fine);
+    }
     // Dusty square foundation plating and concentric service apron.
     vec2 local=abs(fract(p+.5)-.5);
     float slab=hash(floor(p+.5));
@@ -265,6 +278,7 @@ export const groundFS=lightGLSL+`
     plate*=1.-radial*.51;
     float dock=step(.36,fract((atan(p.y,p.x)+.159)*3.82))*(1.-smoothstep(.007,.024,abs(line-1.851)));
     plate+=vec3(.035,.071,.099)*dock;
+    if(desert>.5)plate=mix(plate,vec3(.651,.464,.321)*(.79+slab*.25),.43);
     soil=mix(soil,plate,built*.895);
     bump*=mix(1.,.43,built)*(.37+.44*rockMix);
     vec3 N=normalize(vec3(-bump.x,1.,-bump.y));
@@ -287,8 +301,13 @@ export const groundFS=lightGLSL+`
       float film=(1.-caustic.a)*(.34+.39*noise.r)*smoothstep(.33,.79,water);
       pool+=vec3(.058,.148,.106)*(film+smoothstep(.53,.71,hills.r*noise.r+.217));
       pool+=vec3(.092,.182,.169)*pow(abs(caustic.g-.5)*1.86,4.);
+      if(desert>.5){
+        pool=mix(vec3(.27,.83,.718),vec3(.044,.287,.362),smoothstep(.36,.94,water))*(.66+ripple*.72);
+        pool+=vec3(.12,.45,.42)*film+vec3(.09,.16,.15)*pow(abs(caustic.g-.5)*1.91,4.);
+        c=mix(c,vec3(.251,.45,.19),shore*.74);
+      }
       c=mix(c,pool,smoothstep(.27,.385,water));
-      c+=shore*vec3(.156,.371,.226);
+      c+=shore*mix(vec3(.156,.371,.226),vec3(.163,.236,.067),desert);
     }
     // Analytically antialiased tile edges and etched surveying crosshairs.
     vec2 a=abs(fract(p)-.5);
@@ -297,7 +316,7 @@ export const groundFS=lightGLSL+`
     float grid=max(onLine.x,onLine.y);
     float joint=(1.-smoothstep(.034,.065,max(a.x,a.y)))*grid;
     float mixIn=gridStrength*(grid*.258+joint*.58)*(.66+f.g*.34);
-    c=mix(c,vec3(.55,.84,.946),mixIn);
+    c=mix(c,mix(vec3(.55,.84,.946),vec3(.221,.333,.384),desert),mixIn*(1.+desert*.6));
     float mist=clamp((hills.r-.52)*.59+(noise.r-.5)*.25,-.24,.24);
     float sight=smoothstep(.061,.874,visibility+mist*(1.-visibility)*1.38);
     float halo=pow(1.-abs(sight*2.-1.),2.);

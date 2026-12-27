@@ -362,6 +362,80 @@ function charge(g){
   g.cyl(0,.883,0,.087,.019,P.gold,12,.066,2)
 }
 
+// The three docking clamps match the drone positions used by the renderer.
+export function workshop(g){
+  g.box(0,.078,0,.94,.154,.94,P.black,.116)
+  g.box(0,.164,0,.88,.116,.88,P.iron,.118)
+  g.cyl(0,.223,0,.424,.099,0x116460,12,.376)
+  g.band(0,.283,0,.326,.36,.047,P.mint,1.35,24)
+  g.cyl(0,.334,0,.206,.231,P.dark,8,.178)
+  g.cyl(0,.499,0,.172,.165,0x17957c,8,.19)
+  g.band(0,.546,0,.176,.197,.049,P.mint,1.65,12)
+  g.cyl(0,.605,0,.219,.077,P.white,8,.181)
+  for(const r of [0,PI/2])g.at(0,.652,0,r,k=>k.box(0,0,0,.063,.028,.272,0x06f797,.005,1.6))
+  g.repeat(3,.333,.307,k=>{
+    k.box(0,0,0,.275,.148,.257,P.black,.046)
+    k.box(0,.084,0,.248,.037,.235,P.steel,.022)
+    for(const s of [-1,1])k.box(s*.117,.098,0,.04,.085,.164,P.ice,.009)
+    k.box(0,.045,.133,.126,.028,.025,P.mint,0,1.7)
+  })
+  g.repeat(4,.493,.162,k=>k.box(0,0,0,.13,.17,.061,0x1a9979,.018),PI/4)
+}
+export function medic(g){
+  g.box(0,0,0,.149,.097,.19,P.ice,.031)
+  g.box(0,.047,0,.079,.022,.127,0x13c787,.009,1)
+  g.box(0,-.008,.089,.128,.049,.036,P.dark)
+  g.box(0,-.006,.114,.079,.027,.02,P.cyan,0,1.6)
+  for(const s of [-1,1]){
+    g.box(.118*s,0,0,.109,.067,.132,P.iron,.015)
+    g.cyl(.128*s,.035,0,.066,.036,P.void,8)
+    g.cyl(.128*s,.059,0,.046,.018,P.mint,8,.046,1.35)
+    g.cyl(.128*s,-.042,0,.038,.02,P.cyan,6,.038,1.6)
+  }
+}
+export function destroyed(g,type){
+  const black=0x242328,steel=0x554843,rust=0x87422c,hot=0xff4714
+  g.box(0,.051,0,.96,.113,.94,0x191b20,.122)
+  g.cyl(0,.126,0,.446,.157,steel,8,.38)
+  g.cyl(0,.208,0,.32,.057,black,9)
+  g.repeat(7,.341,.164,(k,j)=>{
+    k.at(0,0,0,.18*j,o=>o.box(0,0,0,.16,.124,.19,j%2?rust:0x37353b,.023),.263*j)
+    if(j%2===0)k.box(0,.073,.045,.058,.035,.042,hot,0,1.18)
+  })
+  if(type==='gun'){
+    g.at(-.118,.286,0,.59,k=>{
+      k.box(0,0,0,.426,.242,.372,0x705443,.047)
+      for(const side of [-1,1]){
+        k.box(side*.2,.035,-.035,.081,.144,.225,0x956138,.019)
+        k.bar([side*.106,0,.091],[side*.109,side*.042,.474],.061,black)
+        k.box(side*.11,.048,.362,.095,.023,.044,0xe47825)
+      }
+    },.433,.54)
+  }else if(type==='mortar'){
+    g.at(.048,.325,0,-.96,k=>{
+      k.cyl(0,0,0,.16,.549,steel,9,.141)
+      k.cyl(0,.237,0,.187,.12,0xa45328,10)
+      k.cyl(0,.302,0,.139,.018,P.void,10)
+      k.cyl(0,.316,0,.086,.012,hot,9,.086,.87)
+    },1.33,.14)
+  }else if(type==='arc'){
+    g.at(-.096,.29,.045,-.78,k=>{
+      for(let j=0;j<3;j++)k.cyl(0,.088*j,0,.196-j*.019,.069,j===1?0x2e919b:steel,10)
+    },1.03,.377)
+    for(const s of [-1,1])g.pebble(.174,.252,.115*s,.084,.114,.087,0x55abc4,0,.45)
+  }else if(type==='rail'){
+    g.at(.037,.303,.05,-.773,k=>{
+      for(const s of [-1,1]){
+        k.box(.123*s,0,-.052,.119,.128,.739,s===1?steel:0x75558b,.022)
+        k.box(.123*s,.072,-.045,.047,.023,.261,0x955d99,0,.46)
+      }
+      k.box(0,-.055,-.11,.312,.117,.227,black,.026)
+    },.237,-.41)
+  }else{
+    g.box(0,.226,0,.41,.187,.52,steel,.037)
+    g.at(0,.318,0,.67,k=>k.box(0,0,0,.555,.124,.297,rust,.025),.371)
+  }
+}
 export const units={
   mine:{base:mine,top:drill,offset:[0,.65,.15],axis:'x',speed:1.55},
   ammo:{base:ammo,top:press,offset:[-.124,.72,.068],speed:1.7},
@@ -372,6 +446,7 @@ export const units={
   arc:{base:g=>gunBase(g,P.cyan),top:arc,offset:[0,.518,0]},
   rail:{base:g=>gunBase(g,P.violet),top:rail,offset:[0,.517,0]},
   wall:{base:wall},
+  repair:{base:workshop},
   depot:{base:depot},
   charge:{base:charge},
   beacon:{base:beacon,top:radar,offset:[0,1.001,0],speed:1.42}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Game} from '../src/game/sim.js'
 import {TICK,idOf as at,HOME,TYPES,rangeOf,dist2} from '../src/game/data.js'
 import {pipePath,shipment} from '../src/game/pipes.js'
-import {isolated,onboard} from './start.mjs'
+import {isolated,onboard,fixedBasin} from './start.mjs'
 
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-6,actual+' != '+expected)
 const chest=at(-7,-4)
@@ -14,7 +14,7 @@ function add(g,type,x,z){
 }
 function explore(g){
   assert.equal(g.collect(chest),false)
-  add(g,'beacon',-7,0)
+  add(g,'beacon',-6,0)
   assert.equal(g.collect(chest),true)
   assert.equal(g.collect(chest),false)
 }
@@ -59,15 +59,16 @@ test('old campaigns credit recovered caches and keep the original explored area'
   s.version=5
   const b=s.buildings.find(b=>b.type==='beacon')
   b.level=2
+  b.i=at(-7,0) // old campaign perimeter, outside the new survey radius
   const h=Game.from(s)
   assert.equal(h.coreLevel,1)
   assert.equal(h.matrices,1)
   assert.ok(h.seen[at(-15,0)])
   const beacon=h.buildings.get(b.i),oldRange=rangeOf(beacon)
   assert.ok(oldRange>=8)
-  assert.equal(h.upgrade(b.i),null)
-  h.advanceWork(beacon.upgrade.remaining)
-  assert.equal(rangeOf(beacon),oldRange+.5)
+  assert.match(h.upgrade(b.i),/战术设施/)
+  assert.equal(beacon.upgrade,undefined)
+  assert.equal(rangeOf(beacon),oldRange)
   assert.ok(h.seen[at(-15,0)])
   assert.equal(h.upgrade(HOME),null)
   assert.equal(Game.from(h.save()).matrices,0)
@@ -124,7 +125,7 @@ test('reactor bonus reaches every warehouse, active line, subsequent constructio
 })
 test('relay exploration can spend every matrix on small and large maps, even past the tower limit',()=>{
   for(const seed of [712,142,146]){
-    const g=onboard(new Game(seed))
+    const g=onboard(fixedBasin(seed))
     const crates=g.terrain.flatMap((v,i)=>v==='cache'?[i]:[])
     // Isolate the map constraint from the player's ability to earn alloy.
     g.stock.metal=g.cap.metal

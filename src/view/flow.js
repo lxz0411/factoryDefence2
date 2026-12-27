@@ -1,11 +1,11 @@
-import {X,Z,TOTAL} from '../game/data.js'
+import {X,Z,MAX_TILES as TOTAL} from '../game/data.js'
 
 // One stream per directed run, even when several producers share the same
 // trunk. Split only where a branch joins, a lane splits or visibility ends.
 export function pipeRuns(g){
   const edges=new Map(),runs=[]
   for(const b of g.plants){
-    if(b.off||b.upgrade)continue
+    if(b.hp<=0||b.off||b.upgrade)continue
     for(const path of b.routes){
       if(g.buildings.get(path.at(-1))?.upgrade)continue
       for(let i=1;i<path.length;i++){
@@ -38,7 +38,9 @@ function makeCurve(run){
   for(let j=1;j<path.length;j++){
     const a=path[j-1],b=path[j],c=path[j+1]
     const dx=X(b)-X(a),dz=Z(b)-Z(a),yaw=Math.atan2(dx,dz)
-    const bend=c!=null&&a+c!==2*b
+    // Cell IDs jump at the edge of the saved basin. Compare directions
+    // in world space so a straight line across that seam stays straight.
+    const bend=c!=null&&(X(c)-X(b)!==dx||Z(c)-Z(b)!==dz)
     const x=X(a)+trim*dx,z=Z(a)+trim*dz
     length+=1-trim-(bend?r:0)
     pieces.push({x,z,dx,dz,yaw,end:length})

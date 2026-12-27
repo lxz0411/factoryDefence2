@@ -1,3 +1,4 @@
+import {fixedBasin} from './start.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game} from '../src/game/sim.js'
@@ -98,7 +99,7 @@ test('An empty depot signals a fault and only one resource receives each 30-allo
   assert.deepEqual(signalsFor(g,b),['fault'])
   assert.ok(g.setCargo(i,'matrix'))
   assert.ok(g.setCargo(j,'metal'))
-  assert.match(buildingDetail(g,b).controls,/id="upgrade"/)
+  assert.doesNotMatch(buildingDetail(g,b).controls,/id="upgrade"/)
   assert.equal(buildingDetail(g,b).body.match(/data-cargo=/g).length,6)
   for(const [key,n] of Object.entries(DEPOT_SPACE)){
     assert.equal(g.setCargo(i,key),null)
@@ -109,7 +110,7 @@ test('An empty depot signals a fault and only one resource receives each 30-allo
   deploy(g,j,'depot')
   assert.equal(g.setCargo(j,'power'),null)
   assert.equal(g.cap.power,460)
-  deploy(g,at(-7,0),'beacon')
+  deploy(g,at(-6,0),'beacon')
   assert.ok(g.collect(at(-7,-4)))
   assert.equal(g.upgrade(HOME),null)
   assert.equal(g.cap.power,expandCapacity(460,2))
@@ -124,7 +125,7 @@ test('An empty depot signals a fault and only one resource receives each 30-allo
   assert.equal(g.stock.power,84)
 })
 test('Ore bins expand reachable factory buffers, respect in-flight reservations and stop shipping after reassignment',()=>{
-  const g=new Game(),i=at(-2,0),origin=at(-4,3)
+  const g=fixedBasin(),i=at(-2,0),origin=at(-4,3)
   const a=deploy(g,origin,'mine'),f=deploy(g,at(-3,3),'ammo')
   deploy(g,i,'depot')
   assert.equal(g.setCargo(i,'iron'),null)
@@ -167,6 +168,7 @@ test('One 80-alloy charge clears exactly one seen obstacle, preserves pipes and 
   assert.equal(g.layPipe([sites[0],sites[0]+1]).error,null)
   const pipes=[...g.pipes]
   const matrix=g.matrices
+  deploy(g,at(0,-6),'beacon')
   for(const i of sites){
     const original=g.terrain.slice(),money=g.stock.metal
     assert.equal(g.field[i],-1)

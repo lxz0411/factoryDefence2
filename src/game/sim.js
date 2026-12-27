@@ -1,11 +1,13 @@
 import {
-  TYPES,ORES,MAX_HP,TICK,TARGET_WAVE,NESTS,BUGS,CORE,HOME,WEAPONS,TOTAL,
+  TYPES,ORES,MAX_HP,TICK,TARGET_WAVE,NESTS,BUGS,CORE,HOME,WEAPONS,R,DUNE_R,DUNE_NESTS,DESERT_TERRAIN,TERRAIN,isBoss,isElite,
   X,Z,levelCost,rangeOf,fireRate,wavePlan,clamp,idOf,PRIORITIES,CHAIN_TIME,FIRST_PREP,PREP,
   volleyTime,burstGap,COOLDOWN_EPS,CORE_BONUS,expandCapacity,REPAIR,
   CLEARABLE,DEPOT_SPACE,earlyReward,damageType,reduction,maxLevelFor
 } from './data.js'
-import {terrainFor,visionFor,flowField,nextTile,approach} from './map.js'
+import {terrainFor,desertFor,visionFor,flowField,nextTile,approach} from './map.js'
 
+import {buildingMaxHp,syncHull,shock,sandAttack,maintain,reconcileHull} from './structures.js'
+import {kitFor,equipped} from './deployment.js'
 import {planPipe,rebuildPipes,shipment,productionRates,PIPE_SPEED,storage,rawKeys,validEdge} from './pipes.js'
 
 import {has,upgradeTime,damageScale,burstSize,blastRadius,choicesFor,killsNeeded,TOWER_LIMIT} from './skills.js'
@@ -14,24 +16,23 @@ import {GATE,POSTS,INTAKE,passTerrain,passVision,passWave,rangeWave,canRefit,aca
 
 const starter=idOf(5,-2),smelter=idOf(3,-2)
 
-export const buildingMaxHp=level=>100+10*(level-1)
-const newBuilding=(i,type)=>({i,type,level:1,hp:buildingMaxHp(1),maxHp:buildingMaxHp(1),spent:TYPES[type].cost,progress:0,cd:0,burst:0,done:0,kills:0,off:false,yaw:0,...(TYPES[type].resource?{skills:[],xp:0}:null)})
+export {buildingMaxHp}
+const newBuilding=(i,type,core=1)=>({i,type,level:1,hp:buildingMaxHp(1,type,core),maxHp:buildingMaxHp(1,type,core),spent:TYPES[type].cost,progress:0,cd:0,burst:0,done:0,kills:0,off:false,yaw:0,...(TYPES[type].resource?{skills:[],xp:0}:null)})
 function promote(b){
-  const missing=b.maxHp-b.hp
-  b.maxHp=buildingMaxHp(++b.level)
-  b.hp=b.maxHp-missing
+  b.level++
+  syncHull(b,1)
 }
 const newStock=()=>({metal:0,iron:0,crystal:0,titanium:0,ammo:0,power:0})
 const distance=(x,z,e)=>(x-e.x)**2+(z-e.z)**2
 const moveSpeed=e=>e.speed*(e.slow>0?.6:1)
-const elite=e=>e.type==='queen'||e.type==='boss'
+const elite=e=>isElite(e.type)||isBoss(e.type)
 // Only build an index for the density-based targeting policy in a crowd.
 // Keep candidate order unchanged, including ties for distance to the core.
 function packCounter(game,radius){
   const buckets=new Map()
   for(const e of game.enemies){
     if(!game.visible(e))continue
-    const tile=idOf(Math.floor(e.x/radius),Math.floor(e.z/radius))
+    const tile=128*Math.floor(e.z/radius)+Math.floor(e.x/radius)
     let bucket=buckets.get(tile)
     if(!bucket)buckets.set(tile,bucket=[])
     bucket.push(e)
@@ -41,7 +42,7 @@ function packCounter(game,radius){
     const x=Math.floor(e.x/radius),z=Math.floor(e.z/radius)
     let n=0
     for(let a=x-1;a<=x+1;a++)for(let b=z-1;b<=z+1;b++){
-      const nearby=buckets.get(idOf(a,b))
+      const nearby=buckets.get(128*b+a)
       if(!nearby)continue
       for(const other of nearby)if(distance(e.x,e.z,other)<=r2)n++
     }
@@ -49,16 +50,20 @@ function packCounter(game,radius){
   }
 }
 const clone=obj=>JSON.parse(JSON.stringify(obj))
-const SAVE_VERSION=10
+const SAVE_VERSION=11
 const precise=value=>Math.round(value*1e8)/1e8
 
 export class Game {
-  static academy(){return new Game(712,true)}
-  static range(){return new Game(712,'range')}
-  constructor(seed=712,academy=false) {
-    this.mode=academy==='range'?'range':academy?'academy':'campaign'
+  static academy(kit){return new Game(712,true,kit)}
+  static range(kit){return new Game(712,'range',kit)}
+  static dunes(seed=2137,kit){return new Game(seed,'dunes',kit)}
+  constructor(seed=712,mode=false,kit=null,{classic=false}={}) {
+    this.mode=mode===true?'academy':['academy','range','dunes'].includes(mode)?mode:'campaign'
+    const academy=this.teaching
+    this.loadout=kitFor(this.mode,kit)
     this.seed=seed
-    this.terrain=academy?passTerrain(this.mode==='range'):terrainFor(seed)
+    this.classic=classic&&this.mode==='campaign'
+    this.terrain=academy?passTerrain(this.mode==='range'):this.desert?desertFor(seed):terrainFor(seed,{classic:this.classic})
     this.time=0
     this.wave=0
     this.hp=MAX_HP
@@ -105,10 +110,15 @@ export class Game {
 
   get ended(){return this.phase==='defeat'||this.phase==='victory'}
   get teaching(){return this.mode==='academy'||this.mode==='range'}
-  get nests(){return this.teaching?[GATE]:NESTS}
+  get desert(){return this.mode==='dunes'}
+  get radius(){return this.desert?DUNE_R:R}
+  get terrainInfo(){return this.desert?DESERT_TERRAIN:TERRAIN}
+  get nests(){return this.teaching?[GATE]:this.desert?DUNE_NESTS:NESTS}
+  equipped(type){return equipped(this.loadout,type)}
+  shock(x,z,radius,damage,heavy=false){shock(this,x,z,radius,damage,heavy)}
   get canDismantle(){return !this.teaching}
   planFor(n){
-    if(!this.teaching)return wavePlan(n,this.seed)
+    if(!this.teaching)return wavePlan(n,this.seed,this.desert)
     return (this.mode==='range'?rangeWave:passWave)(Math.min(3,n))
   }
   advanceGuide(){if(this.teaching)return nextOrder(this)}
@@ -132,10 +142,10 @@ export class Game {
     return b.level===1?damage:Math.round(damage)
   }
   // In-flight cargo already owns a slot. Rewards and refunds only get the rest.
-  freeSpace(key){return Math.max(0,this.cap[key]-this.transit[key]-this.stock[key])}
+  freeSpace(key){return Math.max(0,precise(this.cap[key]-this.transit[key]-this.stock[key]))}
   credit(key,n){
     const accepted=Math.min(n,this.freeSpace(key))
-    this.stock[key]=Math.min(this.cap[key]-this.transit[key],this.stock[key]+accepted)
+    this.stock[key]=Math.min(this.cap[key]-this.transit[key],precise(this.stock[key]+accepted))
     return accepted
   }
   capacity(){
@@ -144,7 +154,7 @@ export class Game {
     for(const b of this.buildings.values()){
       const input=TYPES[b.type].input
       if(input)buffers[input].push(b)
-      if(b.type==='depot'&&Object.hasOwn(DEPOT_SPACE,b.cargo))bank[b.cargo]+=DEPOT_SPACE[b.cargo]*b.level
+      if(b.type==='depot'&&Object.hasOwn(DEPOT_SPACE,b.cargo))bank[b.cargo]+=DEPOT_SPACE[b.cargo]*(b.legacyBins||1)
       if(b.type==='foundry') bank.metal+=30*b.level
       if(b.type==='ammo') bank.ammo+=84*b.level
       if(b.type==='power') bank.power+=140*b.level
@@ -182,19 +192,20 @@ export class Game {
   setCargo(i,key){
     const b=this.buildings.get(i)
     if(this.ended||b?.type!=='depot'||!Object.hasOwn(DEPOT_SPACE,key))return '请选择仓库和储存物资'
+    if(b.hp<=0)return '仓库已被摧毁，请先维修'
     if(b.cargo===key)return null
     b.cargo=key
     this.cap=this.capacity()
     rebuildPipes(this)
     this.revision++
-    this.emit('cargo',{i,key,amount:expandCapacity(DEPOT_SPACE[key]*b.level,this.coreLevel)})
+    this.emit('cargo',{i,key,amount:expandCapacity(DEPOT_SPACE[key]*(b.legacyBins||1),this.coreLevel)})
     return null
   }
 
   updateWorld(vision=false) {
     this.field=flowField(this.terrain,this.buildings)
     if(vision){
-      this.seen=this.teaching?passVision(this.buildings):visionFor(this.buildings)
+      this.seen=this.teaching?passVision(this.buildings):visionFor(this.buildings,-1,undefined,this.radius)
       this.visionRevision++
       for(const n of this.nests) if(this.seen[n.i]&&!this.known.has(n.i)){
         this.known.add(n.i)
@@ -204,10 +215,12 @@ export class Game {
     this.cap=this.capacity()
     this.plants=[]
     this.guns=[]
+    this.stations=[]
     for(const b of this.buildings.values()){
       const t=TYPES[b.type]
       if(t.group===0)this.plants.push(b)
       if(t.resource)this.guns.push(b)
+      if(b.type==='repair')this.stations.push(b)
     }
     rebuildPipes(this)
     this.revision++
@@ -235,7 +248,7 @@ export class Game {
     const rates={ammo:rate(),power:rate()}
     productionRates(this,rates)
     for(const b of this.guns){
-      if(b.off||b.upgrade)continue
+      if(b.off||b.hp<=0||b.upgrade)continue
       const t=TYPES[b.type],burst=burstSize(b)
       rates[t.resource].usage+=t.consume*burst/volleyTime(b)
     }
@@ -244,18 +257,21 @@ export class Game {
 
   preview(i,type,buildings=this.buildings,available=this.stock.metal) {
     const t=TYPES[type]
-    if(!t || !(Number.isInteger(i)&&i>=0&&i<TOTAL)) return {error:'超出地图范围'}
+    if(!t || !(Number.isInteger(i)&&i>=0&&i<this.terrain.length)) return {error:'超出地图范围'}
     if(this.ended) return {error:'战役已结束'}
     if(!this.seen[i]) return {error:'战争迷雾中，请先部署视野塔'}
-    if(CORE.includes(i)||buildings.has(i)) return {error:'该地块已有建筑'}
+    if(!this.equipped(type))return {error:'本次作战未携带'+t.name}
+    const mounted=type==='repair'&&buildings.get(i)?.type==='wall'
+    if(CORE.includes(i)||buildings.has(i)&&!mounted) return {error:'该地块已有建筑'}
     const terrain=this.terrain[i]
     if(this.teaching){
       const goal=academyGoal(this,buildings)
       if(type!==goal.tool||goal.at==null)return {error:goal.title}
       if(i!==goal.at)return {error:'请在高亮的地块部署'+t.name}
     }
+    if(mounted)return available<t.cost?{error:'合金不足，还需要 '+Math.ceil(t.cost-available)}:{field:this.field,mounted:true}
     if(type==='charge'){
-      if(!CLEARABLE.includes(terrain))return {error:'只能清除岩石、残骸或腐蚀池'}
+      if(!CLEARABLE.includes(terrain))return {error:'只能清除岩石、废墟或水域'}
       if(available<t.cost)return {error:'合金不足，还需要 '+Math.ceil(t.cost-available)}
       const ground=this.terrain.slice()
       ground[i]=null
@@ -300,7 +316,7 @@ export class Game {
     // from the current world, never commit the hover-time copy of the field.
     const plan=this.wallPlan(path)
     for(const i of plan.filled){
-      this.buildings.set(i,newBuilding(i,'wall'))
+      this.buildings.set(i,newBuilding(i,'wall',this.coreLevel))
       this.emit('build',{i,type:'wall'})
     }
     if(plan.filled.length){
@@ -323,7 +339,8 @@ export class Game {
       this.emit('demolish',{i,terrain,x:X(i),z:Z(i),r:.85})
       return null
     }
-    const b=newBuilding(i,type)
+    const b=newBuilding(i,type,this.coreLevel)
+    if(type==='repair'&&this.buildings.has(i))b.wall=this.buildings.get(i)
     b.yaw=Math.atan2(X(i),Z(i))
     this.stock.metal-=b.spent
     this.buildings.set(i,b)
@@ -338,12 +355,14 @@ export class Game {
     if(!b||this.ended) return '此处没有可拆除的建筑'
     if(!this.canDismantle)return '请先完成副官指引'
     if(b.type==='beacon'){
-      const light=visionFor(this.buildings,i)
-      for (const j of this.buildings.keys()) if(j!==i&&!light[j]) return '此塔仍为其他建筑提供视野'
+      const light=visionFor(this.buildings,i,undefined,this.radius)
+      for (const j of this.buildings.keys()) if(j!==i&&this.seen[j]&&!light[j]) return '此塔仍为其他建筑提供视野'
     }
     if(b.type==='mortar')for(const shot of this.shells)if(shot.i===i)shot.i=null
     for(const e of this.enemies)if(e.burn?.i===i)e.burn.i=null
-    this.buildings.delete(i)
+    if(b.wall)this.buildings.set(i,b.wall)
+    else this.buildings.delete(i)
+    for(const s of this.stations)if(s.drones?.some(key=>key===i||key===-i-1))s.drones=[]
     this.updateWorld(b.type==='beacon')
     const value=this.credit('metal',this.refund(b))
     this.emit('sell',{i,value})
@@ -358,12 +377,15 @@ export class Game {
       if(this.stock.metal<this.coreCost)return '合金不足，还需要 '+Math.ceil(this.coreCost-this.stock.metal)
       this.stock.metal-=this.coreCost
       this.coreLevel++
+      for(const unit of this.buildings.values())if(TYPES[unit.type].group===2)syncHull(unit,this.coreLevel)
       this.cap=this.capacity()
       rebuildPipes(this)
       this.revision++
       this.emit('upgrade',{i,level:this.coreLevel})
       return null
     }
+    if(TYPES[b.type].group===2)return '战术设施与核心共享装甲等级'
+    if(b.hp<=0)return '设施已被摧毁，请先维修'
     if(b.upgrade)return '正在升级，请稍候'
     if(choicesFor(b).length)return '请先选择一项特化能力'
     if(b.level>=maxLevelFor(b,this.coreLevel))return TYPES[b.type].resource?'已达到最高等级':'已达到当前最高等级，请先升级核心'
@@ -385,7 +407,7 @@ export class Game {
   }
   chooseSkill(i,id) {
     const b=this.buildings.get(i)
-    if(this.ended||!choicesFor(b).includes(id))return '该特化能力不可用'
+    if(this.ended||b?.hp<=0||!choicesFor(b).includes(id))return '该特化能力不可用'
     b.skills.push(id)
     if(this.lesson==='elite'&&i===POSTS.gun)changeOrder(this,'last')
     this.revision++
@@ -394,7 +416,16 @@ export class Game {
   }
   advanceWork(dt){
     let refresh=false,vision=false
+    this.damaged??=[]
+    this.damaged.length=0
     for(const b of this.buildings.values()){
+      if(this.stations.length&&(b.hp<b.maxHp||b.wall&&b.wall.hp<b.wall.maxHp))this.damaged.push(b)
+      if(b.wall&&reconcileHull(this,b.wall))refresh=true
+      if(reconcileHull(this,b)){
+        refresh=true
+        if(b.type==='beacon')vision=true
+      }
+      if(b.hp<=0)continue
       if(b.cd>0)b.cd=b.cd<=dt+COOLDOWN_EPS?0:b.cd-dt
       if(!b.upgrade)continue
       b.upgrade.remaining-=dt
@@ -405,23 +436,20 @@ export class Game {
       if(TYPES[b.type].resource){
         if(b.level===TOWER_LIMIT)b.xp=0
         this.revision++
-      }else{
-        refresh=true
-        if(b.type==='beacon')vision=true
-      }
+      }else refresh=true
       this.emit('upgrade',{i:b.i,level:b.level,choice:!!choicesFor(b).length})
     }
     if(refresh)this.updateWorld(vision)
   }
   toggle(i) {
     const b=this.buildings.get(i)
-    if(!b||TYPES[b.type].group===2||this.ended||b.upgrade||this.teaching) return
+    if(!b||b.hp<=0||TYPES[b.type].group===2||this.ended||b.upgrade||this.teaching) return
     b.off=!b.off
     this.updateWorld()
   }
   setPriority(i,key) {
     const b=this.buildings.get(i)
-    if(!b||!TYPES[b.type].resource||this.ended||!Object.hasOwn(PRIORITIES,key))return '无法更改目标优先级'
+    if(!b||b.hp<=0||!TYPES[b.type].resource||this.ended||!Object.hasOwn(PRIORITIES,key))return '无法更改目标优先级'
     b.priority=key
     return null
   }
@@ -449,6 +477,7 @@ export class Game {
   // Status is shared by the UI and the simulation. Committed ore stays committed while a
   // processor is running. Completed packets travel along a snapshot of the route.
   status(b){
+    if(b.hp<=0)return 'wreck'
     if(b.upgrade)return 'upgrading'
     if(b.off) return 'off'
     const t=TYPES[b.type]
@@ -521,7 +550,6 @@ export class Game {
     this.spawned=0
     this.wave++
     this.startedWith=this.hp
-    this.strikeCD=0
     this.nextIn=0
     this.emit('start',{wave:this.wave,reward})
     return true
@@ -532,17 +560,20 @@ export class Game {
     const max=Math.round(cfg.hp*this.plan.hpFactor)
     this.enemies.push({
       id:++this.eid, type:s.type, hp:max, max,
-      ...(s.type==='boss'?{gate:s.source}:null),
+      ...(isBoss(s.type)?{gate:s.source}:null),
+      ...(cfg.pulse?{pulseIn:cfg.pulse.interval}:null),
       x:X(s.source),z:Z(s.source), from:s.source,to:nextTile(s.source,this.field),
-      speed:cfg.speed*s.v, progress:0, offset:s.offset, slow:0, hurt:0, yaw:0
+      speed:cfg.pulse?cfg.speed:cfg.speed*s.v, progress:0, offset:s.offset, slow:0, hurt:0, yaw:0
     })
   }
   move(dt) {
     while(this.spawned<this.plan.count && this.plan.list[this.spawned].t<=this.elapsed){
       this.spawn(this.plan.list[this.spawned++])
     }
+    const frenzy=this.desert&&this.enemies.some(e=>e.type==='devourer'&&e.hp>0)
     for(const e of this.enemies){
       if(e.hp<=0) continue
+      if(e.type==='worm')e.speed=BUGS.worm.speed*(frenzy?1.15:1)
       e.hurt=Math.max(0,e.hurt-dt)
       if(e.burn){
         const burn=e.burn
@@ -571,7 +602,8 @@ export class Game {
       e.z=Z(e.from)+dz*e.progress-dx*e.offset
       e.yaw=Math.atan2(dx,dz)
       // Register first contact before gunfire, even for a one-shot kill.
-      if(e.type!=='boss'&&!this.sightings[e.type]&&this.visible(e)){
+      if(BUGS[e.type].pulse)sandAttack(this,e,dt)
+      if(!isBoss(e.type)&&!this.sightings[e.type]&&this.visible(e)){
         this.sightings[e.type]=e.max
         this.emit('sighting',{type:e.type,max:e.max})
       }
@@ -581,7 +613,7 @@ export class Game {
 
   creditKill(b){
     b.kills++
-    if(b.level>=TOWER_LIMIT)return
+    if(b.level>=TOWER_LIMIT||b.hp<=0)return
     b.xp=(b.xp||0)+1
     if(b.xp<killsNeeded(b))return
     b.xp-=killsNeeded(b)
@@ -601,7 +633,7 @@ export class Game {
     if(e.hp<=0) return
     const cfg=BUGS[e.type],resist=cfg[kind]*(1-penetration)
     // Overlapping voltage fields apply the same debuff only once.
-    const voltage=this.guns.some(t=>has(t,'reach')&&!t.off&&!t.upgrade&&distance(X(t.i),Z(t.i),e)<=rangeOf(t)**2)
+    const voltage=this.guns.some(t=>has(t,'reach')&&t.hp>0&&!t.off&&!t.upgrade&&distance(X(t.i),Z(t.i),e)<=rangeOf(t)**2)
     // Preserve fractional damage across shots. Rounding each hit to a whole
     // point would favor frequent attacks and distort armor and burst damage.
     e.hp=precise(e.hp-dmg*(1-reduction(resist))*vulnerability*(voltage?1.1:1))
@@ -691,7 +723,7 @@ export class Game {
   }
   fire(b,e,x,z) {
     const t=TYPES[b.type]
-    if(b.off||b.upgrade||b.cd>0||this.stock[t.resource]<t.consume)return
+    if(b.hp<=0||b.off||b.upgrade||b.cd>0||this.stock[t.resource]<t.consume)return
     const dmg=this.damageOf(b)
     this.stock[t.resource]-=t.consume
     b.done++
@@ -772,7 +804,7 @@ export class Game {
           this.hit(other,dmg*weight*hunter*optic,b)
         }
         if(shot.fork)for(const tower of this.guns){
-          if(tower===b)continue
+          if(tower===b||tower.hp<=0)continue
           const px=X(tower.i)-x,pz=Z(tower.i)-z,along=px*dx+pz*dz
           if(along>0&&along<=len&&Math.abs(px*dz-pz*dx)<=half)this.blast(X(tower.i),Z(tower.i),1.5,dmg*.3,b)
         }
@@ -807,7 +839,7 @@ export class Game {
       }
     }
     for(const b of this.guns) {
-      if(b.off||b.upgrade) continue
+      if(b.off||b.hp<=0||b.upgrade) continue
       const t=TYPES[b.type]
       const laser=has(b,'twin')
       if(!laser&&(b.cd>0||this.stock[t.resource]<t.consume))continue
@@ -847,6 +879,7 @@ export class Game {
     this.strikeCD=this.strikeCD<=dt+COOLDOWN_EPS?0:this.strikeCD-dt
     this.repairCD=this.repairCD<=dt+COOLDOWN_EPS?0:this.repairCD-dt
     this.advanceWork(dt)
+    if(this.stations.length&&(this.damaged.length||this.stations.some(s=>s.drones?.length)))maintain(this,dt)
     if(this.phase==='combat') this.combat(dt)
     else if(this.teaching)checkOrders(this)
     else if(wasPreparing&&this.phase==='prep'&&this.nextIn!=null){
@@ -866,7 +899,7 @@ export class Game {
 
   save(withCheckpoint=true) {
     const buildings=Array.from(this.buildings.values(),({route,routes,incoming,boost,linked,fed,cycle,amount,output,...b})=>b)
-    const state={version:SAVE_VERSION,mode:this.mode,lesson:this.lesson,coreLevel:this.coreLevel,buildings,known:[...this.known],pipes:[...this.pipes],
+    const state={version:SAVE_VERSION,mode:this.mode,classic:this.classic,loadout:this.loadout,lesson:this.lesson,coreLevel:this.coreLevel,buildings,known:[...this.known],pipes:[...this.pipes],
       repairs:this.repairs,repairCD:this.repairCD,cleared:this.cleared,sightings:this.sightings,
       cacheSites:this.terrain.flatMap((v,i)=>v==='cache'?[i]:[])}
     for(const key of ['seed','time','wave','hp','phase','endless','kills','stock','enemies','shells','packets','collected','elapsed','spawned','startedWith','lost','eid','strikeCD','nextIn','chain','lastKill','bestStreak','waveStreak']) state[key]=this[key]
@@ -878,9 +911,11 @@ export class Game {
     return clone(state)
   }
   static from(data) {
-    if(!data||![3,4,5,6,7,8,9,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
+    if(!data||![3,4,5,6,7,8,9,10,SAVE_VERSION].includes(data.version)||!Array.isArray(data.buildings))throw Error('存档格式不支持')
     const s=clone(data)
-    const g=new Game(s.seed,s.mode==='range'?'range':s.mode==='academy')
+    const g=new Game(s.seed,s.mode,s.loadout,{classic:s.version<11||s.classic})
+    delete s.loadout
+    delete s.classic
     if(!g.teaching){
       // Old basin tutorials become playable campaign positions, including
       // their paid machines and pipelines. No briefing is resumed here.
@@ -889,7 +924,7 @@ export class Game {
       if(s.phase==='prep'&&s.nextIn==null)s.nextIn=s.wave?PREP:FIRST_PREP
     }
     const cacheCount=g.terrain.filter(t=>t==='cache').length
-    s.collected=[...new Set(s.collected||[])].filter(i=>Number.isInteger(i)&&i>=0&&i<TOTAL).slice(0,cacheCount)
+    s.collected=[...new Set(s.collected||[])].filter(i=>Number.isInteger(i)&&i>=0&&i<g.terrain.length).slice(0,cacheCount)
     if(s.cacheSites)s.cacheSites=[...new Set(s.cacheSites)].filter(i=>!s.collected.includes(i)).slice(0,cacheCount-s.collected.length)
     let retrofit=0
     // A damaged save must not create an unbounded number of matrix meshes.
@@ -918,17 +953,32 @@ export class Game {
         if(b.level>1)b.legacyRange=TYPES.beacon.range+(b.level-1)*1.75
         b.level=1
       }
+      if(TYPES[b.type].group===2&&s.version<11){
+        if(b.upgrade){
+          const cost=b.upgrade.cost??levelCost(b)
+          retrofit+=cost
+          b.spent=Math.max(TYPES[b.type].cost,b.spent-cost)
+          delete b.upgrade
+        }
+        // Freeze the actual old allocation, so removing the upgrade action
+        // neither shrinks a full depot nor strands buildings in a blind spot.
+        if(b.type==='depot'&&b.level>1)b.legacyBins=b.level
+        if(b.type==='beacon'&&Math.hypot(X(b.i),Z(b.i))<=7.5)b.legacyLink=true
+        if(b.type==='beacon'&&b.level>1)b.legacyRange=(b.legacyRange??TYPES.beacon.range)+.5*(b.level-1)
+        b.level=1
+      }
       if(!TYPES[b.type].resource){
         const limit=maxLevelFor(b,s.coreLevel)
         b.level=Number.isSafeInteger(b.level)?clamp(b.level,1,limit):1
         if(b.level===limit)delete b.upgrade
       }
-      b.maxHp=buildingMaxHp(b.level)
-      b.hp=Number.isFinite(b.hp)?clamp(b.hp,0,b.maxHp):b.maxHp
+      syncHull(b,s.coreLevel,s.version>=11)
+      if(b.hp<=0)b.wreck=true
+      if(b.type==='repair'&&b.drones?.length)b.drones=b.drones.slice(0,3)
     }
     for(const k of Object.keys(s))if(k in g&&!['buildings','known','pipes'].includes(k))g[k]=s[k]
     g.buildings=new Map(s.buildings.map(b=>[b.i,b]))
-    if(!g.teaching)g.terrain=terrainFor(g.seed,{cacheSites:s.cacheSites,occupied:g.buildings,collected:s.collected,
+    if(!g.teaching)g.terrain=(g.desert?desertFor:terrainFor)(g.seed,{classic:g.classic,cacheSites:s.cacheSites,occupied:g.buildings,collected:s.collected,
       seen:s.cacheSites?null:visionFor(g.buildings)})
     g.cleared=g.teaching?[]:[...new Set(g.cleared)].filter(i=>Number.isInteger(i)&&CLEARABLE.includes(g.terrain[i]))
     for(const i of g.cleared)g.terrain[i]=null
@@ -980,6 +1030,12 @@ export class Game {
         e.hp=e.max*fraction
         e.speed=spec.speed
         changed=true
+      }
+    }
+    if(s.version<11&&g.phase==='combat'){
+      for(const e of g.enemies){
+        const max=Math.round(BUGS[e.type].hp*g.plan.hpFactor)
+        if(e.max!==max&&e.max>0){e.hp=precise(max*e.hp/e.max);e.max=max}
       }
     }
     g.events=[]

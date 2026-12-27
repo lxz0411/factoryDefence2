@@ -1,9 +1,10 @@
 import {Game,objective} from './game/sim.js'
-import {Progress,needsContact} from './game/progress.js'
+import {Progress,needsContact,STAGES} from './game/progress.js'
 import {rememberLine,acknowledgeLine} from './guide.js'
-import {titleWorld,frameTitle} from './title.js'
+import {titleWorld,frameTitle,sectors} from './title.js'
+import {Sortie} from './deploy.js'
 import {POSTS} from './game/academy.js'
-import {toolKeys,STOCK,ORES,CORE,HOME,R,TYPES,X,Z,TICK,clamp,inside,idOf} from './game/data.js'
+import {toolKeys,STOCK,ORES,CORE,HOME,TYPES,X,Z,TICK,clamp,idOf} from './game/data.js'
 import {World} from './view/world.js'
 import {PipeCamera} from './view/pipe-camera.js'
 import {HUD,byId} from './hud.js'
@@ -16,8 +17,9 @@ import {SKILLS,choicesFor} from './game/skills.js'
 const KEY='ashen-orbit:campaign-v5'
 const ACADEMY_KEY='ashen-orbit:north-pass-v1'
 const RANGE_KEY='ashen-orbit:twin-ridge-v1'
+const DUNES_KEY='ashen-orbit:dunes-v1'
 const PROGRESS_KEY='ashen-orbit:progress-v1'
-const slots={academy:ACADEMY_KEY,range:RANGE_KEY,campaign:KEY}
+const slots={academy:ACADEMY_KEY,range:RANGE_KEY,campaign:KEY,dunes:DUNES_KEY}
 const OPTIONS='ashen-orbit:preferences'
 const read=(name)=>{try{return JSON.parse(localStorage.getItem(name))}catch{return null}}
 const defaultPrefs=()=>({
@@ -32,6 +34,8 @@ export class Application {
     this.savePrefs()
     const save=read(KEY)??read('ashen-orbit:campaign-v4')??read('ashen-orbit:campaign-v3')
     this.campaign=null
+    this.dunesSave=null
+    this.sortie=null
     this.academySave=null
     this.rangeSave=null
     this.inMenu=true
@@ -42,7 +46,9 @@ export class Application {
     if(academy?.mode==='academy')try{this.academySave=Game.from(academy)}catch{this.invalidCourse=true}
     const range=read(RANGE_KEY)
     if(range?.mode==='range')try{this.rangeSave=Game.from(range)}catch{this.invalidCourse=true}
-    this.progress=new Progress(read(PROGRESS_KEY),this.academySave,this.rangeSave)
+    const dunes=read(DUNES_KEY)
+    if(dunes?.mode==='dunes')try{this.dunesSave=Game.from(dunes)}catch{this.invalidSave=true}
+    this.progress=new Progress(read(PROGRESS_KEY),this.academySave,this.rangeSave,this.campaign,this.dunesSave)
     this.saveProgress()
     this.vista=titleWorld()
     this.game=this.vista
@@ -93,6 +99,7 @@ export class Application {
     if(this.inMenu||this.training)return
     if(this.game.mode==='range')this.rangeSave=this.game
     else if(this.game.teaching)this.academySave=this.game
+    else if(this.game.desert)this.dunesSave=this.game
     else this.campaign=this.game
     if(this.progress.finish(this.game))this.saveProgress()
     if(!this.storage)return
@@ -145,14 +152,27 @@ export class Application {
     this.inLevels=levels
     this.replace(this.vista,{menu:true})
   }
-  playCampaign(fresh=false){
-    if(!this.progress.allowed('campaign'))return
+  slotFor(mode){
+    return {campaign:this.campaign,dunes:this.dunesSave,academy:this.academySave,range:this.rangeSave}[mode]
+  }
+  sortieFor(mode,fresh=false){
+    if(this.sortie||!this.progress.allowed(mode))return
+    const slot=!fresh&&this.slotFor(mode)
+    const active=slot&&(!slot.teaching||slot.lesson!=='complete'||slot.guidePending)
+    if(active&&slot.ended)return this.replace(slot,{resume:true})
+    this.keys.clear()
+    this.hud.dismissTip()
+    this.sortie=new Sortie(this,mode,active?slot:null)
+  }
+  playCampaign(fresh=false,mode='campaign',kit){
+    if(!this.progress.allowed(mode))return
     this.save()
     this.restoreDock()
-    const campaign=fresh?new Game(1+Math.floor(Math.random()*1e7)):this.campaign||new Game()
-    this.replace(campaign,{resume:!fresh})
+    const slot=!fresh&&this.slotFor(mode)
+    const campaign=slot||new Game(1+Math.floor(Math.random()*1e7),mode,kit)
+    this.replace(campaign,{resume:!!slot})
   }
-  playAcademy(restart=false,mode='academy'){
+  playAcademy(restart=false,mode='academy',kit){
     if(!this.progress.allowed(mode))return
     this.save()
     this.coursePrefs??={folded:this.prefs.folded,dockHidden:this.prefs.dockHidden,paths:this.prefs.paths}
@@ -161,7 +181,7 @@ export class Application {
     this.prefs.paths=true
     const slot=mode==='range'?this.rangeSave:this.academySave
     const resume=!restart&&slot&&(slot.lesson!=='complete'||slot.guidePending)
-    this.replace(resume?slot:mode==='range'?Game.range():Game.academy(),{resume})
+    this.replace(resume?slot:mode==='range'?Game.range(kit):Game.academy(kit),{resume:!!resume})
   }
   startPractice(){
     if(!this.progress.allowed('campaign')||this.game.teaching)return
@@ -272,6 +292,7 @@ export class Application {
     if(this.game.guidePending)return
     if(t==='pipe')return this.command('pipeLayer')
     if(t==='sell'&&!this.game.canDismantle)return
+    if(TYPES[t]&&!this.game.equipped(t))return this.warn('本次作战未携带'+TYPES[t].name)
     if(this.game.teaching&&t!=='sell'&&t!==objective(this.game).tool){
       this.warn('请按指引操作　·　'+objective(this.game).title)
       return
@@ -660,6 +681,7 @@ export class Application {
     this.hud.update(true)
   }
   async command(id){
+    if(this.sortie)return
     const g=this.game,w=this.world,h=this.hud,i=this.selected
     this.lastMotion=performance.now()
     if(['home','overview','topView','pitch'].includes(id)){
@@ -671,11 +693,17 @@ export class Application {
       case 'levelsBack':this.inLevels=false;this.gm=false;break
       case 'gmToggle':if(this.inMenu&&this.inLevels)this.gm=!this.gm;break
       case 'menuAtlas':this.dialog('manual',3);break
-      case 'menuAcademy':this.playAcademy();break
-      case 'menuRange':this.playAcademy(false,'range');break
-      case 'menuCampaign':this.playCampaign();break
+      case 'menuAcademy':
+      case 'menuRange':
+      case 'menuCampaign':
+      case 'menuDunes':this.sortieFor(STAGES[sectors.findIndex(([button])=>button===id)]);break
       case 'menuDrill':this.startPractice();break
-      case 'menuNew':if(this.progress.allowed('campaign'))this.dialog('new');break
+      case 'menuNew':
+      case 'menuDunesNew':
+        this.restartMode=id==='menuDunesNew'?'dunes':'campaign'
+        if(this.progress.allowed(this.restartMode))this.dialog('new')
+        break
+      case 'returnLevels':this.openMenu(true);break
       case 'returnTitle':this.openMenu();break
       case 'titleSettings':this.dialog('settings');break
       case 'titleSound':this.togglePref('sound');break
@@ -762,10 +790,9 @@ export class Application {
       case 'switchB':g.toggle(i);this.save();break
       case 'repair':this.action(()=>g.repair());break
       case 'activeTool':this.cancel();break
-      case 'newGame':this.dialog('new');break
+      case 'newGame':this.restartMode=g.mode;this.dialog('new');break
       case 'confirmNew':
-        if(g.teaching)this.playAcademy(true,g.mode)
-        else this.playCampaign(true)
+        this.sortieFor(this.restartMode||g.mode,true)
         break
       case 'retry':{
         if(!g.checkpoint)return
@@ -836,10 +863,11 @@ export class Application {
   }
   keyDown(e){
     if(e.ctrlKey||e.altKey||e.metaKey)return
+    if(this.sortie)return this.sortie.keyDown(e)
     if(this.inMenu&&!this.modal){
       if(e.target instanceof HTMLButtonElement&&['Enter','Space'].includes(e.code))return
       if(e.repeat)return
-      if(e.code==='Enter'){e.preventDefault();byId(this.inLevels?['menuAcademy','menuRange','menuCampaign'][Math.min(this.progress.cleared,2)]:'menuLevels').click()}
+      if(e.code==='Enter'){e.preventDefault();byId(this.inLevels?sectors[Math.min(this.progress.cleared,STAGES.length-1)][0]:'menuLevels').click()}
       else if(e.code==='KeyH')this.dialog('manual')
       else if(e.code==='KeyM')this.togglePref('sound')
       else if(e.code==='Escape'&&this.inLevels)this.command('levelsBack')
@@ -879,7 +907,7 @@ export class Application {
     }
     const action={Space:'pause',Enter:'startWave',NumpadEnter:'startWave',KeyT:'speed',KeyV:'paths',KeyY:'topView',KeyG:'pauseGrid',KeyM:'sound',KeyF:'home',KeyH:'help',KeyU:'upgrade',KeyJ:'dockToggle',KeyC:'cinema',KeyP:'pipeLayer',KeyR:this.underground?'pipeBend':'pitch',KeyB:'overview',KeyX:this.underground?'pipeRemove':null}[k]
     if(action){e.preventDefault();this.command(action)}
-    else if(/^(Digit|Numpad)[0-9]$|^Key[KL]$/.test(k))this.setTool(Object.keys(toolKeys).find(type=>toolKeys[type]===k.at(-1)))
+    else if(/^(Digit|Numpad)[0-9]$|^Key[KLN]$/.test(k))this.setTool(Object.keys(toolKeys).find(type=>toolKeys[type]===k.at(-1)))
     else if(k==='KeyX')this.setTool('sell')
     else if(k==='KeyZ')this.setTool('pulse')
     else if(['Equal','NumpadAdd','Minus','NumpadSubtract'].includes(k)){
@@ -920,12 +948,14 @@ export class Application {
     window.addEventListener('pointerdown',e=>{
       this.sound.unlock()
       this.boardPointer=e.target===c
+      if(!this.sortie)this.blockTip=false
     },{capture:true})
     window.addEventListener('keydown',e=>{this.sound.unlock();this.keyDown(e)})
     window.addEventListener('keyup',e=>this.keys.delete(e.code))
     window.addEventListener('blur',()=>this.keys.clear())
     window.addEventListener('resize',()=>{
       this.world.resize();h.resize()
+      if(this.sortie?.launched){this.sortie.resize();return}
       if(this.inMenu)frameTitle(this.world)
       else if(this.game.teaching&&!this.cameraAdjusted&&!this.underground&&!this.pipeCamera.transition)this.world.passView(h.scale)
       h.update(true)
@@ -949,8 +979,14 @@ export class Application {
       const node=e.target,key=node.dataset.setting
       if(key)this.togglePref(key,node.type==='checkbox'?node.checked:node.type==='range'?Number(node.value):node.value)
     })
+    root.addEventListener('pointermove',e=>{
+      if(!this.blockTip)return
+      this.blockTip=false
+      const btn=e.target.closest('button')
+      if(btn&&e.pointerType!=='touch')h.showTip(btn)
+    })
     root.addEventListener('pointerover',e=>{
-      if(e.pointerType==='touch')return
+      if(e.pointerType==='touch'||this.blockTip)return
       const b=e.target.closest('button')
       if(b&&b!==h.tooltip)h.showTip(b)
     })
@@ -978,7 +1014,9 @@ export class Application {
   frame(now) {
     const dt=clamp((now-this.last)*.001,0,.32)
     this.last=now
-    if(!document.hidden&&!this.contextLost&&this.inMenu){
+    if(this.sortie){
+      if(!document.hidden&&!this.contextLost)this.sortie.frame(dt)
+    }else if(!document.hidden&&!this.contextLost&&this.inMenu){
       if(!this.menuFrame||now-this.menuFrame>=(this.world.software?65:30)){
         const delta=Math.min(.08,(now-(this.menuFrame||now))/1000)
         this.menuFrame=now

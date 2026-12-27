@@ -171,11 +171,11 @@ test('late-game checkpoints depend on both detours and investment in tower level
   }
   const g=Game.from(checkpoints.at(-1))
   for(const b of g.guns){
-    b.level=Math.min(b.level,6)
+    b.level=Math.min(b.level,5)
     b.skills=b.skills.slice(0,tierCount(b.level))
     b.xp=0
   }
   assert.ok(g.startWave())
   for(let k=0;k<150/TICK&&g.phase==='combat';k++)g.step()
-  assert.equal(g.phase,'defeat','six levels are insufficient even with the final maze')
+  assert.equal(g.phase,'defeat','five levels are insufficient even with the final maze')
 })

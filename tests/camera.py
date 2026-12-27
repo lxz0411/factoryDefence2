@@ -1,6 +1,6 @@
 """UI verification for small full-store flags, overhead camera and fog bearings."""
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 import os
 from playwright.sync_api import sync_playwright,expect
 
@@ -13,7 +13,7 @@ def run(page):
     errors=[]
     page.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
-    cleared_profile(page)
+    cleared_profile(page,fixed=True)
     page.goto((ROOT/'.checks/playtest.html').as_uri())
     e=page.evaluate
     loc=page.locator
@@ -54,6 +54,7 @@ def run(page):
         return info
     page.locator('#menuLevels').click()
     click('#menuCampaign')
+    start_sortie(page)
     expect(loc('#arrival')).to_be_visible()
     for key,x,z in [('1',-4,3),('2',-3,3),('p',-4,3),(None,-3,3),(None,0,0)]:
         if key:press(key)
@@ -111,6 +112,8 @@ def run(page):
     expect(loc('#paths')).to_have_attribute('aria-pressed','false')
     press('v')
     expect(loc('#paths')).to_have_attribute('aria-pressed','true')
+    press('9')
+    cell(-6,0)
     press('9')
     cell(-7,0)
     wait('probe.game.known.size===1')

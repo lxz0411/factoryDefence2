@@ -205,7 +205,7 @@ test('a live v7 finale preserves the surviving queen’s real entrance even if t
   assert.equal(mapped.plan.list.slice(mapped.spawned).filter(e=>e.type==='boss').length,0)
   assert.equal(Game.from(mapped.save()).enemies[0].gate,boss.gate)
 })
-test('new maps keep the tutorial chest, seven tiles of separation and all previous deposits and loot',()=>{
+test('new maps keep spaced caches and all outlying deposits',()=>{
   for(let seed=1;seed<=350;seed++){
     const map=terrainFor(seed),old=terrainFor(seed,{legacy:true})
     const chests=map.flatMap((v,i)=>v==='cache'?[i]:[])
@@ -215,7 +215,7 @@ test('new maps keep the tutorial chest, seven tiles of separation and all previo
       assert.ok(dist2(t,HOME)>7.5**2)
       for(const other of chests.slice(k+1))assert.ok(dist2(t,other)>=49,'seed '+seed)
     }
-    for(const [i,v] of old.entries())if(v&&v!=='cache')assert.equal(map[i],v)
+    for(const [i,v] of old.entries())if(v&&v!=='cache'&&dist2(i,HOME)>6.5**2)assert.equal(map[i],v)
   }
 })
 test('a v7 campaign preserves spent matrices, occupied cells and specialist choices on the shorter ladder',()=>{

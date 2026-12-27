@@ -5,12 +5,13 @@ import {random} from './game/data.js'
 const palettes=[
   ['#071728','#19567e','#9cefff','#e3fbff','#52f3ff','#0a2033','#6db4cd'],
   ['#0c092a','#4b377c','#e7b0ff','#fff8ff','#9bdeff','#16152f','#a990dd'],
-  ['#110f21','#853d37','#ffb252','#fff0b2','#77edff','#211d29','#be6b4e']
+  ['#110f21','#853d37','#ffb252','#fff0b2','#77edff','#211d29','#be6b4e'],
+  ['#332344','#df6840','#ffd06b','#fff8c2','#75feeb','#411f27','#f89740']
 ]
 export function landscape(id){
   const rand=random(1706+3721*id)
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
-  const wide=id===2,w=canvas.width=wide?2400:1200,h=canvas.height=540
+  const wide=id===2,w=canvas.width=1200,h=canvas.height=540
   const [night,sky,horizon,sun,lamp,rock,glint]=palettes[id]
   const rect=(x,y,a,b,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,a,b)}
   const path=(pts,c,stroke=0)=>{
@@ -30,7 +31,7 @@ export function landscape(id){
     rect(x-r,y-r,2*r,2*r,g)
   }
   rect(0,0,w,h,gradient(0,h*.77,night,sky,horizon))
-  const x=w*(wide?.62:id?.68:.735),y=id===1?166:184,R=wide?143:id===1?85:103
+  const x=w*(wide?.68:id===3?.73:id?.68:.735),y=id===1?166:184,R=wide?112:id===1?85:103
   for(let j=0;j<950;j++){
     const px=rand()*w,py=rand()*265,t=rand()
     rect(px,py,t*2,t*2,'#fff9')
@@ -49,7 +50,10 @@ export function landscape(id){
   ctx.restore()
   ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2)
   ctx.strokeStyle=sun+'aa';ctx.lineWidth=2;ctx.stroke()
-  if(id!==1){
+  if(id===3){
+    glow(x,y,R*1.4,'#ff9424')
+    ctx.fillStyle='#fff7bd';ctx.beginPath();ctx.arc(x,y,R*.78,0,Math.PI*2);ctx.fill()
+  }else if(id!==1){
     ctx.save();ctx.translate(x,y);ctx.rotate(-.28)
     for(let i=0;i<7;i++){
       ctx.beginPath();ctx.ellipse(0,0,R*(2.68+i*.09),R*(.225+i*.011),0,-.15,Math.PI+.18)
@@ -85,6 +89,44 @@ export function landscape(id){
       const depth=rand()*(layer===0?40:108)
       path([a,b,[b[0]-depth*.3*s,b[1]+depth]],layer===0?sun+'31':glint+'4f')
     }
+  }
+  if(id===3){
+    // Eroded mesas cut the horizon. Alternating slips and crests pick up the sun.
+    const dune=(level,offset,shade,crest)=>{
+      const pts=[]
+      for(let p=0;p<=w;p+=4)pts.push([p,level+Math.sin(p*.009+offset)*22+Math.sin(p*.017+offset*.6)*9])
+      path([...pts,[w,h],[0,h]],shade)
+      path(pts,crest,2)
+    }
+    for(let i=0;i<19;i++){
+      const px=rand()*w,r=rand()*75+9,top=242+rand()*64
+      path([[px-r*2,355],[px-r,top+23],[px-r*.72,top],[px+r*.6,top-5],[px+r,top+45],[px+r*1.4,348]],glint)
+    }
+    dune(323,1,'#e17b3f',sun)
+    for(const [px,top,r] of [[493,216,57],[548,123,24],[1021,226,67],[1117,147,51],[1179,99,23]]){
+      path([[px-r*2,416],[px-r,top+94],[px-r*.7,top],[px+r*.6,top-6],[px+r,top+16],[px+r*1.1,top+97],[px+r*2.7,424]],'#78302c')
+      const s=px<valley?1:-1
+      path([[px,top],[px+r*.6*s,top],[px+r*.9*s,top+29],[px+r*1.27*s,top+141]],'#bc512d')
+      for(let k=0;k<8;k++)rect(px-r*.72,top+13+k*k*3,1.52*r,2,'#37152244')
+    }
+    dune(373,3,gradient(354,h,'#ffb24c','#96302e'),sun)
+    dune(411,6,gradient(371,h,'#a44524','#481c32'),glint)
+    for(const [px,y,r] of [[694,388,1],[729,397,.7],[975,400,.54]]){
+      ctx.save();ctx.translate(px,y);ctx.scale(r,r)
+      path([[-5,4],[2,-51],[-2,-88],[4,-88],[11,-39],[6,5]],rock)
+      for(let j=0;j<10;j++){
+        const angle=j*.63,dx=Math.cos(angle)*54,dy=Math.sin(angle)*30
+        path([[0,-87],[dx*.35,-101+dy*.52],[dx*.71,-101+dy*.8],[dx,-83+dy],[dx*.54,-94+dy*.8]],rock)
+      }
+      ctx.restore()
+    }
+    dune(459,2,'#381c2b',sky)
+    for(let i=0;i<280;i++){
+      const px=rand()*w,py=rand()*170+262
+      path([[px-20,py+3],[px+rand()*60,py]],'#ffdf972b',1)
+    }
+    rect(0,380,w,160,gradient(380,h,'#270f2000','#07121edd'))
+    return canvas.toDataURL('image/jpeg',.94)
   }
   ridge(323,0,glint,115)
   ridge(367,1,sky,146)

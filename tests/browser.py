@@ -2,7 +2,7 @@
 import argparse
 import os
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +17,7 @@ def release_smoke(page, release, captures):
     page.on('pageerror', lambda e: errors.append(str(e) + (e.stack or '')))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.on('request', lambda r: outgoing.append(r.url) if r.url.startswith(('http:', 'https:')) else None)
-    cleared_profile(page)
+    cleared_profile(page,fixed=True)
     page.goto(release.resolve().as_uri())
     page.wait_for_selector('#menuLevels')
     assert page.evaluate('typeof window.probe') == 'undefined'
@@ -43,6 +43,7 @@ def release_smoke(page, release, captures):
     shot('title')
     click('menuLevels')
     click('menuCampaign')
+    start_sortie(page)
     expect(page.locator('#mission')).to_be_hidden()
     expect(page.locator('#focusTarget')).to_be_hidden()
     expect(page.locator('#arrival')).to_be_visible()
@@ -55,7 +56,7 @@ def release_smoke(page, release, captures):
     page.wait_for_function("()=>document.querySelector('#tools').getBoundingClientRect().top>=innerHeight-.5")
     page.keyboard.press('j')
     expect(page.locator('#dockToggle')).to_have_attribute('aria-expanded','true')
-    # Stable positions of a new basin with the default 1440 x 900 camera.
+    # Stable positions of an archived basin with the default 1440 x 900 camera.
     click('card-mine')
     tile(1096,499)
     click('card-foundry')
@@ -143,6 +144,8 @@ def release_smoke(page, release, captures):
     page.wait_for_timeout(520)
     assert frozen==page.locator('#arrival').inner_text()
     expect(page.locator('#activeTool')).to_be_visible()
+    tile(356, 275)
+    page.keyboard.press('9')
     tile(295, 245)
     wait('发现西部虫巢', '#notifications')
     assert frozen==page.locator('#arrival').inner_text()
@@ -152,6 +155,7 @@ def release_smoke(page, release, captures):
     click('menuLevels')
     wait('继续战役','#menuCampaign')
     click('menuCampaign')
+    start_sortie(page)
     expect(page.locator('#mission')).to_be_hidden()
     wait('02', '#wave')
     click('reactorTag')
@@ -166,7 +170,7 @@ def release_smoke(page, release, captures):
     expect(page.locator('.guide')).not_to_contain_text('霜环脉冲')
     expect(page.locator('.guide')).not_to_contain_text('暂停扫描')
     page.locator('[data-manual="3"]').last.click()
-    expect(page.locator('.guideItem img')).to_have_count(6)
+    expect(page.locator('.guideItem img')).to_have_count(8)
     page.wait_for_function("()=>[...document.querySelectorAll('.guideItem img')].every(img=>img.src.startsWith('data:image/') && img.naturalWidth>=200)")
     page.locator('[data-manual="0"]').last.click()
     click('practice')

@@ -1,4 +1,4 @@
-import {X,Z,R,SIZE,NESTS,ORES,HOME,clamp} from './game/data.js'
+import {X,Z,R,SIZE,NESTS,ORES,HOME,clamp,isBoss,isElite} from './game/data.js'
 
 const tau=Math.PI*2
 const frames=new WeakMap()
@@ -60,12 +60,13 @@ function paintMap(canvas,routes,g){
     line(-97,v,97,v,'#57829633',.68)
   }
   c.strokeStyle='#4b778b80';c.lineWidth=.75;c.setLineDash([3,4])
-  c.strokeRect(-SIZE*STEP/2,-SIZE*STEP/2,SIZE*STEP,SIZE*STEP)
+  const size=g.desert?g.radius*2+1:SIZE
+  c.strokeRect(-size*STEP/2,-size*STEP/2,size*STEP,size*STEP)
   c.setLineDash([])
   for(let i=0;i<g.seen.length;i++){
     if(!g.seen[i])continue
     const x=X(i)*STEP,z=Z(i)*STEP,d=g.terrain[i]
-    c.fillStyle=d==='pool'?'#237c7f':d==='ridge'||d==='ruins'?'#25404f':'#3e6676'
+    c.fillStyle=d==='pool'?'#237c7f':d==='ridge'||d==='ruins'?(g.desert?'#674737':'#25404f'):(g.desert?'#98704d':'#3e6676')
     c.fillRect(x-STEP/2,z-STEP/2,STEP+.44,STEP+.44)
     if(ORES[d]||d==='cache') {
       const col=ORES[d]?.color||'#85ffc1'
@@ -128,8 +129,8 @@ export function radar(canvas,w,g,plate,showPaths=true){
     const queens=[]
     for(const e of g.enemies){
       if(!g.visible(e))continue
-      if(e.type==='boss'){boss=e;continue}
-      if(e.type==='queen'){queens.push(e);continue}
+      if(isBoss(e.type)){boss=e;continue}
+      if(isElite(e.type)){queens.push(e);continue}
       const x=e.x*STEP,y=e.z*STEP
       c.moveTo(x+2,y);c.arc(x,y,2,0,tau)
     }

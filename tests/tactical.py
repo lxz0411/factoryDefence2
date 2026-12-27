@@ -2,7 +2,7 @@
 from pathlib import Path
 import os
 from playwright.sync_api import sync_playwright, expect
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 
 ROOT=Path(__file__).resolve().parents[1]
 if os.name=='nt':
@@ -13,7 +13,7 @@ def run(t):
     t.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     t.on('console',lambda m:errors.append(m.text[:400]) if m.type=='error' else None)
     t.set_default_timeout(35000)
-    cleared_profile(t)
+    cleared_profile(t,fixed=True)
     t.goto((ROOT/'.checks/playtest.html').as_uri())
     loc=t.locator
     key=t.keyboard.press
@@ -46,7 +46,7 @@ def run(t):
     wait('probe.inMenu')
     badges()
     click('menuAtlas')
-    expect(loc('.atlasEntry')).to_have_count(6)
+    expect(loc('.atlasEntry')).to_have_count(8)
     expect(loc('.guide')).to_contain_text('银盾')
     shot('atlas')
     for w,h in [(320,568),(844,390),(1440,900)]:
@@ -54,7 +54,7 @@ def run(t):
         wait('probe.world.width==='+str(w))
         t.wait_for_timeout(130)
         assert loc('.guide').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-        expect(loc('.atlasRanks .resistance')).to_have_count(12)
+        expect(loc('.atlasRanks .resistance')).to_have_count(16)
         expect(loc('.guide')).not_to_contain_text('抗性值')
         expect(loc('.guide')).not_to_contain_text('减伤')
         if w==320:shot('atlas-mobile')
@@ -66,6 +66,7 @@ def run(t):
     expect(loc('#levels')).to_be_hidden()
     key('Enter')
     key('Enter')
+    start_sortie(t)
     wait('!probe.inMenu')
     key('Space')
     wait('probe.paused')
@@ -122,7 +123,7 @@ def run(t):
     key('Escape')
     wait('probe.game.buildings.has(604)')
     key('l')
-    cell(5,-5)
+    cell(-6,2)
     wait('probe.game.cleared.length===2')
     cell(-5,-4,.35)
     expect(loc('#placeCharge')).to_be_visible()
@@ -130,7 +131,7 @@ def run(t):
     wait('probe.game.cleared.length===3')
     assert stock()==140
     key('9')
-    cell(-7,0)
+    cell(-6,0)
     key('-')
     key('Space')
     wait('!probe.paused')
@@ -153,6 +154,7 @@ def run(t):
     t.reload()
     click('menuLevels')
     click('menuCampaign')
+    start_sortie(t)
     wait('probe.game.cleared.length===3 && probe.game.buildings.has(604)')
     expect(loc('#cap-power')).to_have_text('260')
     expect(loc('#amount-matrix')).to_have_text('1')

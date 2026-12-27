@@ -5,7 +5,7 @@ import {TICK,idOf as at,HOME,TYPES,levelCost,productionFactor,maxLevelFor,expand
 import {pipePath,storage} from '../src/game/pipes.js'
 import {buildingDetail} from '../src/layout.js'
 import {upgradeTime} from '../src/game/skills.js'
-import {isolated,onboard,gold,furnace} from './start.mjs'
+import {isolated,onboard,gold,furnace,fixedBasin} from './start.mjs'
 
 const step=(g,s)=>{for(let i=0;i<Math.round(s/TICK);i++)g.step()}
 function add(g,i,t){
@@ -64,7 +64,7 @@ for(const [type,machine,source] of [['power',at(3,2),at(4,1)],['ammo',at(-3,3),a
 }
 test('a miner under construction contributes no short-line bonus or new ore, and keeps its manual stop',()=>{
   const g=isolated()
-  add(g,at(-7,0),'beacon')
+  add(g,at(-6,0),'beacon')
   const m=add(g,at(-9,-2),'mine'),f=add(g,at(-9,-3),'power')
   join(g,m.i,f.i,HOME)
   step(g,m.cycle/2)
@@ -122,26 +122,27 @@ test('upgrading one branch diverts shipments to its working neighbor',()=>{
   assert.ok(b.loaded)
   assert.ok(g.supply().ammo.capacity>15)
 })
-test('beacons retain coverage during work, reveal tiles on completion and protect dependent buildings',()=>{
-  const g=onboard(),a=add(g,at(-7,0),'beacon'),target=at(-12,0)
+test('beacons retain fixed coverage, follow core hull growth and protect dependent buildings',()=>{
+  const g=onboard(),a=add(g,at(-6,0),'beacon'),target=at(-12,0)
   add(g,at(-9,-2),'mine')
   assert.ok(g.seen[target])
   assert.equal(g.seen[at(-14,0)],0)
-  const duration=begin(g,a)
-  step(g,duration-TICK)
-  assert.ok(g.seen[target])
-  assert.equal(g.seen[at(-14,0)],0)
+  assert.ok(g.upgrade(a.i))
+  assert.ok(g.collect(at(-7,-4)))
+  assert.equal(g.upgrade(HOME),null)
+  assert.equal(a.maxHp,200)
+  assert.equal(rangeOf(a),6.5)
   const h=Game.from(g.save())
   h.step()
-  assert.equal(h.seen[at(-14,0)],1)
+  assert.equal(h.seen[at(-14,0)],0)
   assert.equal(h.seen[at(-15,0)],0)
   assert.ok(h.seen[target])
   assert.match(h.sell(a.i),/视野/)
-  assert.equal(h.buildings.get(a.i).level,2)
+  assert.equal(h.buildings.get(a.i).level,1)
   assert.ok(h.buildings.has(at(-9,-2)))
 })
 test('unfinished legacy beacon upgrades are refunded only once on migration',()=>{
-  const g=onboard(),a=add(g,at(-7,0),'beacon')
+  const g=onboard(),a=add(g,at(-6,0),'beacon')
   const cost=levelCost(a)
   a.spent+=cost
   a.upgrade={remaining:1,duration:3}
@@ -154,12 +155,11 @@ test('unfinished legacy beacon upgrades are refunded only once on migration',()=
   assert.equal(Game.from(h.save()).stock.metal,h.stock.metal)
 })
 
-test('every permanent non-weapon facility follows the core cap, including saved work at level four',()=>{
-  for(const type of ['mine','ammo','foundry','power','depot','wall','beacon']){
-    const g=new Game(),i=type==='mine'?at(-4,3):type==='beacon'?at(-7,0):at(-2,0)
+test('every production facility follows the core cap, including saved work at level four',()=>{
+  for(const type of ['mine','ammo','foundry','power']){
+    const g=fixedBasin(),i=type==='mine'?at(-4,3):at(-2,0)
     const b=add(g,i,type)
-    if(type!=='beacon')add(g,at(-7,0),'beacon')
-    if(type==='depot')assert.equal(g.setCargo(i,'metal'),null)
+    add(g,at(-6,0),'beacon')
     for(let level=1;level<=2;level++){
       assert.equal(begin(g,b),3*level)
       step(g,3*level)
@@ -184,42 +184,41 @@ test('every permanent non-weapon facility follows the core cap, including saved 
     assert.equal(copy.maxHp,130)
     assert.match(h.upgrade(i),/升级核心/)
     assert.match(buildingDetail(h,copy).head,/LV\. 4 \/ 4/)
-    if(type==='beacon')assert.equal(rangeOf(copy),8)
-    if(type==='depot')assert.equal(h.cap.metal,expandCapacity(450+4*120,2))
-    if(TYPES[type].group===0){
-      const base=type==='mine'?.8:2
-      assert.ok(Math.abs(copy.cycle-base/3.58/1.01)<1e-9)
-    }
+    const base=type==='mine'?.8:2
+    assert.ok(Math.abs(copy.cycle-base/3.58/1.01)<1e-9)
   }
   assert.equal(maxLevelFor({type:'gun'},1),10)
   assert.equal(maxLevelFor({type:'gun'},12),10)
   assert.equal(maxLevelFor({type:'charge'},12),1)
 })
 
-test('upgraded ore depots retain goods during work and apply their full level on reassignment',()=>{
-  const g=new Game()
+test('legacy depots retain their bins after upgrades are retired, including reassignment',()=>{
+  const g=fixedBasin()
   const m=add(g,at(-4,3),'mine'),f=add(g,at(-3,3),'ammo'),d=add(g,at(-2,0),'depot')
   join(g,m.i,f.i)
   assert.equal(g.setCargo(d.i,'iron'),null)
   for(let k=0;k<60/TICK;k++)g.factory(TICK)
   assert.equal(f.buffer,120)
-  begin(g,d)
+  assert.ok(g.upgrade(d.i))
   assert.equal(g.cap.iron,120)
   assert.equal(storage(f),120)
-  step(g,3)
-  assert.equal(g.cap.iron,200)
-  assert.equal(storage(f),200)
-  assert.equal(f.buffer,120)
-  assert.equal(g.setCargo(d.i,'ammo'),null)
-  assert.equal(g.stock.iron,40)
-  assert.equal(g.cap.ammo,120+2*120)
-  assert.equal(g.drain().filter(e=>e.kind==='cargo').at(-1).amount,240)
-  assert.equal(Game.from(g.save()).cap.ammo,360)
+  const save=g.save()
+  save.version=10
+  save.buildings.find(b=>b.i===d.i).level=2
+  const h=Game.from(save)
+  assert.equal(h.cap.iron,200)
+  assert.equal(storage(h.buildings.get(f.i)),200)
+  assert.equal(h.buildings.get(f.i).buffer,120)
+  assert.equal(h.setCargo(d.i,'ammo'),null)
+  assert.equal(h.stock.iron,40)
+  assert.equal(h.cap.ammo,120+2*120)
+  assert.equal(h.drain().filter(e=>e.kind==='cargo').at(-1).amount,240)
+  assert.equal(Game.from(h.save()).cap.ammo,360)
 })
 
 test('high-level mines keep their efficiency beyond one shipment per tick without oversubscribing a bin',()=>{
   assert.deepEqual([1,2,3,4,5].map(productionFactor),[1,1.72,2.65,3.58,4.51])
-  const g=new Game(2393),ore=at(-4,3),factory=at(-3,3)
+  const g=fixedBasin(2393),ore=at(-4,3),factory=at(-3,3)
   add(g,ore,'mine')
   add(g,factory,'ammo')
   join(g,ore,factory)
@@ -241,7 +240,7 @@ test('high-level mines keep their efficiency beyond one shipment per tick withou
 })
 
 test('a damaged facility save cannot exceed the core cap or finish a queued extra level',()=>{
-  const g=new Game(),i=at(-2,0)
+  const g=fixedBasin(),i=at(-2,0)
   add(g,i,'ammo')
   const s=g.save()
   Object.assign(s.buildings[0],{level:100000,hp:99999,upgrade:{duration:9,remaining:1}})

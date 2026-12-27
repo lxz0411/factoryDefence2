@@ -1,8 +1,8 @@
 import {fillTitle} from './title.js'
 import {LESSON_NAMES} from './game/academy.js'
-import {contactBadge,enemyCard} from './foes.js'
+import {contactBadge,enemyCard,armorLine} from './foes.js'
 import {guideCue,moveFocus} from './guide.js'
-import {Signals} from './signals.js'
+import {Signals,badgeHeight} from './signals.js'
 import {layout,toolTip,buildingDetail,statusText,panelHeader,coreDetails,inventory,waveInfo,row,posStr,metal,strikePrice} from './layout.js'
 import {manual,settingsScreen,resultScreen,newScreen} from './dialog.js'
 import {radar} from './radar.js'
@@ -11,7 +11,7 @@ import {objective} from './game/sim.js'
 import {choicesFor} from './game/skills.js'
 import {processor} from './game/pipes.js'
 import {FIRST_PREP,PREP,earlyReward,CLEARABLE,DEPOT_SPACE,expandCapacity} from './game/data.js'
-import {STOCK,ORES,TERRAIN,TYPES,ORDER,BUGS,CORE,HOME,NESTS,TARGET_WAVE,MAX_HP,WEAPONS,X,Z,digits,clamp,CHAIN_TIME} from './game/data.js'
+import {STOCK,ORES,TYPES,ORDER,BUGS,CORE,HOME,isBoss,isElite,TARGET_WAVE,MAX_HP,WEAPONS,X,Z,digits,clamp,CHAIN_TIME} from './game/data.js'
 
 export const byId=id=>document.getElementById(id)
 const txt=(id,v)=>{const n=byId(id),s=String(v);if(n.textContent!==s)n.textContent=s}
@@ -30,6 +30,7 @@ export class HUD{
     this.marks=[]
     this.signals=new Signals(byId('worldNotes'))
     this.bars=[]
+    this.hulls=[]
     this.firstSeen=new WeakMap()
     this.previous={}
     this.tooltip=null
@@ -60,6 +61,40 @@ export class HUD{
     this.root.classList.toggle('slimPass',this.width<770&&this.height<1120)
     this.root.classList.toggle('tiny',this.height<620)
     this.dismissTip()
+  }
+  get pinTop(){return this.width<770?158:99}
+  // Fit the initial survey once, before handing over camera control. In
+  // particular, a randomly placed titanium vein can land behind the dock.
+  frameStart(){
+    const {world:w,game:g}=this.app
+    if(g.teaching)return w.passView(this.scale)
+    w.center()
+    if(g.classic||g.wave||g.buildings.size)return
+    const deposits=[]
+    for(let i=0;i<g.terrain.length;i++){
+      if(g.seen[i]&&ORES[g.terrain[i]])deposits.push(w.project(X(i),0,Z(i)))
+    }
+    const rect=id=>byId(id).getBoundingClientRect()
+    const threat=rect('threat')
+    const ceiling=this.app.prefs.labels?this.pinTop*this.scale:rect('top').bottom
+    const lower=['tools','dockToggle','utilities','radarShell'].map(rect)
+    const cx=w.width/2,cy=w.height/2
+    for(let j=0;j<=20;j++){
+      const zoom=1-.02*j,s=w.scale*zoom,margin=.51*s
+      let low=-.23*cy,high=.23*cy
+      for(const p of deposits){
+        const x=cx+(p.x-cx)*zoom,y=cy+(p.y-cy)*zoom
+        const overlaps=box=>box.width>0&&x+margin>box.left&&x-margin<box.right
+        const top=overlaps(threat)?threat.bottom:ceiling
+        low=Math.max(low,top+s*.91+13*this.scale-y)
+        for(const box of lower)if(overlaps(box))high=Math.min(high,box.top-margin-y)
+      }
+      if(low>high)continue
+      w.zoom=zoom
+      w.cameraUpdate()
+      w.pan(0,-clamp(0,low,high))
+      break
+    }
   }
   update(force=false){
     const a=this.app,g=a.game,w=a.world,s=a.prefs
@@ -119,7 +154,7 @@ export class HUD{
       flag('orbital','lowAmmo',g.stock.ammo<WEAPONS.pulse.ammo)
       flag('orbital','lowPower',g.stock.power<WEAPONS.pulse.power)
       byId('paths').setAttribute('aria-pressed',s.paths)
-      html('strikeInfo',g.strikeCD>0&&g.phase==='combat'?'冷却 '+Math.ceil(g.strikeCD)+' 秒':strikePrice)
+      html('strikeInfo',g.strikeCD>0?'冷却 '+Math.ceil(g.strikeCD)+' 秒':strikePrice)
       this.stocks(g)
       this.wave(g)
       const tutorial=g.teaching
@@ -161,8 +196,11 @@ export class HUD{
       }
       html('foldArrow',tutorial?'':icon(s.folded?'down':'up'))
       hide('objective',!tutorial&&s.folded)
+      html('sector',icon('locator')+' '+({academy:'北境隘口',range:'双脊峡谷',campaign:'灰烬盆地',dunes:'赤砂荒原'}[g.mode])+' <em>'+(g.desert?'08':'07')+'</em>')
+      this.root.querySelector('.group-1').hidden=!g.loadout.towers.length
       for(const key of ORDER){
         const id='card-'+key
+        hide(id,!g.equipped(key))
         flag(id,'locked',tutorial&&goal.tool!==key)
         flag(id,'expensive',TYPES[key].cost>g.stock.metal)
         flag(id,'active',a.tool===key)
@@ -253,12 +291,21 @@ export class HUD{
     byId('coreAccess').dataset.hint=ready?'核心可升级 · 点击查看':'矩阵核心 · 点击管理核心基地'
   }
   wave(g){
-    const boss=g.phase==='combat'&&g.plan.mix.boss&&g.enemies.find(e=>e.type==='boss'&&e.hp>0)
+    const boss=g.phase==='combat'&&(g.plan.mix.boss||g.plan.mix.devourer)&&g.enemies.find(e=>isBoss(e.type)&&e.hp>0)
     const bar=byId('bossBar')
     if(boss){
       const hp=Math.ceil(boss.hp),ratio=healthFraction(boss)
-      const gate=NESTS.find(n=>n.i===boss.gate)
-      txt('bossBearing',(gate?gate.dir+'侧':'')+(g.visible(boss)?'':' · 雾区'))
+      if(bar.dataset.boss!==boss.type){
+        const def=BUGS[boss.type]
+        bar.dataset.boss=boss.type
+        bar.setAttribute('aria-label',def.name+'生命')
+        bar.querySelector('img').src=this.app.world.thumbnails[boss.type]
+        bar.querySelector('strong').textContent=def.name
+        html('bossResist',armorLine(def))
+      }
+      const gate=g.nests.find(n=>n.i===boss.gate)
+      const target=g.buildings.get(boss.lock)
+      txt('bossBearing',target?'锁定'+TYPES[target.type].name+' · '+Math.ceil(boss.pulseIn)+'s':(gate?gate.dir+'侧':'')+(g.visible(boss)?'':' · 雾区'))
       txt('bossHealth',hp+' / '+boss.max)
       txt('bossPercent',Math.ceil(100*ratio)+'%')
       bar.setAttribute('aria-valuemax',boss.max)
@@ -283,7 +330,7 @@ export class HUD{
     byId('startWave').disabled=this.app.paused
     const direction=g.teaching?'北侧来袭':['','西侧来袭','西、北两侧','三面来袭','四面来袭'][plan.sources.length]
     const names=Object.keys(plan.mix)
-    const who=names.length===1?BUGS[names[0]].name:plan.mix.boss?'终局虫潮':plan.mix.queen?'巢母波次':'混合虫群'
+    const who=names.length===1?BUGS[names[0]].name:plan.mix.devourer?'沙暴虫潮':plan.mix.boss?'终局虫潮':plan.mix.worm?'沙虫波次':plan.mix.queen?'巢母波次':'混合虫群'
     html('foe','<span>'+icon('compass')+direction+'</span><span>'+who+' <b>× '+plan.count+'</b></span>')
     flag('threat','combat',combat)
     hide('waveActions',combat)
@@ -304,7 +351,7 @@ export class HUD{
     const guidance=wall?('预铺 '+wall.length+' 格　·　'+a.preview.price+' 合金'+(a.preview.detour?'　·　绕行 +'+a.preview.detour+' 格':'')+(a.preview.skipped.length?'　·　跳过 '+a.preview.skipped.length+' 格':'')):short?'点击取消':({
       mine:'点击矿脉部署',ammo:'接通赤铜矿机 · 3 段内加速',power:'接通晶矿机 · 3 段内加速',foundry:'接通钛金矿机 · 3 段内加速',
       sell:'点击回收 · 拖动可连续拆墙',pulse:a.paused?'恢复战斗后可发射':'选择目标区域',wall:'左键拖动布墙 · Shift + 左键平移',
-      beacon:'在已照亮的边缘接力探索',depot:'建成后选择一种物资扩容',charge:'选一格岩石、残骸或腐蚀池'
+      beacon:'在已照亮的边缘接力探索',depot:'建成后选择一种物资扩容',charge:'选一格岩石、水域或废墟',repair:'可架在防护墙上 · 半径 4.5 格'
     })[t]||'点击部署 · 按住 Shift 连续建造'
     html('activeTool','<b>'+name+'</b> '+guidance+icon('close'))
   }
@@ -317,7 +364,7 @@ export class HUD{
     else if(i===HOME)parts=coreDetails(g,a.world.thumbnails)
     else if(i!=null){
       const b=g.buildings.get(i)
-      const type=g.terrain[i],ore=ORES[type],terrain=TERRAIN[type]
+      const type=g.terrain[i],ore=ORES[type],terrain=g.terrainInfo[type]
       if(b)parts=buildingDetail(g,b,a.world.thumbnails)
       else if(ore){
         s=panelHeader(ore.name,'factory')+'<div class="body">'+row('矿脉坐标',posStr(i))+row('基础产出',ore.amount+' '+STOCK[ore.product].name+' / '+ore.cycle+' 秒')+'<p>'+ore.use+'。矿藏可持续开采。</p><button class="lightButton" id="placeMine">'+icon('plus')+' 建造采矿机 '+metal(TYPES.mine.cost)+'</button></div>'
@@ -328,7 +375,7 @@ export class HUD{
           const n=g.nests.find(v=>v.i===i)
           s+=row('激活波次','第 '+n.start+' 波')+row('进攻距离',g.field[i]+' 格')
         }
-        if(CLEARABLE.includes(type))s+='<button id="placeCharge" class="lightButton">'+icon('target')+' 爆破清理 '+metal(TYPES.charge.cost)+'</button>'
+        if(g.equipped('charge')&&CLEARABLE.includes(type))s+='<button id="placeCharge" class="lightButton">'+icon('target')+' 爆破清理 '+metal(TYPES.charge.cost)+'</button>'
         s+='</div>'
       }
     }
@@ -373,7 +420,10 @@ export class HUD{
     }
     const core=byId('reactorTag')
     at(core,0,3.54,0,9+Math.max(0,1.84-3.54*w.up.y)*w.scale/this.scale,102)
-    if(g.teaching||w.zoom<.71||a.tool||this.cue?.target===HOME||a.selected===HOME||this.width<770||a.underground)core.hidden=true
+    // In short landscape windows the reactor plate can cover a starting
+    // vein. The reactor itself remains selectable before the first wave.
+    const shortStart=!g.wave&&this.height<680
+    if(g.teaching||shortStart||w.zoom<.71||a.tool||this.cue?.target===HOME||a.selected===HOME||this.width<770||a.underground)core.hidden=true
     // Measure in HUD coordinates instead of forcing DOM layout during orbit.
     // Reserve the reactor bar first, then lift closely aligned resource tags.
     const occupied=core.hidden?[]:[{x:parseFloat(core.style.left),y:parseFloat(core.style.top),half:103,h:47}]
@@ -388,7 +438,7 @@ export class HUD{
       const px=clamp(point.x/this.scale,half+3,this.width-half-3)
       const base=point.y/this.scale-13-Math.max(0,.61-y*w.up.y)*w.scale/this.scale
       let py=base
-      const nav=this.width<770?158:99
+      const nav=this.pinTop
       for(let k=0;k<3;k++){
         const overlap=occupied.find(o=>Math.abs(o.x-px)<o.half+half+4&&py>o.y-o.h-3&&py-26<o.y+3)
         if(!overlap)break
@@ -414,19 +464,19 @@ export class HUD{
       el.hidden=false
     }
     for(const b of g.buildings.values()){
-      if(b.upgrade&&g.seen[b.i])pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
+      if(b.hp>0&&b.upgrade&&g.seen[b.i])pin(b.i,1.47,'升级 '+(Math.ceil(b.upgrade.remaining*10)/10).toFixed(1)+' s','#ffca6a')
     }
     if(a.underground){
       for(const b of g.plants){
-        if(g.teaching||!g.seen[b.i]||b.upgrade||this.cue?.target===b.i)continue
+        if(g.teaching||!g.seen[b.i]||(b.upgrade&&b.hp>0)||this.cue?.target===b.i)continue
         const active=b.i===a.pipeAnchor||b.i===a.hover
         if(!active&&w.zoom<.58)continue
         const mine=b.type==='mine'
         const title=mine?ORES[g.terrain[b.i]].name+'机':TYPES[b.type].name
         const ok=mine?b.linked:b.route.length&&b.fed
-        const st=b.off?'停机':ok?'已接通':mine?(b.route.length?'已供料':'待接厂'):!b.route.length?'待回传':'待供料'
+        const st=b.hp<=0?'已摧毁':b.off?'停机':ok?'已接通':mine?(b.route.length?'已供料':'待接厂'):!b.route.length?'待回传':'待供料'
         const name=title+(active?' · '+st:'')
-        pin(b.i,1.27,name,b.off?'#9cb7c9':ok||mine&&b.route.length?'#7dffbf':'#ffca80')
+        pin(b.i,1.27,name,b.hp<=0?'#ff725c':b.off?'#9cb7c9':ok||mine&&b.route.length?'#7dffbf':'#ffca80')
       }
       if(!g.teaching&&this.cue?.target!==HOME)pin(HOME,3.23,'核心基地','#83efff')
     }else if(w.zoom>.64){
@@ -440,12 +490,31 @@ export class HUD{
       }
     }
     for(let j=num;j<this.marks.length;j++)this.marks[j].hidden=true
+    let count=0
+    if(!a.underground)for(const b of g.buildings.values()){
+      if(!g.seen[b.i]||!w.onScreen(X(b.i),Z(b.i)))continue
+      const part=b.hp<b.maxHp?b:b.wall&&b.wall.hp<b.wall.maxHp?b.wall:null
+      if(!part)continue
+      let bar=this.hulls[count++]
+      if(!bar){
+        bar=document.createElement('div')
+        bar.className='hullHP'
+        bar.appendChild(document.createElement('i'))
+        byId('worldNotes').appendChild(bar)
+        this.hulls.push(bar)
+      }
+      at(bar,X(b.i),badgeHeight(b),Z(b.i),8)
+      const fraction=part.hp/part.maxHp
+      bar.firstChild.style.transform='scaleX('+fraction+')'
+      bar.firstChild.style.background=fraction<.3?'#ff735a':fraction<.6?'#ffcd58':'#64ffb5'
+    }
+    for(let j=count;j<this.hulls.length;j++)this.hulls[j].hidden=true
     let m=0
     for(const e of g.enemies){
       if(!g.visible(e)||!w.onScreen(e.x,e.z))continue
       // Show full bars on arrival. In large swarms, keep the field readable
       // by dropping undamaged ordinary units after their first visible second.
-      if(!g.teaching&&e.hp>=e.max&&e.type!=='queen'&&e.type!=='boss'){
+      if(!g.teaching&&e.hp>=e.max&&!isElite(e.type)&&!isBoss(e.type)){
         if(!this.firstSeen.has(e))this.firstSeen.set(e,g.time)
         if(g.time-this.firstSeen.get(e)>1)continue
       }
@@ -457,8 +526,8 @@ export class HUD{
         this.bars.push(bar)
       }
       m++
-      bar.className='mobHP'+(e.type==='queen'?' elite':e.type==='boss'?' boss':'')
-      at(bar,e.x,(e.type==='boss'?.79:.536)*BUGS[e.type].size,e.z,4)
+      bar.className='mobHP'+(isElite(e.type)?' elite':isBoss(e.type)?' boss':'')
+      at(bar,e.x,(isBoss(e.type)?.79:.536)*BUGS[e.type].size,e.z,4)
       // Bars are pooled across enemies and waves. Replace the fill on the
       // same frame as the position, without animating from the previous owner.
       bar.firstChild.style.width=100*healthFraction(e)+'%'
@@ -482,7 +551,7 @@ export class HUD{
         const b=g.buildings.get(i)
         if(b)text='拆除 '+TYPES[b.type].name+'　最多 +'+g.refund(b)+' 合金'
       }else if(t==='charge'){
-        text='清理'+TERRAIN[g.terrain[i]].name+'　−'+TYPES.charge.cost+' 合金'
+        text='清理'+g.terrainInfo[g.terrain[i]].name+'　−'+TYPES.charge.cost+' 合金'
         cls='good'
       }else if(t==='mine'&&ORES[g.terrain[i]]){
         const ore=ORES[g.terrain[i]]
@@ -495,11 +564,11 @@ export class HUD{
         const normal=['running','ready','cool','online'].includes(g.status(b))
         const action=b.cargo?STOCK[b.cargo].name+' +'+expandCapacity(DEPOT_SPACE[b.cargo],g.coreLevel):
           choicesFor(b).length?'选择特化':normal?'点击管理':statusText(g,b)
-        text=TYPES[b.type].name+(TYPES[b.type].maxLevel===1?'':'  Lv.'+b.level)+'　·　'+action
+        text=TYPES[b.type].name+(TYPES[b.type].group===2?'':'  Lv.'+b.level)+'　·　'+action
       }
       else if(ORES[g.terrain[i]])text=ORES[g.terrain[i]].name+'　·　点击开采'
       else if(g.terrain[i]==='cache')text='遗落补给箱　·　回收矩阵核心、合金和弹药'
-      else if(g.terrain[i])text=TERRAIN[g.terrain[i]].name
+      else if(g.terrain[i])text=g.terrainInfo[g.terrain[i]].name
       else if(CORE.includes(i))text='核心基地 Lv.'+g.coreLevel+'　·　升级与修复'
     }else if(!g.seen[i])text='战争迷雾'
     el.hidden=!text

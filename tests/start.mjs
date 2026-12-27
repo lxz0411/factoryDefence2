@@ -3,8 +3,11 @@ import {Game} from '../src/game/sim.js'
 import {idOf,HOME,TICK} from '../src/game/data.js'
 import {pipePath} from '../src/game/pipes.js'
 
+// Coordinate-specific logistics tests use the archived basin, shared with
+// the endgame drill. New expedition generation is exercised independently.
+export const fixedBasin=(seed=712)=>new Game(seed,'campaign',null,{classic:true})
 export const gold=idOf(5,-2),furnace=idOf(3,-2)
-export function onboard(g=new Game(),f=furnace) {
+export function onboard(g=fixedBasin(),f=furnace) {
   assert.equal(g.build(gold,'mine'),null)
   assert.equal(g.build(f,'foundry'),null)
   for(const path of [pipePath(gold,f),pipePath(f,HOME)])assert.equal(g.layPipe(path).error,null)

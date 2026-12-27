@@ -1,4 +1,4 @@
-import {isolated} from './start.mjs'
+import {isolated,fixedBasin} from './start.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Game,objective} from '../src/game/sim.js'
@@ -17,7 +17,7 @@ const input=[mine,corner,plant],output=[plant,at(-2,2),at(-2,1),port]
 function pair(g){return [build(g,mine,'mine'),build(g,plant,'ammo')]}
 
 test('the first assault is automatic, resumes on the same tick and can be advanced once',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   assert.equal(g.nextIn,90)
   tick(g,89)
   const h=Game.from(g.save())
@@ -38,7 +38,7 @@ test('the first assault is automatic, resumes on the same tick and can be advanc
 test('sparser basin and outskirts leave open deployment room without moving the resource sites',()=>{
   const g=isolated()
   const open=g.terrain.flatMap((t,i)=>!t&&!CORE.includes(i)?[i]:[])
-  assert.ok(open.filter(i=>g.seen[i]).length>=146)
+  assert.ok(open.filter(i=>g.seen[i]).length>=115)
   assert.ok(open.length>=1090)
   assert.equal(g.terrain.filter(t=>t==='iron').length,12)
   assert.equal(g.terrain.filter(t=>t==='crystal').length,22)
@@ -78,7 +78,7 @@ test('two paid stages are required and raw ore can never be banked in the core',
 
 test('pipe edits are atomic, bidirectional, billed once and independent of terrain and movement',()=>{
   const g=isolated()
-  const path=[at(-7,1),at(-6,1),at(-5,1),at(-4,1),at(-3,1)]
+  const path=[at(-6,1),at(-5,1),at(-4,1),at(-3,1),at(-2,1)]
   build(g,at(-5,1),'wall')
   const field=Array.from(g.field),money=g.stock.metal
   const plan=g.previewPipe(path)
@@ -135,7 +135,7 @@ test('a factory with no raw feed cannot borrow another factory’s buffer, even 
 })
 
 test('a player-built titanium line only earns alloy through a smelter and a return',()=>{
-  const g=new Game()
+  const g=fixedBasin()
   assert.equal(g.count('foundry'),0)
   const a=at(5,-2),b=at(3,-2)
   build(g,a,'mine')

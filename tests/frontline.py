@@ -1,6 +1,6 @@
 """Six waves of the offline release, using only normal game controls and its HUD."""
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 import math, os
 from playwright.sync_api import sync_playwright,expect
 
@@ -14,7 +14,7 @@ def run(t):
     t.on('pageerror',lambda e:errors.append(e.stack or str(e)))
     t.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
     t.set_default_timeout(80000)
-    cleared_profile(t)
+    cleared_profile(t,fixed=True)
     t.goto((ROOT/'index.html').as_uri())
     loc=t.locator
     key=t.keyboard.press
@@ -59,6 +59,7 @@ def run(t):
         if cost==100:shot('repair')
         click('dismiss')
     click('menuCampaign')
+    start_sortie(t)
     key('Space')
     key('t')
     key('t')

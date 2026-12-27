@@ -3,7 +3,7 @@ Run after npm run build:playtest. Gameplay is driven by pointer / keyboard only.
 """
 import os
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,7 +16,7 @@ def run(page):
     errors = []
     page.on('pageerror', lambda exc: errors.append(str(exc) + (exc.stack or '')))
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
-    cleared_profile(page)
+    cleared_profile(page,fixed=True)
     page.goto((ROOT / '.checks' / 'playtest.html').resolve().as_uri())
     page.wait_for_function('()=>!!window.probe')
     loc = page.locator
@@ -57,6 +57,7 @@ def run(page):
 
     page.locator('#menuLevels').click()
     loc('#menuAcademy').click()
+    start_sortie(page)
     expect(loc('#guideLocate')).to_have_count(0)
     expect(focus).to_have_attribute('data-target','card-gun')
     loc('#card-gun').click()
@@ -94,6 +95,7 @@ def run(page):
     loc('#guideSkip').click()
     page.locator('#menuLevels').click()
     loc('#menuCampaign').click()
+    start_sortie(page)
     expect(focus).to_be_hidden()
     expect(loc('#mission')).to_be_hidden()
     print('PASS camera-independent guide, touch-safe cutout, offscreen bearing without camera jumps',flush=True)
@@ -169,6 +171,7 @@ def run(page):
     saved=evaluate('()=>JSON.parse(localStorage.getItem("ashen-orbit:campaign-v5"))')
     page.locator('#menuLevels').click()
     loc('#menuAcademy').click()
+    start_sortie(page)
     expect(focus).to_have_attribute('data-target','card-mine')
     expect(loc('#dockToggle')).to_have_attribute('aria-expanded','true')
     loc('#card-mine').click()
@@ -177,6 +180,7 @@ def run(page):
     loc('#guideSkip').click()
     page.locator('#menuLevels').click()
     loc('#menuCampaign').click()
+    start_sortie(page)
     expect(loc('#dockToggle')).to_have_attribute('aria-expanded','false')
     assert evaluate('()=>!probe.game.teaching && probe.prefs.dockHidden && probe.game.buildings.get(613).level===2')
     print('PASS separate tutorial restores its precise step and preserves the original campaign and dock',flush=True)

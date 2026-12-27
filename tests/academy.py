@@ -1,5 +1,6 @@
 """Play both tutorials and unlock Ash Basin solely from the advisor's cutout on desktop and touch screens."""
 from pathlib import Path
+from unlocked import start_sortie
 import os,sys,subprocess,json
 from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
@@ -89,6 +90,7 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
         click('menuLevels')
         expect(loc('#'+id+' b')).to_have_text('继续教学',timeout=45000)
         click(id)
+        start_sortie(t)
         expect(loc('#missionText')).not_to_have_text('')
     def combat(n):
         expect(loc('#phase')).to_have_text('交战中')
@@ -126,6 +128,7 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
         shot('levels')
         if resume:t.keyboard.press('Enter')
         else:click('menuAcademy')
+        start_sortie(t)
         expect(loc('#guideLocate')).to_have_count(0)
         expect(loc('#mission')).to_be_visible()
         expect(loc('#missionText')).to_contain_text('虫群')
@@ -275,6 +278,7 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
         shot('levels2')
         if resume:t.keyboard.press('Enter')
         else:click('menuRange')
+        start_sortie(t)
         title('开采赤铜矿')
         expect(loc('#amount-metal')).to_have_text('9999')
         shot('range')
@@ -360,6 +364,7 @@ def course(browser,w,h,release=False,choice=0,shots=True,resume=False,url=None):
         shot('unlocked')
         if resume:t.keyboard.press('Enter')
         else:click('menuCampaign')
+        start_sortie(t)
         if resume:
             expect(loc('#phase')).to_have_text('交战中')
             expect(loc('#pauseNote')).to_be_visible()

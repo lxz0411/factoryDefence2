@@ -16,7 +16,9 @@ const marks={
   fault:`<svg viewBox="0 0 36 36" fill="#ff4848" stroke="#340d18" stroke-width="1.9" stroke-linejoin="round"><path d="M12 4Q18 1 24 4L21.7 22H14.3Z"/><circle cx="18" cy="29" r="4.7"/><path stroke="#ffb0a0" stroke-width="1.5" d="M14 5.5 21 5"/></svg>`,
   idle:`<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="9" fill="#ffda38" stroke="#483309" stroke-width="2"/><circle cx="16" cy="15" r="3" fill="#fff6a8"/></svg>`
 }
-const heights={mine:1.06,ammo:1.25,foundry:1.26,power:1.16,beacon:1.38,gun:.94,mortar:1.12,arc:1.34,rail:1.2,depot:.9,cache:.83}
+const heights={repair:1.02,wall:.54,mine:1.06,ammo:1.25,foundry:1.26,power:1.16,beacon:1.38,gun:.94,mortar:1.12,arc:1.34,rail:1.2,depot:.9,cache:.83}
+
+export const badgeHeight=b=>(b.hp<=0?.48:heights[b.type]+(b.skills?.length||0)*.066)+(b.wall?.hp>0?.47:0)
 
 // Reuse each anchor across frames. Animate only the symbol inside it so the
 // hit area remains stationary and a persistent fault never restarts its pulse.
@@ -35,7 +37,7 @@ export class Signals {
       const st=treasure?'available':g.status(b),names=treasure?['treasure']:signalsFor(g,b,st)
       if(!names.length)return
       const full=st==='full',size=full?clamp(.29*cell,13,19):normalSize
-      const p=w.project(X(b.i),heights[b.type]+(b.skills?.length||0)*.066,Z(b.i))
+      const p=w.project(X(b.i),badgeHeight(b),Z(b.i))
       // Offset in screen space so yaw never swings the badge across the model.
       const x=p.x/hud.scale+(full?.37*cell:0)
       const y=p.y/hud.scale-(full?.35*rise+2:Math.min(27,.26*rise)+size*.5+4)

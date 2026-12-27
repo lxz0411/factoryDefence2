@@ -1,4 +1,4 @@
-import {X,Z,clamp,NESTS,inside,idOf,TOTAL} from '../game/data.js'
+import {X,Z,clamp,DUNE_NESTS,NESTS,inside,idOf,MAX_TILES as TOTAL,DUNE_R,R} from '../game/data.js'
 
 import {GATE} from '../game/academy.js'
 
@@ -21,7 +21,7 @@ export function invasionTracks(paths,seen){
     return true
   }
   for(const [lane,path] of paths.entries()){
-    const source=GATE.i===path[0]?GATE:NESTS.find(n=>n.i===path[0])
+    const source=GATE.i===path[0]?GATE:NESTS.find(n=>n.i===path[0])??DUNE_NESTS.find(n=>n.i===path[0])
     for(let k=0;k<path.length;){
       if(!seen[path[k]]){k++;continue}
       const offset=k
@@ -38,7 +38,7 @@ export function invasionTracks(paths,seen){
         let length=.5
         for(let step=1;step<=3;step++){
           const a=x-dx*step,b=z-dz*step
-          if(!inside(a,b)||seen[idOf(a,b)])break
+          if(!inside(a,b,seen.length===TOTAL?DUNE_R:R)||seen[idOf(a,b)])break
           length+=1
         }
         length=Math.min(2.88,length,offset-.12)
@@ -52,7 +52,7 @@ export function invasionTracks(paths,seen){
   for(const track of tracks){
     const {run}=track
     track.joints=run.map((cell,j)=>degree.get(cell)>2||
-      j>0&&j+1<run.length&&cell-run[j-1]!==run[j+1]-cell)
+      j>0&&j+1<run.length&&(X(cell)-X(run[j-1])!==X(run[j+1])-X(cell)||Z(cell)-Z(run[j-1])!==Z(run[j+1])-Z(cell)))
   }
   trackCache.set(paths,{seen,tracks})
   return tracks

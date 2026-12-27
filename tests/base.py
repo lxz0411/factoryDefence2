@@ -2,7 +2,7 @@
 Run after npm run build:playtest. The probe only reads state and projects cells.
 """
 from pathlib import Path
-from unlocked import cleared_profile
+from unlocked import cleared_profile,start_sortie
 import os
 from playwright.sync_api import sync_playwright, expect
 
@@ -17,7 +17,7 @@ def run(page):
     page.on('console', lambda m: errors.append(m.text) if m.type=='error' else None)
     page.set_default_timeout(45000)
     url=(ROOT/'.checks'/'playtest.html').resolve().as_uri()
-    cleared_profile(page)
+    cleared_profile(page,fixed=True)
     page.goto(url)
     button=page.locator
     press=page.keyboard.press
@@ -49,6 +49,7 @@ def run(page):
 
     page.locator('#menuLevels').click()
     button('#menuCampaign').click()
+    start_sortie(page)
     wait("probe.game.phase==='prep'")
     expect(button('#amount-matrix')).to_have_text('0')
     assert capacity()==dict(metal=450,iron=0,crystal=0,titanium=0,ammo=36,power=60)
@@ -84,12 +85,12 @@ def run(page):
     cell(-1,6)
     cell(-1,6,.52)
     expect(button('#inspect .panelHead')).to_contain_text('视野塔')
-    expect(button('#inspect .panelHead')).to_contain_text('LV. 1 / 3')
-    expect(button('#upgrade')).to_be_visible()
+    expect(button('#inspect .panelHead')).to_contain_text('战术设施')
+    expect(button('#upgrade')).to_have_count(0)
     press('u')
-    wait("probe.game.buildings.get(905).level===2")
-    expect(button('#inspect .panelHead')).to_contain_text('LV. 2 / 3')
-    expect(button('#inspect')).to_contain_text('7 格')
+    assert page.evaluate("()=>!probe.game.buildings.get(905).upgrade")
+    expect(button('#inspect')).to_contain_text('100 / 100')
+    expect(button('#inspect')).to_contain_text('6.5 格')
     button('#dismiss').click()
     cell(-2,8,.28)
     expect(button('#amount-matrix')).to_have_text('1')
@@ -99,6 +100,7 @@ def run(page):
     page.reload()
     page.locator('#menuLevels').click()
     button('#menuCampaign').click()
+    start_sortie(page)
     wait('probe.game.matrices===1')
     button('#coreAccess').click()
     expect(button('#inspect .panelHead')).to_contain_text('LV. 1')
@@ -150,6 +152,7 @@ def run(page):
     page.reload()
     page.locator('#menuLevels').click()
     button('#menuCampaign').click()
+    start_sortie(page)
     wait('probe.game.coreLevel===2 && probe.game.matrices===0')
     wait('probe.world.matrixRail.visible && probe.world.dynamic.get("matrix").mesh.count===1')
     assert capacity()==expanded
@@ -170,17 +173,12 @@ def run(page):
         press('j')
         wait('document.querySelector("#tools").getBoundingClientRect().top>=innerHeight-.5')
     cell(-1,6,.52)
-    expect(button('#inspect .panelHead')).to_contain_text('LV. 2 / 4')
-    for level,cost in [(3,55),(4,70)]:
-        wait('probe.game.stock.metal>='+str(cost))
-        button('#upgrade').click()
-        wait('probe.game.buildings.get(905).level==='+str(level))
-    expect(button('#inspect .panelHead')).to_contain_text('LV. 4 / 4')
-    expect(button('#inspect')).to_contain_text('8 格')
+    expect(button('#inspect .panelHead')).to_contain_text('战术设施')
+    expect(button('#inspect')).to_contain_text('200 / 200')
+    expect(button('#inspect')).to_contain_text('6.5 格')
     expect(button('#upgrade')).to_have_count(0)
-    wait('probe.world.statics.get("level3").mesh.count>0')
-    capture('relay-4')
-    print('PASS cache, core and relay upgrades, tooltip, persistence, batch space and ten viewport sizes')
+    capture('relay-armor')
+    print('PASS cache, core, relay armor, tooltip, persistence, batch space and ten viewport sizes')
     assert not errors,errors
 
 
