@@ -1,12 +1,13 @@
 import {DEFENSE,TYPES,ORDER} from './data.js'
 
-export const LIMITS={towers:4,tactics:3}
+import {catalog} from '../config/catalog.js'
+export const LIMITS={towers:catalog.rules.towerSlots,tactics:catalog.rules.tacticSlots}
 export const TACTICS=ORDER.filter(key=>TYPES[key].group===2&&key!=='wall')
-export const REQUIREMENTS={academy:['gun','beacon'],range:['gun','mortar','arc','rail']}
-export const defaultKit=mode=>({
-  towers:[...DEFENSE].slice(0,LIMITS.towers),
-  tactics:mode==='dunes'?['beacon','depot','repair']:['beacon','depot','charge']
-})
+export const REQUIREMENTS=Object.fromEntries(Object.values(catalog.stages).filter(s=>s.required.length).map(s=>[s.id,s.required]))
+export function defaultKit(mode){
+  const stage=catalog.stages[mode]??catalog.stages.campaign
+  return {towers:[...stage.towers],tactics:[...stage.tactics]}
+}
 export function kitFor(mode,picks){
   const defaults=defaultKit(mode),kit={}
   for(const [name,pool] of [['towers',DEFENSE],['tactics',TACTICS]]){

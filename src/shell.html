@@ -10,7 +10,14 @@
 </head>
 <body>
 <canvas id="world" aria-label="烬星防线，三维战场"></canvas>
-<div id="hud"><div class="boot"><strong>烬星防线</strong><span>正在启动前哨基地</span><i></i></div></div>
+<div id="hud"></div>
+<div id="boot" role="status">
+  <h1 aria-label="烬星防线">烬星防线</h1>
+  <p>ASHEN ORBIT</p><i></i>
+  <span id="bootStatus">正在启动前哨基地</span>
+  <button id="reload" type="button" hidden>重新加载</button>
+  <noscript>请启用 JavaScript 后重新加载游戏。</noscript>
+</div>
 <script>/*APP_CODE*/</script>
 </body>
 </html>

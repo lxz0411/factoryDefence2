@@ -41,15 +41,6 @@
 #hud.portrait:has(#inspect:not([hidden])) #arrival{font-size:17px}
 
 /* Targeted storage and demolition. */
-.cargoTitle{margin-top:9px;color:var(--fg);font-size:15px;font-weight:600}
-.cargoOptions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:11px}
-.cargoOptions button{gap:9px;border:1px solid #72bcda4d;min-height:55px;background:#18374c80;border-radius:4px;color:#e8f1ff}
-.cargoOptions button:hover,.cargoOptions button[aria-pressed=true]{border-color:var(--cargo);background:color-mix(in srgb,var(--cargo) 16%,#102033);box-shadow:0 0 12px #031423}
-.cargoOptions .stockArt{width:27px;height:27px}
-.cargoOptions button span{display:grid;text-align:left;gap:2px;min-width:44px;font:500 13px var(--cn)}
-.cargoOptions button b{color:var(--cargo);font:600 15px var(--font)}
-#inspect #placeCharge{width:100%;margin-top:10px;border-color:#efab7766;color:#ffd2a7}
-#inspect #placeCharge .price{margin-left:auto}
 
 /* Field reports are positioned outside the threat readout. */
 #contacts{position:absolute;z-index:7;top:calc(var(--nav) + 183px);right:var(--side);display:flex;flex-flow:row-reverse wrap;max-width:285px;gap:12px;pointer-events:none}
@@ -64,7 +55,7 @@
 #hud.portrait .contact{width:53px;height:53px}
 #hud.intro:not(.portrait) #contacts{right:calc(var(--side) + 5px)}
 #hud.intro #contacts{max-width:180px}
-#hud:has(#inspect:not([hidden])) #contacts{right:calc(var(--side) + 291px)}
+#hud:has(#inspect:not([hidden])) #contacts{right:calc(var(--side) + 304px)}
 #hud:has(#inspect.machine:not([hidden])) #contacts{right:calc(var(--side) + 330px)}
 #hud:has(#inspect.choosing:not([hidden])) #contacts{right:calc(var(--side) + 365px)}
 #hud.portrait:has(#inspect:not([hidden])) #contacts{top:calc(var(--nav) + 230px);right:calc(var(--side) + 340px)}
@@ -88,43 +79,3 @@
   #bossBar #bossBearing{display:none}
   #bossBar img{width:48px}
 }
-.waveUnit{width:100%;padding:8px 0}
-.waveUnit:hover{background:#82ecff12}
-.waveUnit .ico{width:13px;height:13px}
-.waveUnit small{margin-left:auto}
-#modal .enemyCard{width:472px}
-#modal .enemyCard .panelHead{color:#ffb38a;border-color:#fd775842}
-#modal .enemyCard .panelHead>.ico{color:#ff794a}
-.dossier{padding:0 25px 22px}
-.specimen{position:relative;display:grid;place-items:center;height:201px;isolation:isolate;overflow:hidden;margin:0 -25px;background:radial-gradient(ellipse at center,#632a27bd,transparent 72%),linear-gradient(30deg,#05101e,#1d1b24)}
-.specimen:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#efb9a417 1px,transparent 1px),linear-gradient(90deg,#efb9a417 1px,transparent 1px);background-size:22px 22px;mask-image:radial-gradient(ellipse,black,transparent 80%)}
-.specimen i{position:absolute;width:178px;height:178px;border-radius:50%;border:1px dashed #ff92649c;outline:1px solid #ffae853a;outline-offset:14px}
-.specimen img{height:188px;filter:drop-shadow(0 13px 10px #04020d99)}
-.enemyFacts,.enemyFacts span,.defenseKey{display:flex;align-items:center;gap:8px}
-.enemyName{margin:19px 0 11px}
-.enemyName h2{font:700 24px var(--cn);letter-spacing:2px;color:#fff}
-.dossier p{font:500 15px/1.7 var(--cn);color:#c5dceb}
-.resistTable{display:grid;gap:6px;margin:16px 0}
-.resistance{display:grid;grid-template-columns:44px 1fr 47px;align-items:center;gap:9px;font:500 15px var(--cn)}
-.resistTable .resistance{padding:11px 13px;background:#21354980;border-left:3px solid currentColor}
-.enemyFacts{font-size:14px;color:#9ebad0}
-.enemyFacts span{margin-left:auto}
-.enemyFacts .ico{width:16px;height:16px;color:#81e4f3}
-#modal .atlasEntry{align-items:center}
-#modal .atlasEntry>div{flex:1}
-#modal .atlasEntry img{width:104px;height:auto}
-.atlasEntry h3 small{color:#94b4c8;font-weight:500;font-size:13px}
-.atlasRanks{display:grid;gap:4px;margin-top:9px}
-.atlasRanks .resistance{grid-template-columns:37px 57px 45px;font-size:13px;gap:5px}
-.atlasRanks .resistance .guard{width:14px;height:17px}
-.defenseKey{color:#bdcfdf;font:500 14px var(--cn);margin:6px 0 17px}
-.defenseKey .magic{margin-left:20px}
-#hud.short .specimen{height:145px}
-#hud.short .specimen img{height:134px}
-#hud.short .specimen i{width:129px;height:129px}
-#hud.short .dossier{padding-bottom:13px}
-#hud.short .resistTable{margin:10px 0}
-#hud.short .enemyName{margin-top:12px}
-#hud.portrait .atlasEntry img{width:73px}
-#hud.portrait .atlasRanks .resistance{grid-template-columns:36px 51px 40px}
-#hud.portrait .defenseKey{font-size:13px}

@@ -4,7 +4,7 @@ import {pipePath} from '../src/game/pipes.js'
 
 import {choicesFor,upgradeTime} from '../src/game/skills.js'
 
-// Play the same economic and combat rules during the build to generate a small,
+// Replay the full economic and combat rules to record a small,
 // reproducible late-game checkpoint. Each string is "type x z [desired level]".
 // Close the inner shortcuts first. The western switchback carries several
 // approaches past the same crossfire, then the east wing diverts the fourth lane.

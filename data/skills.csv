@@ -1,0 +1,25 @@
+﻿ID,防御塔,等级,分支,名称,颜色,说明
+burst,gun,3,1,五连速射,#ffba55,每轮连射从 {baseBurst} 发增至 {shots} 发。
+pierce,gun,3,2,钢化弹链,#81dfff,射击间隔缩短 {interval:less}%。
+ricochet,gun,6,1,磁性弹跳,#9dffe0,跳向 {radius} 格内另一目标，造成 {damage:pct}% 伤害。
+rotor,gun,6,2,钨芯穿甲,#ff8368,每发子弹无视目标 {penetration:pct}% 的护甲。
+grenade,gun,10,1,高爆弹头,#ff9950,子弹在命中处爆炸，{radius} 格内追加 {damage:pct}% 伤害。
+execute,gun,10,2,弱点追猎,#e8a0ff,目标生命 ≤ {threshold:pct}% 时，主弹增伤 {damage:more}%，对精英和首领增伤 {elite:more}%。
+fuse,mortar,3,1,广域引信,#ffcb69,主炮爆炸半径从 {blastRadius} 格扩大至 {radius} 格。
+chamber,mortar,3,2,高压炮膛,#ff8055,炮弹伤害提高 {damage:more}%，也强化后续子弹药。
+stasis,mortar,6,1,燃烧重弹,#ff8538,燃烧 {duration} 秒，每秒造成 {damage:pct}% 法术伤害。再次命中只刷新时长。
+echo,mortar,6,2,二次引爆,#ff9385,{delay} 秒后在原处再爆炸，造成 {damage:pct}% 伤害。
+cluster,mortar,10,1,蜂巢集束,#ffd156,主炮落地时向两侧各投一枚小弹，造成 {damage:pct}% 伤害。
+siege,mortar,10,2,破城重炮,#ff8057,攻击力提高 {damage:more}%，炮弹无视目标 {penetration:pct}% 的护甲。
+frost,arc,3,1,霜环脉冲,#82eeff,命中目标减速 {speed:less}%，持续 {duration} 秒。
+chain,arc,3,2,三极连锁,#c298ff,电弧在 {radius} 格内跳跃，最多击中 {targets} 个敌人，每跳保留上次伤害的 {damage:pct}%。
+reach,arc,6,1,跨步电压,#71f6cd,射程内敌人受到的伤害提高 {damage:more}%。
+surge,arc,6,2,过载电容,#ffc777,每攻击 {shots} 次，第 {shots} 击对射程内所有敌人造成 {damage:pct}% 磁暴伤害。
+nova,arc,10,1,离子风暴,#72d9ff,主目标周围 {radius} 格内追加 {damage:pct}% 范围伤害。
+twin,arc,10,2,双相放电,#eb99ff,攻击力 +{damage:more}%。额外激光每秒造成 {laser:pct}% 伤害，优先锁定精英和首领。
+wide,rail,3,1,扩束磁轨,#85e9ff,束宽从 {railWidth} 格增至 {width} 格，攻击力提高 {damage:more}%。
+optic,rail,3,2,远距校准,#f2b6ff,射程增加 {range} 格，目标越远伤害越高，最高提高 {bonus:pct}%。
+hunter,rail,6,1,裂甲猎手,#ffac72,命中有护甲的敌人时，按 {damage:pct}% 攻击力结算。
+charger,rail,6,2,超导蓄能,#73efdb,攻击间隔缩短 {interval:less}%。
+fork,rail,10,1,冲压传导,#a4c6ff,两侧射束各造成 {damage:pct}% 伤害。主束经过其他塔时，触发半径 {radius} 格的 {blast:pct}% 法术爆震。
+impact,rail,10,2,奇点冲击,#f699ff,锁定位置发生半径 {radius} 格的爆震，追加 {damage:pct}% 伤害。

@@ -196,14 +196,42 @@
 - 维持电脑开机、联网。校园网设备隔离、跨网段限制或电脑休眠可能阻止访问。电脑换 IP 后请重新启动并使用新网址。
 - 在项目目录运行 `npm run lan:stop` 停止服务。前台运行时也可按 Ctrl+C。服务不自动开机启动，不分发源码或存档。
 
-## 源码和验证
+## 配置与开发
 
-项目使用 Three.js 0.180.0 和 esbuild 0.25.11。美术采用代码生成的三维网格、程序纹理、GLSL 着色器、SVG 和粒子。音效和音乐由 Web Audio 合成。预览截图仅供展示，游戏不读取这些图片。网页内保留 Three.js 许可。
+项目使用 Node.js 22、Three.js 0.180.0 和 esbuild 0.25.11。三维网格、地表、光影、选关插画、字标和图标均由代码生成，音效和音乐由 Web Audio 合成。发布页保留 Three.js 许可。
 
-使用 Node.js 22 或更新版本。`npm ci` 安装锁定依赖，`npm test` 执行逻辑、地图、完整战役、渲染数据和局域网服务测试，`npm run build` 重建独立网页。`npm run dev` 启动仅本机访问的开发预览。浏览器验收需要 Python Playwright 与 Chromium。
+**数值、关卡、教学和快捷键** 在 [data](data/) 目录的 UTF-8 CSV 表里维护。[调表指南](data/README.md) 列出了每张表的用途、单位、引用关系和改动示例。第一次开发先运行 `npm ci`。
+
+| 命令 | 作用 |
+| --- | --- |
+| `npm run dev` | 启动 [本机预览](http://127.0.0.1:5173/)。监听源码和数据文件，构建成功后刷新浏览器即可试玩 |
+| `npm run check:data` | 校验配置、批量生成地图、检查教学路径和终局演练存档 |
+| `npm test` | 运行界面模型、CSV 解析、模拟、地图、战役、渲染数据和局域网服务测试 |
+| `npm run build` | 读取配置并生成可离线游玩的单文件 `index.html` |
+| `npm run build:playtest` | 生成含测试接口的本地页面 `.checks/playtest.html`，供浏览器回归使用 |
+
+[配置加载器](src/config/catalog.js) 在 Node.js 中读取表格。[构建脚本](tools/build.mjs) 把经过校验的配置嵌入游戏，打开离线文件时无需运行服务器。浏览器只收到游戏需要的配置，读取文件的模块留在构建端。终局演练使用独立的 [战前快照](data/drill.json)，可按需用 `npm run record:drill` 重新录制。
+
+## 界面架构
+
+界面采用 MVC，战斗规则仍由 [src/game](src/game/) 独立执行。数据从模拟和会话流向视图，用户动作经控制器回到模型。
+
+| 层 | 入口与职责 |
+| --- | --- |
+| 模型 Model | [src/ui/model](src/ui/model/) 的 `Session` 管理选中状态、设置、进度与各关存档。`Loadout` 保存尚未出战的配置。其他模块分别计算资源、预警、地下层、设备详情、教学目标和图鉴数据，可以在没有 DOM 和 WebGL 的环境中测试 |
+| 视图 View | [HUD](src/hud.js) 以 [界面布局](src/layout.js) 为骨架，组合 [各个视图](src/ui/view/)、[主界面](src/title.js)、[对话框](src/dialog.js) 和 [敌人图鉴](src/foes.js)。[src/view](src/view/) 负责 Three.js 场景、模型、镜头和特效 |
+| 控制器 Controller | [Application](src/app.js) 负责会话切换、模拟时钟和战场操作。[input.js](src/ui/controller/input.js) 处理输入，[commands.js](src/ui/controller/commands.js) 调度命令，[events.js](src/ui/controller/events.js) 分发模拟事件。[Sortie](src/deploy.js) 衔接配装与入场 |
+
+例如，玩家点击升级按钮时，控制器把命令交给当前战局。战局检查资源并开始施工，`unitReadout` 从施工进度算出剩余时间和跨波预警，设施面板据此刷新数据。界面关闭或换页后，计时仍属于战局。
+
+## 浏览器验证
+
+安装 Python Playwright 和 Chromium 后，先运行 `npm run build` 与 `npm run build:playtest`。浏览器测试使用独立的临时环境，保留玩家的实际存档。
 
 | 测试入口 | 覆盖范围 |
 | --- | --- |
+| `python tests/data_build.py` | 在临时副本里修改价格、按键、倒计时、关卡、精英数量和教学对白，构建后断网验证，检查坏表不会覆盖上一版网页 |
+| `python tests/interface.py` | 键盘导航、手册焦点、3D 图鉴拖动与静态预览、WebGL 启动失败提示、设施与弹窗叠放和横竖屏布局 |
 | `python tests/academy.py --release` | 桌面和手机横竖屏下完成两关共六波教学，验证迷雾侦察、特化、双抗、情报与顺序解锁 |
 | `python tests/academy.py 1440x900 --resume --release` | 在侦察前后等多个节点中断并继续教学，通关后核对原战役的战斗进度和暂停状态 |
 | `python tests/briefing.py` | 主界面、GM 跳关、独立存档、设置和重开确认 |
@@ -212,12 +240,4 @@
 
 运行 `npm run build:playtest` 生成用于检查内部状态的本地测试页。`python tests/sortie.py` 检查九种尺寸的战术平板、入场动画、装备限制、无人机维修和独立存档。`npm test` 包含两张地图的完整战役模拟，赤砂荒原用例在首领震荡后存档并继续至通关。`tests/guidance.py` 和 `tests/camera.py` 检查镜头、高亮、仓储标记和面板。`tests/underground.py` 和 `tests/orders.py` 检查铺管、暂停布墙、维修与击杀升级。`tests/progression.py` 与 `tests/base.py` 检查设施升级、特化和核心扩容。`tests/health.py` 检查教学与战役复用血条时的实际填充比例。`tests/boss.py` 检查终局首领、抗性标志与轨道打击。`tests/tactical.py` 检查仓库选项、金币、爆破、快捷键、敌情与提前迎敌。独立战役用例使用已完成教学的测试档，`tests/academy.py` 从空白档开始。
 
-- `src/game` 负责逐帧模拟、战斗、物流、寻路、视野和存档。
-- `src/view` 负责程序化建模、阴影、辉光、地表、镜头和武器特效。
-- `src/app.js`、`src/hud.js` 与 `src/audio.js` 负责输入、指挥界面和声音。
-- `src/title.js`、`src/landscape.js` 绘制主界面和选关场景，`src/game/progress.js` 管理解锁与情报，`src/game/academy.js` 定义两张教学地图和六波演习。
-- `src/deploy.js` 与 `src/view/drop.js` 负责战术平板、数字消散和穿云入场，`src/game/deployment.js` 管理携带限制。
-- `src/game/structures.js` 负责设施生命、沙虫攻击和维修调度，`src/view/desert.js` 绘制沙漠地形与风沙。
-- `src/guide.js`、`src/officer.js` 与 `src/signals.js` 负责高亮引导、通讯头像和设施标记。
-- `tools/campaign.mjs` 按普通战役的初始资源与规则生成第 15 波演练快照。
-- `tools/lan.mjs` 为独立的局域网只读服务。
+其他工具包括 [战役模拟](tools/campaign.mjs) 和独立运行的 [局域网只读服务](tools/lan.mjs)。

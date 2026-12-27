@@ -2,8 +2,10 @@ import {CORE,NEAR,X,Z,idOf,TOTAL,MAX_TILES,TYPES,productionFactor,ORES,clamp,exp
 
 import {academyPipe} from './academy.js'
 
-export const PIPE_COST=1
-export const PIPE_SPEED=3.6
+import {catalog} from '../config/catalog.js'
+const {rules,recipes}=catalog
+export const PIPE_COST=rules.pipePrice
+export const PIPE_SPEED=rules.pipeSpeed
 // Reserve the original key range for pipes entirely inside the basin grid.
 const outerOffset=TOTAL*TOTAL
 export function edge(i,j){
@@ -13,9 +15,9 @@ export function edge(i,j){
 export const ends=k=>k<outerOffset?[Math.floor(k/TOTAL),k%TOTAL]:
   [Math.floor((k-outerOffset)/MAX_TILES),(k-outerOffset)%MAX_TILES]
 export const isTile=i=>Number.isInteger(i)&&i>=0&&i<MAX_TILES
-export const processor={iron:'ammo',crystal:'power',titanium:'foundry'}
+export const processor=catalog.processors
 export const rawKeys=Object.keys(processor)
-export const storage=(b,coreLevel=1)=>expandCapacity(40*b.level,coreLevel)+(b.extra||0)
+export const storage=(b,coreLevel=1)=>expandCapacity(recipes[b.type].buffer*b.level,coreLevel)+(b.extra||0)
 export const validEdge=k=>{
   const [i,j]=ends(k)
   return Number.isInteger(k)&&i<j&&!!NEAR[i]?.includes(j)
@@ -139,7 +141,7 @@ export function rebuildPipes(g){
       const f=g.buildings.get(route.at(-1))
       if(!b.off&&b.hp>0){
         f.fed=true
-        if(!b.upgrade&&!f.upgrade&&route.length<=4)f.boost=true
+        if(!b.upgrade&&!f.upgrade&&route.length-1<=rules.shortLength)f.boost=true
       }
       if(f.route.length)b.linked=true
       if(f.route.length&&!f.upgrade)workingReturn=true
@@ -147,7 +149,7 @@ export function rebuildPipes(g){
     if(!b.off&&b.hp>0&&!b.upgrade&&workingReturn&&b.output==='titanium')g.smelting=true
   }
   for(const b of g.plants){
-    b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:2)/productionFactor(b.level)/(b.boost?1.25:1)/g.coreMultiplier
+    b.cycle=(b.type==='mine'?ORES[g.terrain[b.i]].cycle:recipes[b.type].cycle)/productionFactor(b.level)/(b.boost?1+rules.boostPercent/100:1)/g.coreMultiplier
   }
   // A disconnected packet can no longer deliver goods. Rebuild reservations
   // so untouched branches continue in flight at exactly the same distance.
@@ -196,10 +198,10 @@ export function productionRates(g,rates){
       const rate=rates[b.output]
       if(!rate||!b.route.length)continue
       rate.capacity+=b.amount/b.cycle
-      rate.required+=2/b.cycle
+      rate.required+=recipes[b.type].required/b.cycle
       continue
     }
-    if(!b.linked||b.output==='titanium')continue
+    if(!b.linked||b.output===recipes.foundry.input)continue
     const receivers=b.routes.map(path=>g.buildings.get(path.at(-1))).filter(f=>!f.upgrade&&f.route.length)
     if(!receivers.length)continue
     const id=Math.min(...receivers.map(f=>f.i))
@@ -209,6 +211,6 @@ export function productionRates(g,rates){
   for(const {receivers,input} of groups.values()){
     const rate=rates[receivers[0].output]
     rate.input+=input
-    rate.output+=Math.min(receivers.reduce((sum,b)=>sum+b.amount/b.cycle,0),input*receivers[0].amount/2)
+    rate.output+=Math.min(receivers.reduce((sum,b)=>sum+b.amount/b.cycle,0),input*receivers[0].amount/recipes[receivers[0].type].required)
   }
 }

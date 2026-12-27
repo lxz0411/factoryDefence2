@@ -1,20 +1,27 @@
+import {catalog} from '../config/catalog.js'
 import {R,DUNE_R,MAX_TILES,DUNE_NESTS,TOTAL,HOME,CORE,NEAR,NESTS,RANGE,dist2,random,idOf,X,Z,inside,rangeOf} from './data.js'
+
+const {maps}=catalog
+const sites=Object.fromEntries(Object.entries(catalog.sites).map(([name,rows])=>[
+  name,rows.map(({type,x,z,keep})=>({i:idOf(x,z),type,keep}))
+]))
+const landmarks=new Set(sites.campaign.filter(p=>p.keep).map(p=>p.i))
 
 // Shuffle only the near deposits, on a separate random stream. Each site has
 // room for an adjacent processor, without closing a route from a nest.
-function scatterOre(map,seed,nests){
+function scatterOre(map,seed,nests,region){
   const rand=random(seed^0x4ac78179),sites=[],placed=[],empty=new Map()
   for(let i=0;i<map.length;i++){
     const d=dist2(i,HOME)
     if(d>RANGE**2)continue
     if(['iron','crystal','titanium'].includes(map[i]))map[i]=null
-    if(!map[i]&&d>=16&&d<=36)sites.push(i)
+    if(!map[i]&&d>=region.inner**2&&d<=region.outer**2)sites.push(i)
   }
   for(let j=sites.length-1;j>0;j--){
     const k=Math.floor(rand()*(j+1))
     ;[sites[k],sites[j]]=[sites[j],sites[k]]
   }
-  for(const kind of ['titanium','iron','crystal','iron','crystal']){
+  for(const kind of region.deposits){
     const i=sites.find(i=>{
       if(map[i]||placed.some(j=>dist2(i,j)<8))return false
       if(NEAR[i].filter(j=>!map[j]&&dist2(j,HOME)<=RANGE**2).length<3)return false
@@ -31,30 +38,9 @@ function scatterOre(map,seed,nests){
 export function terrainFor(seed,options={}) {
   const map=Array(TOTAL).fill(null)
   const rand=random(seed)
-  const put=(t,points)=>points.forEach(([x,z])=>map[idOf(x,z)]=t)
-  put('iron',[[-4,3],[2,-5],[-9,-4],[7,8],[10,-8],[-11,9]])
-  put('crystal',[[4,1],[-2,-4],[0,10],[-10,2],[9,-3],[-6,-10]])
-  put('titanium',[[5,-2],[-8,5],[5,-10],[11,5],[-11,-10],[4,14]])
-  // Keep deposit coordinates and the five-way RNG draw stable for saved maps.
-  put('crystal',[[-9,-2],[-2,-10],[11,1],[-3,11],[11,-11],[-13,11]])
-  put('cache',[[-7,-4],[7,5],[-2,8],[4,-8],[10,-2],[-13,6],[-9,-11],[11,12]])
-  put('ridge',[
-    [-6,1],[-6,2],[-7,2],[-7,3],[-8,3],[-7,4],
-    [-4,-4],[-5,-4],[-5,-5],[-6,-5],[-4,-5],[-3,-6],
-    [1,-7],[2,-7],[3,-7],[4,-7],[3,-8],[4,-8],[5,-8],
-    [6,1],[7,1],[7,2],[7,3],[8,2],[8,3],
-    [3,5],[4,5],[4,6],[5,6],[6,6],[6,5],[6,7],
-    [-3,6],[-3,7],[-4,7],[-5,7],[-4,8],
-    [-9,0],[-9,1],[-10,1],[-10,0],
-    [-1,-11],[0,-11],[1,-11],[2,-11],[3,-11],
-    [-6,12],[-6,13],[-5,13],[-4,13],[-3,13],[-3,14],
-    [12,2],[12,3],[13,3],[13,4],[13,5]
-  ])
-  put('pool',[[5,-5],[5,-6],[6,-5],[6,-4],[7,-5],[7,-4],[7,-6],[8,-4],[8,-5],
-    [-7,6],[-8,6],[-8,7],[-9,6],[-9,7],[-9,8],[-10,7],[-10,8],[-10,9]])
-  put('ruins',[[-6,-2],[-5,-2],[-6,-3],[-2,5],[-2,6],[-1,6],[-1,-7],[-2,-7],[6,-1],[6,-2],[7,-1]])
+  for(const {i,type} of sites.campaign)map[i]=type
   const basin=map.slice()
-  for(let cluster=0;cluster<98;cluster++){
+  for(let cluster=0;cluster<maps.campaign.clusters;cluster++){
     const x=Math.round(rand()*R*2-R), z=Math.round(rand()*R*2-R)
     if(Math.hypot(x,z)<10) continue
     const kind=rand()<.23?'pool':rand()<.5?'ridge':'ruins'
@@ -80,22 +66,13 @@ export function terrainFor(seed,options={}) {
   }
   // Thin existing geology after generation. Keeping the original generation
   // order preserves every resource, cache and buildable plot of older saves.
-  const landmarks=new Set([
-    [-6,2],[-7,2],[-8,3],[-7,4], [-5,-4],[-5,-5],[-6,-5],
-    [2,-7],[3,-7],[4,-7],[4,-8], [7,2],[8,2],[8,3],
-    [3,5],[4,5],[5,6],[6,6], [-3,7],[-4,7],[-5,7],
-    [-9,1],[-10,1],[-10,0], [0,-11],[1,-11],[2,-11],
-    [-6,13],[-5,13],[-4,13], [12,2],[12,3],[13,3],
-    [5,-5],[6,-5],[7,-5],[7,-4],[8,-5], [-8,7],[-9,7],[-9,8],[-10,8],
-    [-6,-2],[-2,5],[-2,6],[6,-1],[-1,-7]
-  ].map(([x,z])=>idOf(x,z)))
   const retain=random(seed+32771)
   for(let i=0;i<TOTAL;i++){
     if(!['ruins','ridge','pool'].includes(map[i]))continue
-    if(basin[i]?!landmarks.has(i):retain()>.51)map[i]=null
+    if(basin[i]?!landmarks.has(i):retain()>maps.campaign.retain)map[i]=null
   }
   if(!options.legacy)spaceCaches(map,basin,options)
-  if(!options.classic&&!options.legacy)scatterOre(map,seed,NESTS)
+  if(!options.classic&&!options.legacy)scatterOre(map,seed,NESTS,maps.campaign)
   return map
 }
 
@@ -103,20 +80,11 @@ export function terrainFor(seed,options={}) {
 // settlements. Author the supply basins first so no seed can strand a start.
 export function desertFor(seed,options={}){
   const map=Array(MAX_TILES).fill(null),rand=random(seed^0x765141)
-  const place=(kind,coords)=>{for(const [x,z] of coords)map[idOf(x,z)]=kind}
-  place('iron',[[-4,3],[2,-5],[-9,-6],[9,8],[12,-9],[-11,10],[18,-4],[-19,11],[-6,18]])
-  place('titanium',[[5,-2],[-8,5],[8,-10],[12,4],[-14,-8],[4,15],[0,-18],[17,14],[-17,18]])
-  place('crystal',[[4,1],[-3,-5],[-9,-2],[-2,10],[10,-3],[-14,4],[7,18],[-8,-17],[15,-15],[-20,-7]])
-  place('cache',[[-8,2],[8,5],[-2,9],[3,-8],[-8,-8],[12,-6],[-16,7],[-6,16],[13,14],[2,-17],[-15,-14],[19,-1]])
-  place('ridge',[[-5,2],[-6,2],[-6,3],[-7,4],[-4,-5],[-5,-5],[0,-5],[0,-6],[1,-7],
-    [5,2],[6,2],[7,3],[8,3],[-3,6],[-2,7],[-1,7],[2,6],[3,6],[4,7]])
-  place('pool',[[4,-4],[5,-4],[5,-5],[6,-5],[-6,6],[-7,6],[-7,7],[-8,7],
-    [9,10],[10,10],[10,11],[11,11],[-12,-7],[-12,-6],[-13,-6],[4,-13],[5,-13],[5,-14]])
-  place('ruins',[[-4,-2],[-5,-2],[-5,-3],[5,4],[6,4],[6,5],[-8,-10],[-9,-10],[-8,-11],[10,0],[10,1]])
+  for(const {i,type} of sites.dunes)map[i]=type
   for(const n of DUNE_NESTS)map[n.i]='nest'
   const basin=map.slice(),roads=flowField(map,new Map()),keep=new Set()
   for(const n of DUNE_NESTS)for(const i of approach(n.i,roads))keep.add(i)
-  for(let c=0;c<77;c++){
+  for(let c=0;c<maps.dunes.clusters;c++){
     const x=Math.round((2*rand()-1)*DUNE_R),z=Math.round((2*rand()-1)*DUNE_R)
     const d=rand(),kind=d<.18?'pool':d<.48?'ruins':'ridge',length=2+Math.floor(rand()*5)
     const angle=rand()*Math.PI
@@ -127,8 +95,12 @@ export function desertFor(seed,options={}){
       map[i]=kind
     }
   }
+  if(maps.dunes.retain<1){
+    const retain=random(seed+32771)
+    for(let i=0;i<map.length;i++)if(map[i]&&!basin[i]&&retain()>maps.dunes.retain)map[i]=null
+  }
   if(options.cacheSites)spaceCaches(map,basin,options)
-  scatterOre(map,seed^0x765141,DUNE_NESTS)
+  scatterOre(map,seed^0x765141,DUNE_NESTS,maps.dunes)
   return map
 }
 

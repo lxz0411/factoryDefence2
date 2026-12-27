@@ -51,11 +51,11 @@ const paths = {
 }
 export const icon=(name,cls='')=>`<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">${paths[name]||''}</svg>`
 
-export const brand=`<svg class="brandmark" viewBox="0 0 66 56" aria-hidden="true">
- <defs><linearGradient id="planet" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#ebffff"/><stop offset=".6" stop-color="#68e7ff"/><stop offset="1" stop-color="#1d9ad5"/></linearGradient></defs>
+export const brand=scope=>`<svg class="brandmark" viewBox="0 0 66 56" aria-hidden="true">
+ <defs><linearGradient id="planet-${scope}" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#ebffff"/><stop offset=".6" stop-color="#68e7ff"/><stop offset="1" stop-color="#1d9ad5"/></linearGradient></defs>
  <path d="M13 34A21 21 0 0 1 48 12L44 14A19 19 0 0 0 15 30Z" fill="#8ceaff"/>
  <path d="M51 20A21 21 0 0 1 19 46L23 43Q42 51 51 20Z" fill="#37b5eb"/>
- <path d="M13 38 36 7 43 20 35 24 34 19 25 33Zm24-10 8-4 7 17-10-2z" fill="url(#planet)"/>
+ <path d="M13 38 36 7 43 20 35 24 34 19 25 33Zm24-10 8-4 7 17-10-2z" fill="url(#planet-${scope})"/>
  <path d="M9 34Q-2 47 24 34T60 10Q60 18 33 34 4 52 3 43 2 40 9 34Z" fill="#effeff"/>
  <path d="M54 1 56 8 63 10 56 12 54 19 52 12 45 10 52 8Z" fill="#ffb354"/>
 </svg>`

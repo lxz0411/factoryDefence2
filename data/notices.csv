@@ -1,0 +1,34 @@
+﻿ID,类型,显示毫秒,内容
+saveCorrupt,警报,4600,本地战役无法读取，请先检查浏览器站点数据。
+courseCorrupt,警报,4600,教学存档无法读取，可以重新进入{stage}。
+saveDisabled,警报,5000,本地存储不可用，本次进度不会保存。
+saveFailed,警报,4000,存档写入失败，请检查本地存储。
+emptyRoute,提示,2300,这里没有可拆的管线
+existingRoute,提示,2300,管段已铺设，无需重复施工
+rawRoute,警报,3000,核心只收成品，请把矿机接到{plant}
+feedRoute,完成,2050,原料已接通　·　再点核心铺设回传管
+pipeBuilt,完成,1450,铺设 {length} 段管线　−{amount} 合金
+pipeRemoved,完成,1450,拆除 {length} 段管线　+{amount} 合金
+beacon,完成,2300,视野塔上线　·　已扩展探索范围
+fog,提示,2300,在亮区边缘放置视野塔来探索此处
+skipped,警报,2300,已跳过 {count} 格　·　{reason}
+detour,完成,1600,进攻路线延长 {steps} 格
+retry,提示,2300,已返回第 {wave} 波开战前
+fullscreen,警报,2300,当前浏览器不支持全屏
+cargo,完成,2300,{item}容量 +{amount}
+demolish,完成,1300,地块已清理　·　可部署设施
+construction,提示,1250,开始升级　·　施工 {seconds} 秒
+promoted,完成,1450,{unit} 击杀晋升 Lv.{level}
+upgraded,完成,1450,{unit} 已升至 Lv.{level}
+specialize,完成,1750,已装配　·　{skill}
+discover,警报,4100,发现{dir}部虫巢 {code}　·　第 {wave} 波激活
+collect,完成,3200,矩阵核心 +1　合金 +{metal}　弹药 +{ammo}
+warning,警报,2200,距第 {wave} 波入侵还有 {seconds} 秒
+early,完成,2300,提前迎敌　·　合金 +{amount}
+undefended,警报,2300,第 {wave} 波来袭　·　尚未部署防御塔
+incoming,警报,1700,第 {wave} 波虫群来袭
+perfect,完成,3300,第 {wave} 波完美防守　+{amount} 合金
+clear,完成,3300,第 {wave} 波已击退　+{amount} 合金
+hitCore,警报,1800,核心受到攻击，请增援防线
+repair,完成,2300,核心装甲已修复
+sell,完成,1450,拆除回收　合金 +{amount}

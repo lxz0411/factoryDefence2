@@ -1,0 +1,9 @@
+﻿关卡,编号,方向,X,Z,启用波次
+campaign,A,西,-13,0,1
+campaign,B,北,1,-14,4
+campaign,C,东,15,3,7
+campaign,D,南,-5,15,10
+dunes,A,西,-19,-3,1
+dunes,B,北,3,-20,4
+dunes,C,东,20,4,7
+dunes,D,南,-4,20,10

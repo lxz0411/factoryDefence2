@@ -366,6 +366,7 @@ const grade=`
   // Orthographic depth is linear. Keep all offsets in world units so creases
   // remain attached to the same bolts and hull panels throughout a zoom.
   float contact(){
+    if(view.z<=0.)return 0.;
     float z=depthAt(vUv);
     vec2 pitch=texel*view.xy;
     float l=z-depthAt(vUv-vec2(texel.x,0.));
@@ -437,7 +438,9 @@ export class PostFX {
   }
   render(scene,camera) {
     const r=this.renderer
-    this.grade.uniforms.view.value.set(camera.right-camera.left,camera.top-camera.bottom,camera.far-camera.near)
+    const extent=this.grade.uniforms.view.value
+    if(camera.isPerspectiveCamera)extent.set(0,0,0)
+    else extent.set(camera.right-camera.left,camera.top-camera.bottom,camera.far-camera.near)
     r.setRenderTarget(this.main)
     r.render(scene,camera)
     this.quad.material=this.h

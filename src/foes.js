@@ -1,4 +1,5 @@
-import {BUGS,RESIST_VALUES,isBoss,isElite} from './game/data.js'
+import {byEnemy,enemyRoster} from './ui/model/reference.js'
+import {BUGS,RESIST_VALUES} from './game/data.js'
 import {icon} from './icons.js'
 
 const kinds=[['physical','物抗'],['magic','法抗']]
@@ -24,22 +25,42 @@ export function contactBadge(type,thumbs){
   return `<button class="contact" data-enemy="${type}" aria-label="发现${name}，查看属性" data-hint="新敌人 · ${name}　查看属性">
     <img alt="" src="${thumbs[type]}"><i aria-hidden="true">!</i></button>`
 }
-export function enemyCard(type,app){
-  const b=BUGS[type]
-  return `<header class="panelHead">${icon('bug')}<strong>敌人情报</strong><small>${isBoss(type)?'首领单位':isElite(type)?'精英单位':'虫群单位'}</small>
-      <button id="dismissEnemy" class="symbol" data-key="Esc" aria-label="关闭">${icon('close')}</button></header>
-    <section class="dossier">
-      <div class="specimen"><i></i><img src="${app.world.thumbnails[type]}" alt="${b.name}"></div>
-      <div class="enemyName"><h2>${b.name}</h2></div>
-      <p>${b.desc}</p>
-      <div class="resistTable">${armorLine(b,true)}</div>
-      <div class="enemyFacts">${icon('next')} 移速 ${Number(b.speed.toFixed(2))} 格/秒 <span>${icon('target')} 突破伤害 ${b.hit}</span></div>
-    </section>`
+
+function specimen(entry,images){
+  const {enemy:b,type,rank,number}=entry
+  return `<div class="specimen" data-specimen="${type}">
+    <div class="scanCircle" aria-hidden="true"><i></i></div>
+    <img src="${images[type]}" alt="${b.name}">
+    <b>${icon('bug')}${rank}</b><small>${number} / ${String(enemyRoster.length).padStart(2,'0')}</small>
+    <span>${icon('repeat')} 拖动旋转</span>
+  </div>`
 }
-export function atlas(thumbs){
-  return `<div class="defenseKey"><span class="physical">${shield}</span> 银盾抵挡物理伤害
-      <span class="magic">${shield}</span> 蓝盾抵挡法术伤害</div>`+
-    Object.entries(BUGS).map(([key,b])=>`<div class="guideItem atlasEntry"><img alt="${b.name}" src="${thumbs[key]}">
-      <div><h3>${b.name}　<small>基础生命 ${b.hp}　·　突破伤害 ${b.hit}</small></h3>
-      <p>${b.desc}</p><div class="atlasRanks">${armorLine(b,true)}</div></div></div>`).join('')
+function record(entry,images,reference){
+  const {enemy:b}=entry
+  return specimen(entry,images)+`<div class="specimenInfo">
+    <div class="enemyName"><h2>${b.name}</h2>${reference?`<small>基础生命 <b>${b.hp}</b></small>`:''}</div>
+    <p>${b.desc}</p>
+    <div class="resistTable">${armorLine(b,true)}</div>
+    <div class="enemyFacts"><span>${icon('next')} 移速 <b>${Number(b.speed.toFixed(2))}</b> 格/秒</span>
+      <span>${icon('target')} 突破伤害 <b>${b.hit}</b></span></div>
+  </div>`
+}
+export function enemyCard(type,view){
+  const entry=byEnemy[type]
+  return `<header class="panelHead">${icon('bug')}<strong>敌人情报</strong><small>${entry.rank}单位</small>
+    <button id="dismissEnemy" class="symbol" data-key="Esc" aria-label="关闭">${icon('close')}</button></header>
+    <section class="dossier">${record(entry,view.world.thumbnails,false)}</section>`
+}
+export function atlasDetail(type,thumbs){return record(byEnemy[type],thumbs,true)}
+export function atlas(thumbs,current=enemyRoster[0].type){
+  return `<div class="atlas">
+    <div class="roster" aria-label="选择敌人">
+      ${enemyRoster.map(({type,rank,enemy:b,number})=>`<button class="guideItem atlasEntry" data-atlas="${type}" aria-pressed="${type===current}" aria-label="${rank} · ${b.name}">
+        <small>${number}</small><img alt="${b.name}" src="${thumbs[type]}"><b>${b.name}</b>
+        <span class="atlasRanks">${armorLine(b)}</span>${icon('chevron')}
+      </button>`).join('')}
+    </div>
+    <section class="atlasFocus" aria-live="polite">${atlasDetail(current,thumbs)}</section>
+    <div class="defenseKey"><span class="physical">${shield}</span> 银盾抵挡物理伤害
+      <span class="magic">${shield}</span> 蓝盾抵挡法术伤害</div></div>`
 }

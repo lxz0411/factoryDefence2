@@ -1,0 +1,4 @@
+﻿设施,输入,消耗,输出,产量,生产秒,每级原料仓,每级成品仓
+ammo,iron,2,ammo,12,2,40,84
+power,crystal,2,power,20,2,40,140
+foundry,titanium,2,metal,3,2,40,30

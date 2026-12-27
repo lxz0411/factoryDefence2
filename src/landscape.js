@@ -8,7 +8,12 @@ const palettes=[
   ['#110f21','#853d37','#ffb252','#fff0b2','#77edff','#211d29','#be6b4e'],
   ['#332344','#df6840','#ffd06b','#fff8c2','#75feeb','#411f27','#f89740']
 ]
+const paintings=new Map()
 export function landscape(id){
+  if(!paintings.has(id))paintings.set(id,paint(id))
+  return paintings.get(id)
+}
+function paint(id){
   const rand=random(1706+3721*id)
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
   const wide=id===2,w=canvas.width=1200,h=canvas.height=540
@@ -31,41 +36,79 @@ export function landscape(id){
     rect(x-r,y-r,2*r,2*r,g)
   }
   rect(0,0,w,h,gradient(0,h*.77,night,sky,horizon))
-  const x=w*(wide?.68:id===3?.73:id?.68:.735),y=id===1?166:184,R=wide?112:id===1?85:103
-  for(let j=0;j<950;j++){
-    const px=rand()*w,py=rand()*265,t=rand()
-    rect(px,py,t*2,t*2,'#fff9')
-    if(t>.98)glow(px,py,9,lamp+'77')
+  const disc=(x,y,r,c)=>{
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c;ctx.fill()
   }
-  glow(x,y,R*2.46,horizon+'c9')
-  ctx.save()
-  ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.clip()
-  const sphere=ctx.createRadialGradient(x-R*.47,y-R*.33,R*.52,x,y,R)
-  sphere.addColorStop(0,night);sphere.addColorStop(.89,sky);sphere.addColorStop(.99,wide?horizon:glint);sphere.addColorStop(1,sun)
-  rect(x-R,y-R,R*2,R*2,sphere)
-  for(let j=0;j<870;j++){
-    const px=x+(rand()-.5)*R*2,py=y+(rand()-.5)*R*2
-    path([[px,py],[px+rand()*69,py-rand()*14]],rand()>.5?'#0006190b':'#fffbdd0a',1+rand()*7)
+  const [x,y,R]=[[934,157,106],[700,136,73],[678,246,64],[864,198,84]][id]
+  if(id===0){
+    // Wind-sheared curtains over the polar pass.
+    for(let k=0;k<2;k++){
+      ctx.save()
+      ctx.globalCompositeOperation='lighter'
+      for(let i=0;i<w;i+=2){
+        const u=i/w,tail=40+rand()*86
+        const low=82+u*104+Math.sin(u*9-1.7)*57+k*41+9*Math.cos(u*22)
+        const opacity=(.036+Math.pow(Math.sin(i*.026),4)*.12+rand()*.034)*Math.sin(Math.PI*u)
+        ctx.globalAlpha=opacity
+        path([[i-47,low-tail],[i+1,low]],gradient(low-tail,low,'#3694ee00','#25ffe8','#4effcf','#4effd700'),3)
+      }
+      ctx.restore()
+    }
   }
-  ctx.restore()
-  ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2)
-  ctx.strokeStyle=sun+'aa';ctx.lineWidth=2;ctx.stroke()
-  if(id===3){
-    glow(x,y,R*1.4,'#ff9424')
-    ctx.fillStyle='#fff7bd';ctx.beginPath();ctx.arc(x,y,R*.78,0,Math.PI*2);ctx.fill()
-  }else if(id!==1){
-    ctx.save();ctx.translate(x,y);ctx.rotate(-.28)
-    for(let i=0;i<7;i++){
-      ctx.beginPath();ctx.ellipse(0,0,R*(2.68+i*.09),R*(.225+i*.011),0,-.15,Math.PI+.18)
-      ctx.strokeStyle=i===0?sun+'e0':horizon+'58';ctx.lineWidth=i===2?4:1;ctx.stroke()
+  for(let j=0;j<(id>1?195:750);j++){
+    const px=rand()*w,py=rand()*(id>1?135:265),t=rand()
+    rect(px,py,t*1.8,t*1.8,'#fff9')
+    if(t>.987)glow(px,py,8,lamp+'7f')
+  }
+  glow(x,y,R*2.85,horizon+'ad')
+  if(id===1){
+    // A bright, off-centre corona behind a nearly eclipsed satellite.
+    glow(x+12,y-8,R*1.48,'#ffe4fe')
+    disc(x,y,R+3,'#ffd4ff')
+    disc(x-1,y+2,R+1,gradient(y-R,y+R,'#080a22','#32245a','#935fbc'))
+    glow(x+R*.79,y-R*.59,47,'#ffceef')
+    glow(x+R*.79,y-R*.59,14,'#ffffff')
+    disc(x+R+74,y-27,11,'#c49ae4')
+    disc(x+R+78,y-25,11,'#49336d')
+  }else if(id===0){
+    const orbit=(a,b)=>{
+      ctx.save();ctx.translate(x,y);ctx.rotate(-.25)
+      for(let i=0;i<9;i++){
+        ctx.beginPath();ctx.ellipse(0,0,R*(1.62+i*.119),R*(.181+i*.016),0,a,b)
+        ctx.strokeStyle=i===0?sun+'e0':horizon+'7d';ctx.lineWidth=i===2?5:1;ctx.stroke()
+      }
+      ctx.restore()
+    }
+    orbit(Math.PI,2*Math.PI)
+    ctx.save()
+    ctx.beginPath();ctx.arc(x,y,R,0,Math.PI*2);ctx.clip()
+    const sphere=ctx.createRadialGradient(x-R*.41,y-R*.43,R*.03,x,y,R)
+    sphere.addColorStop(0,'#152443');sphere.addColorStop(.54,'#1b4a69');sphere.addColorStop(.9,'#93deed');sphere.addColorStop(1,sun)
+    rect(x-R,y-R,R*2,R*2,sphere)
+    for(let j=0;j<1380;j++){
+      const px=x+(rand()-.62)*R*2,py=y+(rand()-.47)*R*2
+      path([[px,py],[px+rand()*69,py-rand()*14]],rand()>.5?'#0006190c':'#fffbdd0b',1+rand()*6)
     }
     ctx.restore()
+    orbit(0,Math.PI)
+    glow(x+R*.73,y+R*.69,46,sun+'a3')
+  }else{
+    // Dust obscures the lower limb of the local sun.
+    glow(x,y,R*3.4,'#ff992c')
+    glow(x,y,R*1.44,'#ffe68e')
+    disc(x,y,R,gradient(y-R,y+R,'#fffdda','#ffe794','#ffae4c'))
+    if(wide)rect(0,78,w,280,gradient(78,355,'#5f253000','#ff632e18','#462c3700'))
   }
-  for(let j=0;j<92;j++){
-    const px=rand()*w,py=155+rand()*180,b=rand()*135
-    path([[px-b,py],[px,py-5],[px+b*1.4,py-1],[px+10,py+rand()*6]],sun+'14')
+  for(let j=0;j<(id>1?195:82);j++){
+    const px=rand()*w,py=(id>1?73:151)+rand()*202,b=rand()*154
+    path([[px-b,py],[px,py-5],[px+b*1.4,py-1],[px+10,py+rand()*5]],id>1&&j%3?'#4624351a':sun+'13')
   }
-  glow(x+R*.63,y+R*.71,124,sun+'ae')
+  if(id===1){
+    for(let i=0;i<55;i++){
+      const px=440+rand()*784,py=23+Math.cos(px/141)*43+rand()*60
+      glow(px,py,45+rand()*99,'#33256544')
+    }
+  }
   // Recursive rock profiles with the lit edges facing the valley.
   const valley=w*(wide?.725:.69)
   const subdivide=(x0,y0,x1,y1,rough,points)=>{
@@ -86,8 +129,8 @@ export function landscape(id){
     for(let k=1;k<pts.length;k++){
       const a=pts[k-1],b=pts[k],s=a[0]<valley?1:-1
       if((b[1]-a[1])*s<0)continue
-      const depth=rand()*(layer===0?40:108)
-      path([a,b,[b[0]-depth*.3*s,b[1]+depth]],layer===0?sun+'31':glint+'4f')
+      const depth=rand()*(layer===0?35:73)
+      path([a,b,[b[0]-depth*.3*s,b[1]+depth]],layer===0?sun+'29':glint+'3d')
     }
   }
   if(id===3){
@@ -108,6 +151,33 @@ export function landscape(id){
       const s=px<valley?1:-1
       path([[px,top],[px+r*.6*s,top],[px+r*.9*s,top+29],[px+r*1.27*s,top+141]],'#bc512d')
       for(let k=0;k<8;k++)rect(px-r*.72,top+13+k*k*3,1.52*r,2,'#37152244')
+    }
+    // A plated crest surfaces behind the leeward dune.
+    for(let i=0;i<10;i++){
+      const t=i/9,px=980-151*t*t,py=428-196*t
+      ctx.save();ctx.translate(px,py);ctx.rotate(-.25-.74*t)
+      const r=19+t*12
+      path([[-r,18],[-r-6,-8],[0,-21],[r+11,-9],[r+4,16],[0,27]],rock)
+      path([[-r-4,-6],[0,-19],[-9,-2],[-r+6,8]],'#bc5030')
+      path([[r-5,12],[r+28,28],[r+8,-7]],rock)
+      path([[-r+5,4],[0,-4],[r-3,3]],'#fa8746',2)
+      ctx.restore()
+    }
+    ctx.save();ctx.translate(826,228)
+    disc(0,0,36,'#491d2b')
+    for(let i=0;i<11;i++){
+      ctx.rotate(Math.PI*2/11)
+      path([[-7,-17],[-15,-47],[-5,-39],[2,-55],[11,-25]],rock)
+      path([[-6,-18],[-11,-40],[2,-25]],'#e68037')
+    }
+    disc(0,0,19,'#ef541d')
+    disc(0,0,11,'#ffcd4d')
+    glow(0,0,36,'#ff914d')
+    ctx.restore()
+    for(let i=0;i<260;i++){
+      const a=rand(),px=963+(rand()-.58)*350,py=391-a*96
+      glow(px,py,10+rand()*39,'#f9b04a38')
+      if(i%3===0)rect(px,py-rand()*19,3,3,'#723129')
     }
     dune(373,3,gradient(354,h,'#ffb24c','#96302e'),sun)
     dune(411,6,gradient(371,h,'#a44524','#481c32'),glint)
@@ -131,7 +201,27 @@ export function landscape(id){
   ridge(323,0,glint,115)
   ridge(367,1,sky,146)
   rect(0,180,w,245,gradient(196,429,horizon+'00',horizon+'b0'))
-  ridge(404,2,rock,172)
+  if(id===0){
+    const peak=(cx,top,r)=>{
+      const side=[[cx-r,363]]
+      subdivide(cx-r,363,cx,top,46,side)
+      subdivide(cx,top,cx+r,361,62,side)
+      path([...side,[cx+r,425],[cx-r,425]],gradient(top,403,'#325373','#1a405d','#102538'))
+      ctx.save()
+      ctx.clip()
+      for(let i=0;i<side.length;i+=2){
+        const [x,y]=side[i],facing=x>cx
+        const d=rand()**2*132+23,dx=d*(facing?-.42:-.21)
+        const c=facing?'#bcf7ff80':'#93daf338'
+        path([[x,y-4],[x+16,y-6],[x+dx*.33,y+d*.26],[x+dx*.29,y+d*.13],[x+dx,y+d]],c)
+      }
+      path([[cx-r,top],[cx+r,top-55],[cx+r,top+42],[cx+26,top+36],[cx-32,top+80],[cx-12,top+40],[cx-r,top+77]],'#ceffff82')
+      ctx.restore()
+    }
+    peak(697,212,179);peak(528,141,213);peak(1190,150,179)
+    rect(0,210,w,180,gradient(217,390,'#99f4ff00','#7ebfdf9e'))
+  }
+  ridge(404,2,rock,id===0?97:wide?117:177)
   glow(valley,357,183,horizon+'92')
   const base=wide?w*.735:w*.693
   const tower=(cx,baseY,scale,major)=>{
@@ -152,7 +242,7 @@ export function landscape(id){
       rect(-7,-118,19,3,lamp);glow(0,-116,30,lamp+'80')
       const beam=ctx.createLinearGradient(-8,0,8,0)
       beam.addColorStop(0,lamp+'00');beam.addColorStop(.5,lamp+'b4');beam.addColorStop(1,lamp+'00')
-      rect(-11,-678,18,490,beam)
+      if(id===0)rect(-11,-678,18,490,beam)
     }
     ctx.restore()
   }
@@ -164,24 +254,106 @@ export function landscape(id){
     rect(px,py+1,12,2,glint)
     for(let i=0;i<3;i++)if(rand()>.44)rect(px+4+i*4,py+6+rand()*8,2.3,2,lamp)
   }
-  tower(base,403,1.06,true)
-  tower(base+114,420,.61,false)
-  tower(base-146,424,.5,false)
+  if(id===0){
+    tower(base,403,1.06,true)
+    tower(base+114,420,.61,false)
+    tower(base-146,424,.5,false)
+    for(let i=0;i<490;i++){
+      const px=rand()*w,py=rand()**.94*425,n=rand()**3*3
+      if(n>2.71)glow(px,py,8,'#bfecff77')
+      path([[px,py],[px+n*2,py-n*.81]],'#d9f9ffa8',n*.7+.2)
+    }
+  }
   if(id===1){
-    tower(base-79,403,.93,true)
-    for(let k=0;k<4;k++){
-      const arc=[[-82,229]]
-      for(let j=1;j<11;j++)arc.push([-82+j*7,206+rand()*31])
-      arc.push([-3,205])
-      path(arc.map(([a,b])=>[base+a,b]),k===3?'#ffffff':lamp+'98',k===3?2:4)
+    // Twin cliff batteries and a suspended service bridge. Each discharge
+    // branches at a different depth and is painted in a halo and a core.
+    for(const [cx,side,height] of [[605,-1,293],[1014,1,262]]){
+      const face=[[cx+side*292,height-72],[cx+side*41,height-43],[cx+side*30,height-12],[cx,height],[cx-side*20,height+51],[cx+side*11,height+67],[cx+side*23,437],[cx+side*330,468]]
+      path(face,gradient(height-32,427,'#282449','#141834','#080d21'))
+      path([face[2],face[3],face[4],face[5],face[6]],'#b681e865')
+      for(let i=0;i<18;i++){
+        const x=cx+side*(rand()*165+14)
+        path([[x,height-rand()*22],[x+side*13,height-9],[x+side*31,height+rand()*107]],'#c0a2fd26')
+      }
+    }
+    for(const dir of [-1,1])for(let j=0;j<2;j++){
+      const pts=[]
+      for(let k=0;k<=40;k++){
+        const t=k/40,px=568+t*492,py=242-53*t+4*j+Math.sin(Math.PI*t)*(120+dir*13)
+        pts.push([px,py])
+        if(!j&&dir>0&&k%2===0)rect(px,py,2,396-py,'#192242')
+      }
+      path(pts,dir<0?'#1a1632':'#242848',3)
+    }
+    rect(558,382,532,19,'#171834')
+    for(let i=0;i<51;i++)rect(565+i*10,386,6,3,i%11?'#bca7f1':'#fffacb')
+    tower(568,322,.94,true)
+    tower(1059,282,.97,true)
+    tower(998,311,.56,false)
+    function arc(points,w){
+      for(const [color,scale] of [['#c156ff21',13],['#91cbff74',4.2],['#e4faff',1]])path(points,color,w*scale)
+    }
+    function fork(x0,y0,x1,y1,n,noise){
+      const pts=[]
+      for(let i=0;i<=n;i++){
+        const t=i/n
+        pts.push([x0+(x1-x0)*t+(i&&i<n?(rand()-.5)*noise:0),y0+(y1-y0)*t+(i&&i<n?(rand()-.5)*noise:0)])
+      }
+      return pts
+    }
+    const line=[[565,147],[664,194],[731,186],[779,214],[854,139],[917,152],[977,122],[1056,101]]
+    const pts=[]
+    for(let i=1;i<line.length;i++)pts.push(...fork(...line[i-1],...line[i],7,26))
+    arc(pts,2.4)
+    arc(fork(779,214,712,276,11,22),1.2)
+    arc(fork(854,139,930,-15,18,22),2)
+    arc(fork(917,152,935,211,9,17),1)
+    for(const [x,y] of [[565,147],[1056,101],[854,139]]){
+      glow(x,y,69,'#8addffb4');glow(x,y,27,'#ebfcff')
     }
   }
   if(wide){
-    for(let j=1;j<=6;j++)tower(base-218-j*85,439,.31+rand()*.5,false)
-    for(let j=0;j<5;j++){
-      const px=base+200+j*39
-      rect(px,268+10*j,14,154,rock);rect(px-2,268+10*j,18,5,'#fc755a')
-      for(let k=0;k<7;k++)glow(px+k*10,258+10*j-k*11,9+k*5,'#10152663')
+    // Refinery stacks, counterweights and cooling towers over the basin.
+    const ember='#ffb641',steel='#19182b'
+    for(const [x,y,r] of [[539,243,22],[779,204,37],[871,161,57],[944,210,32],[1113,260,38]]){
+      for(let j=0;j<41;j++){
+        const t=j/40,dx=(106+120*t)*t+(rand()-.5)*r*.92
+        glow(x+dx,y-144*t-rand()*16,r*(.43+t*.97),'#35172b65')
+      }
+      path([[x-r*.94,392],[x-r*.42,y+95],[x-r*.41,y+41],[x-r*.56,y],[x+r*.56,y],[x+r*.44,y+63],[x+r*.59,y+110],[x+r,392]],steel)
+      path([[x-r*.57,y],[x-r*.24,y],[x-r*.26,y+63],[x-r*.61,y+192],[x-r*.79,y+162],[x-r*.42,y+73]],'#833a34')
+      for(let j=0;j<4;j++)rect(x-r*.58,y+j*12,1.16*r,j?2:7,j?rock:ember)
+      for(let j=0;j<8;j++)rect(x-r*.28+j*r*.07,y+7,1,20,'#fa6e4f')
+      glow(x,y,r,'#ff76285e')
+      rect(x-r*.6,y-2,r*.2,3,sun)
+      glow(x-r*.54,y,12,'#ff9d49')
+    }
+    for(const [x,y,len] of [[1000,140,114],[472,205,91],[635,239,67]]){
+      rect(x-4,y-36,8,365-y+36,rock)
+      rect(x-len,y,len*1.54,8,steel)
+      rect(x+len*.24,y-6,len*.31,25,steel)
+      path([[x-len,y],[x,y-32],[x+len*.51,y]],steel,2.2)
+      path([[x-20,351],[x+3,y-22],[x+16,351]],steel,4)
+      rect(x-len+19,y,2,58,steel);rect(x-len+14,y+58,12,7,steel)
+      rect(x-2,y-39,4,6,ember);glow(x,y-36,11,ember)
+    }
+    for(const [x,y] of [[513,345],[772,317]]){
+      rect(x,y,425,13,'#141625');rect(x,y,425,2,'#ff8848')
+      for(let j=0;j<15;j++){
+        const u=x+j*28
+        path([[u,y],[u+13,y-17],[u+28,y]],steel,2)
+        if(j%3===0){
+          rect(u,y-6,6,100,steel)
+          rect(u-3,y+5,9,3,sun)
+          glow(u,y,15,'#ff572b8e')
+        }
+      }
+    }
+    for(let j=0;j<275;j++){
+      const px=460+rand()*680,py=rand()*260+127
+      const alpha=rand()**2
+      if(alpha>.91)glow(px,py,10,'#fc4d1a91')
+      path([[px,py],[px+2+alpha*2,py-2-6*alpha]],alpha>.73?'#ffdd82ce':'#ff9154ac',.6+alpha)
     }
   }
   ridge(481,3,'#060f1d',68)

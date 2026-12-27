@@ -1,17 +1,26 @@
 import {Application} from './app.js'
+import {wordmark} from './wordmark.js'
 
+const boot=document.getElementById('boot')
+boot.querySelector('h1').innerHTML=wordmark.replace(/titleIce|titleBlue|orbitType/g,id=>'boot-'+id)
 function bootstrap(){
-try{
-  const app=new Application()
-  if(typeof __PLAYTEST__!=='undefined' && __PLAYTEST__) window.probe=app
-}catch(error){
-  console.error(error)
-  const el=document.getElementById('hud')
-  el.style.cssText='display:grid;place-content:center;text-align:center;gap:16px;pointer-events:auto'
-  el.innerHTML='<h2>战场渲染未启动</h2><p>请使用启用 WebGL 2 的现代浏览器，并开启硬件加速。</p><button class="lightButton" onclick="location.reload()">重新加载</button>'
-}
+  try{
+    const app=new Application()
+    if(typeof __PLAYTEST__!=='undefined'&&__PLAYTEST__)window.probe=app
+    if(app.prefs.reduced)boot.remove()
+    else{
+      boot.style.opacity=0
+      setTimeout(()=>boot.remove(),260)
+    }
+  }catch(error){
+    console.error(error)
+    boot.className='failed'
+    document.getElementById('bootStatus').textContent='战场未能启动。请确认浏览器支持 WebGL 2 并已开启硬件加速。'
+    const retry=document.getElementById('reload')
+    retry.hidden=false
+    retry.addEventListener('click',()=>location.reload())
+  }
 }
 
-// Let the browser present the shell and initialise its compositor before
-// allocating the WebGL context and generating the equipment thumbnails.
+// Present the shell before allocating the WebGL context and drawing thumbnails.
 requestAnimationFrame(()=>requestAnimationFrame(bootstrap))

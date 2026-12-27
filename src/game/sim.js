@@ -14,6 +14,9 @@ import {has,upgradeTime,damageScale,burstSize,blastRadius,choicesFor,killsNeeded
 
 import {GATE,POSTS,INTAKE,passTerrain,passVision,passWave,rangeWave,canRefit,academyGoal,changeOrder,nextOrder,checkOrders,afterBuild,afterWave} from './academy.js'
 
+import {catalog} from '../config/catalog.js'
+const {rules,recipes,effects}=catalog
+
 const starter=idOf(5,-2),smelter=idOf(3,-2)
 
 export {buildingMaxHp}
@@ -22,9 +25,9 @@ function promote(b){
   b.level++
   syncHull(b,1)
 }
-const newStock=()=>({metal:0,iron:0,crystal:0,titanium:0,ammo:0,power:0})
+const newStock=()=>Object.fromEntries(Object.keys(catalog.stock).map(key=>[key,0]))
 const distance=(x,z,e)=>(x-e.x)**2+(z-e.z)**2
-const moveSpeed=e=>e.speed*(e.slow>0?.6:1)
+const moveSpeed=e=>e.speed*(e.slow>0?effects.frost.speed:1)
 const elite=e=>isElite(e.type)||isBoss(e.type)
 // Only build an index for the density-based targeting policy in a crowd.
 // Keep candidate order unchanged, including ties for distance to the core.
@@ -82,7 +85,7 @@ export class Game {
     this.lastKill=-1
     this.bestStreak=0
     this.waveStreak=0
-    this.stock={...newStock(),metal:this.mode==='range'?9999:academy?INTAKE:415}
+    this.stock={...newStock(),metal:catalog.stages[this.mode].metal??INTAKE}
     this.buildings=new Map()
     this.pipes=new Set()
     this.enemies=[]
@@ -125,7 +128,7 @@ export class Game {
   // A chest can only be recovered once. Deriving the balance also credits
   // already opened chests in older campaigns and keeps checkpoints atomic.
   get matrices(){return this.collected.length-(this.coreLevel-1)}
-  get coreCost(){return 100+(this.coreLevel-1)*50}
+  get coreCost(){return rules.corePrice+(this.coreLevel-1)*rules.coreIncrement}
   get repairCost(){return REPAIR.base+this.repairs*REPAIR.increment}
   get coreMultiplier(){return 1+(this.coreLevel-1)*CORE_BONUS/100}
   get hasPower(){return this.plants.some(b=>b.type==='power')}
@@ -149,19 +152,18 @@ export class Game {
     return accepted
   }
   capacity(){
-    const bank={metal:this.mode==='range'?9999:450,iron:0,crystal:0,titanium:0,ammo:36,power:60}
-    const buffers={iron:[],crystal:[],titanium:[]}
+    const bank={...catalog.capacity}
+    bank.metal=Math.max(bank.metal,catalog.stages[this.mode].metal??INTAKE)
+    const buffers=Object.fromEntries(rawKeys.map(key=>[key,[]]))
     for(const b of this.buildings.values()){
       const input=TYPES[b.type].input
       if(input)buffers[input].push(b)
       if(b.type==='depot'&&Object.hasOwn(DEPOT_SPACE,b.cargo))bank[b.cargo]+=DEPOT_SPACE[b.cargo]*(b.legacyBins||1)
-      if(b.type==='foundry') bank.metal+=30*b.level
-      if(b.type==='ammo') bank.ammo+=84*b.level
-      if(b.type==='power') bank.power+=140*b.level
+      if(input)bank[recipes[b.type].output]+=recipes[b.type].capacity*b.level
     }
     for(const key in bank)bank[key]=expandCapacity(bank[key],this.coreLevel)
     // Keep occupied bins at their original plant when another one is built.
-    // Divide the remaining space in pairs (one input batch) among the plants.
+    // Divide the remaining space in input batches among the plants.
     const incoming=new Map()
     for(const p of this.packets)if(rawKeys.includes(p.key)&&p.path?.length&&p.n>0){
       const i=p.path.at(-1)
@@ -169,20 +171,21 @@ export class Game {
     }
     for(const key of rawKeys){
       const plants=buffers[key]
+      const {buffer,required}=recipes[catalog.processors[key]]
       let available=bank[key]
-      for(const b of plants)bank[key]+=expandCapacity(40*b.level,this.coreLevel)
+      for(const b of plants)bank[key]+=expandCapacity(buffer*b.level,this.coreLevel)
       // Preserve an existing allocation across unrelated construction and loads.
       // Otherwise reloading a full bin could give it extra space on every retry.
-      if(plants.every(b=>Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra%2===0)&&
+      if(plants.every(b=>Number.isSafeInteger(b.extra)&&b.extra>=0&&b.extra%required===0)&&
         plants.reduce((sum,b)=>sum+b.extra,0)===available)continue
       for(const b of plants){
-        const base=expandCapacity(40*b.level,this.coreLevel)
+        const base=expandCapacity(buffer*b.level,this.coreLevel)
         const used=(b.buffer||0)+(incoming.get(b.i)||0)
-        b.extra=Math.min(available,Math.max(0,2*Math.ceil((used-base)/2)))
+        b.extra=Math.min(available,Math.max(0,required*Math.ceil((used-base)/required)))
         available-=b.extra
       }
       for(const [index,b] of plants.entries()){
-        const share=2*Math.ceil(available/2/(plants.length-index))
+        const share=Math.min(available,required*Math.ceil(available/required/(plants.length-index)))
         b.extra+=share
         available-=share
       }
@@ -349,7 +352,7 @@ export class Game {
     this.emit('build',{i,type})
     return null
   }
-  refund(b){return this.teaching||b.type==='wall'?b.spent:Math.ceil(b.spent*.8)}
+  refund(b){return this.teaching||b.type==='wall'?b.spent:Math.ceil(b.spent*rules.refund)}
   sell(i) {
     const b=this.buildings.get(i)
     if(!b||this.ended) return '此处没有可拆除的建筑'
@@ -457,7 +460,7 @@ export class Game {
     if(!this.seen[i]||this.terrain[i]!=='cache'||this.ended)return false
     this.terrain[i]=null
     this.collected.push(i)
-    const metal=this.credit('metal',75),ammo=this.credit('ammo',30)
+    const metal=this.credit('metal',rules.cacheMetal),ammo=this.credit('ammo',rules.cacheAmmo)
     this.updateWorld(true)
     this.emit('collect',{i,metal,ammo})
     return true
@@ -489,7 +492,7 @@ export class Game {
         return b.routes.every(p=>this.buildings.get(p.at(-1)).upgrade)?'waiting':'full'
       }
       if(b.amount>this.freeSpace(b.output))return 'full'
-      if(!b.loaded&&b.buffer<2)return 'starved'
+      if(!b.loaded&&b.buffer<recipes[b.type].required)return 'starved'
       return 'running'
     }
     if(t.resource) {
@@ -499,10 +502,10 @@ export class Game {
     return 'online'
   }
   transit=newStock()
-  get salvaging(){return !this.teaching&&!this.smelting && this.stock.metal<TYPES.mine.cost && this.phase==='prep'&&!this.plants.some(b=>b.upgrade&&(b.output==='titanium'||b.type==='foundry'))}
+  get salvaging(){return !this.teaching&&!this.smelting && this.stock.metal<TYPES.mine.cost && this.phase==='prep'&&!this.plants.some(b=>b.upgrade&&(b.output===recipes.foundry.input||b.type==='foundry'))}
   factory(dt) {
     // Emergency scrap recovery prevents a soft lock after dismantling the last smelter.
-    if(this.salvaging)this.credit('metal',Math.min(dt,TYPES.mine.cost-this.stock.metal))
+    if(this.salvaging)this.credit('metal',Math.min(dt*rules.salvageRate,TYPES.mine.cost-this.stock.metal))
     for(let k=this.packets.length-1;k>=0;k--){
       const p=this.packets[k]
       p.d+=dt*PIPE_SPEED
@@ -523,7 +526,12 @@ export class Game {
       const work=dt/b.cycle,parts=Math.ceil(work),input=TYPES[b.type].input
       for(let j=0;j<parts;j++){
         if(this.status(b)!=='running')break
-        if(input&&!b.loaded){b.buffer-=2;this.stock[input]-=2;b.loaded=true}
+        if(input&&!b.loaded){
+          const {required}=recipes[b.type]
+          b.buffer-=required
+          this.stock[input]-=required
+          b.loaded=true
+        }
         b.progress+=work/parts
         if(b.progress+1e-8<1)continue
         b.progress=Math.max(0,b.progress-1)
@@ -573,7 +581,7 @@ export class Game {
     const frenzy=this.desert&&this.enemies.some(e=>e.type==='devourer'&&e.hp>0)
     for(const e of this.enemies){
       if(e.hp<=0) continue
-      if(e.type==='worm')e.speed=BUGS.worm.speed*(frenzy?1.15:1)
+      if(e.type==='worm')e.speed=BUGS.worm.speed*(frenzy?1+rules.frenzyPercent/100:1)
       e.hurt=Math.max(0,e.hurt-dt)
       if(e.burn){
         const burn=e.burn
@@ -636,7 +644,7 @@ export class Game {
     const voltage=this.guns.some(t=>has(t,'reach')&&t.hp>0&&!t.off&&!t.upgrade&&distance(X(t.i),Z(t.i),e)<=rangeOf(t)**2)
     // Preserve fractional damage across shots. Rounding each hit to a whole
     // point would favor frequent attacks and distort armor and burst damage.
-    e.hp=precise(e.hp-dmg*(1-reduction(resist))*vulnerability*(voltage?1.1:1))
+    e.hp=precise(e.hp-dmg*(1-reduction(resist))*vulnerability*(voltage?effects.reach.damage:1))
     e.hurt=.1
     if(e.hp<=0){
       this.credit('metal',cfg.reward)
@@ -655,17 +663,17 @@ export class Game {
       this.hit(e,dmg,b,orbital?1:penetration)
       if(e.hp>0&&burnDps){
         // Refresh the original burn, even when another mortar lands the next hit.
-        if(e.burn)e.burn.remaining=3
-        else e.burn={remaining:3,dps:burnDps,i:b?.i??null}
+        if(e.burn)e.burn.remaining=effects.stasis.duration
+        else e.burn={remaining:effects.stasis.duration,dps:burnDps,i:b?.i??null}
       }
     }
     this.emit('blast',{x,z,r,orbital,plasma:b?.type==='arc'||b?.type==='rail'})
   }
   strikeIssue(){
     const w=WEAPONS.pulse
-    if(this.phase!=='combat') return '开战后可呼叫轨道打击'
-    if(this.strikeCD>0) return '轨道打击冷却中'
-    if(this.stock.ammo<w.ammo||this.stock.power<w.power)return '轨道打击需要 '+w.ammo+' 弹药和 '+w.power+' 电能'
+    if(this.phase!=='combat') return '开战后可呼叫'+w.name
+    if(this.strikeCD>0) return w.name+'冷却中'
+    if(this.stock.ammo<w.ammo||this.stock.power<w.power)return w.name+'需要 '+w.ammo+' 弹药和 '+w.power+' 电能'
     return null
   }
   strike(i) {
@@ -683,7 +691,7 @@ export class Game {
     let target=null,best=Infinity,rank=-Infinity,lock=-1
     const policy=b.priority||'auto'
     const packed=policy==='pack'
-    const radius=packed?(b.type==='arc'?2.15:blastRadius(b)):0
+    const radius=packed?(b.type==='arc'?effects.chain.radius:blastRadius(b)):0
     let density
     for(const e of this.enemies){
       if(!this.visible(e)||distance(x,z,e)>r*r) continue
@@ -732,83 +740,83 @@ export class Game {
     const shot={type:b.type,i:b.i,x,z,tx:e.x,tz:e.z,level:b.level}
     switch(b.type) {
       case 'gun':{
-        const piercing=has(b,'rotor')?.2:0
-        const vulnerable=has(b,'execute')&&e.hp<=e.max*.5
-        this.hit(e,dmg,b,piercing,'physical',vulnerable?(elite(e)?1.5:1.2):1)
+        const piercing=has(b,'rotor')?effects.rotor.penetration:0
+        const vulnerable=has(b,'execute')&&e.hp<=e.max*effects.execute.threshold
+        this.hit(e,dmg,b,piercing,'physical',vulnerable?(elite(e)?effects.execute.elite:effects.execute.damage):1)
         if(has(b,'ricochet')){
-          const other=this.nearest(e,2,[e])
+          const other=this.nearest(e,effects.ricochet.radius,[e])
           if(other){
-            this.hit(other,dmg*.75,b,piercing)
+            this.hit(other,dmg*effects.ricochet.damage,b,piercing)
             shot.bounce=[other.x,other.z]
           }
         }
-        if(has(b,'grenade'))this.blast(e.x,e.z,1.25,dmg*.45,b,false,piercing)
+        if(has(b,'grenade'))this.blast(e.x,e.z,effects.grenade.radius,dmg*effects.grenade.damage,b,false,piercing)
         b.burst=(b.burst+1)%burstSize(b)
         if(b.burst>0)b.cd=burstGap(b)
         break
       }
       case 'mortar':{
-        const duration=.38
+        const duration=rules.shellFlight
         const v=Math.min(1-e.progress,moveSpeed(e)*duration)
         shot.tx+=v*(X(e.to)-X(e.from))
         shot.tz+=v*(Z(e.to)-Z(e.from))
         // Capture the payload at launch, including upgrades and aim, even
         // if the launcher changes level or is removed while it is in flight.
         this.shells.push({...shot,remaining:duration,duration,dmg,r:blastRadius(b),
-          burnDps:has(b,'stasis')?dmg*.15:0,echo:has(b,'echo'),cluster:has(b,'cluster'),penetration:has(b,'siege')?.3:0})
+          burnDps:has(b,'stasis')?dmg*effects.stasis.damage:0,echo:has(b,'echo'),cluster:has(b,'cluster'),penetration:has(b,'siege')?effects.siege.penetration:0})
         break
       }
       case 'arc':{
-        if(has(b,'surge'))b.charge=((b.charge??0)+1)%4
+        if(has(b,'surge'))b.charge=((b.charge??0)+1)%effects.surge.shots
         const storm=has(b,'surge')&&b.charge===0
         shot.chain=storm?[]:[[e.x,e.z]]
         if(storm){
           const radius=rangeOf(b)
-          this.blast(x,z,radius,dmg*1.5,b)
+          this.blast(x,z,radius,dmg*effects.surge.damage,b)
           if(has(b,'frost'))for(const other of this.enemies){
-            if(this.visible(other)&&distance(x,z,other)<=radius**2)other.slow=1.6
+            if(this.visible(other)&&distance(x,z,other)<=radius**2)other.slow=effects.frost.duration
           }
         }else{
           this.hit(e,dmg,b)
-          if(has(b,'frost')){e.slow=1.6;shot.frost=.58}
+          if(has(b,'frost')){e.slow=effects.frost.duration;shot.frost=.58}
         }
         if(!storm&&has(b,'chain')){
           const chain=[e]
-          while(chain.length<3){
-            const next=this.nearest(chain.at(-1),2.15,chain)
+          while(chain.length<effects.chain.targets){
+            const next=this.nearest(chain.at(-1),effects.chain.radius,chain)
             if(!next)break
-            this.hit(next,dmg*.9**chain.length,b)
+            this.hit(next,dmg*effects.chain.damage**chain.length,b)
             chain.push(next)
             shot.chain.push([next.x,next.z])
           }
         }
-        if(has(b,'nova'))this.blast(e.x,e.z,2,dmg*.85,b)
+        if(has(b,'nova'))this.blast(e.x,e.z,effects.nova.radius,dmg*effects.nova.damage,b)
         break
       }
       case 'rail':{
         const dx=Math.sin(b.yaw),dz=Math.cos(b.yaw)
-        const len=rangeOf(b)+.65,half=has(b,'wide')?.9:.49
+        const len=rangeOf(b)+.65,half=(has(b,'wide')?effects.wide.width:rules.railWidth)/2
         shot.tx=x+dx*len
         shot.tz=z+dz*len
         shot.wide=has(b,'wide')
-        if(has(b,'fork'))shot.fork=[dz*1.06,-dx*1.06]
+        if(has(b,'fork'))shot.fork=[dz*effects.fork.distance,-dx*effects.fork.distance]
         for(const other of this.enemies){
           if(!this.visible(other))continue
           const px=other.x-x,pz=other.z-z,along=px*dx+pz*dz
           if(along<0||along>len)continue
           const offset=Math.abs(px*dz-pz*dx)
-          const weight=offset<=half ? 1 : shot.fork&&Math.abs(offset-1.06)<=half ? .7 : 0
+          const weight=offset<=half ? 1 : shot.fork&&Math.abs(offset-effects.fork.distance)<=half ? effects.fork.damage : 0
           if(!weight)continue
-          const hunter=has(b,'hunter')&&BUGS[other.type].physical?1.1:1
-          const optic=has(b,'optic')?1+.2*Math.min(1,Math.hypot(px,pz)/rangeOf(b)):1
+          const hunter=has(b,'hunter')&&BUGS[other.type].physical?effects.hunter.damage:1
+          const optic=has(b,'optic')?1+effects.optic.bonus*Math.min(1,Math.hypot(px,pz)/rangeOf(b)):1
           this.hit(other,dmg*weight*hunter*optic,b)
         }
         if(shot.fork)for(const tower of this.guns){
           if(tower===b||tower.hp<=0)continue
           const px=X(tower.i)-x,pz=Z(tower.i)-z,along=px*dx+pz*dz
-          if(along>0&&along<=len&&Math.abs(px*dz-pz*dx)<=half)this.blast(X(tower.i),Z(tower.i),1.5,dmg*.3,b)
+          if(along>0&&along<=len&&Math.abs(px*dz-pz*dx)<=half)this.blast(X(tower.i),Z(tower.i),effects.fork.radius,dmg*effects.fork.blast,b)
         }
-        if(has(b,'impact'))this.blast(e.x,e.z,2.3,dmg*1.2,b)
+        if(has(b,'impact'))this.blast(e.x,e.z,effects.impact.radius,dmg*effects.impact.damage,b)
         break
       }
     }
@@ -818,12 +826,12 @@ export class Game {
     const b=this.buildings.get(s.i)
     const owner=b?.type==='mortar'?b:null
     // Shells already airborne in a legacy save carried boolean penetration and a slowing shell flag.
-    const penetration=s.penetration??(s.ignore?.3:0),burnDps=s.burnDps??(s.slow?s.dmg*.15:0)
-    this.blast(s.tx,s.tz,s.r??1.65,s.dmg,owner,false,penetration,burnDps)
-    if(s.echo)this.shells.push({...s,remaining:.45,duration:.45,delayed:true,echo:false,cluster:false,dmg:s.dmg*.6})
+    const penetration=s.penetration??(s.ignore?effects.siege.penetration:0),burnDps=s.burnDps??(s.slow?s.dmg*effects.stasis.damage:0)
+    this.blast(s.tx,s.tz,s.r??rules.blastRadius,s.dmg,owner,false,penetration,burnDps)
+    if(s.echo)this.shells.push({...s,remaining:effects.echo.delay,duration:effects.echo.delay,delayed:true,echo:false,cluster:false,dmg:s.dmg*effects.echo.damage})
     if(s.cluster){
       const angle=Math.atan2(s.tx-s.x,s.tz-s.z)
-      for(const sign of [-1,1])this.blast(s.tx+sign*Math.cos(angle)*1.25,s.tz-sign*Math.sin(angle)*1.25,1.55,s.dmg*.65,owner,false,penetration,burnDps)
+      for(const sign of [-1,1])this.blast(s.tx+sign*Math.cos(angle)*effects.cluster.distance,s.tz-sign*Math.sin(angle)*effects.cluster.distance,effects.cluster.radius,s.dmg*effects.cluster.damage,owner,false,penetration,burnDps)
     }
   }
 
@@ -853,7 +861,7 @@ export class Game {
         const locked=b.cd>0&&this.target(b,x,z,rangeOf(b),true)
         b.laserTarget=locked?.id??null
         b.laserPolicy=b.priority||'auto'
-        if(locked)this.hit(locked,this.damageOf(b)*.8*dt,b)
+        if(locked)this.hit(locked,this.damageOf(b)*effects.twin.laser*dt,b)
       }
     }
     this.enemies=this.enemies.filter(e=>e.hp>0)
@@ -862,7 +870,7 @@ export class Game {
       this.emit('defeat')
     } else if(!this.enemies.length && this.spawned===this.plan.count) {
       this.shells=[]
-      const reward=this.credit('metal',65+this.wave*7)
+      const reward=this.credit('metal',rules.waveReward+this.wave*rules.waveIncrement)
       this.phase=this.wave===TARGET_WAVE&&!this.endless?'victory':'prep'
       if(this.teaching)afterWave(this)
       this.nextIn=this.teaching?null:PREP
@@ -886,7 +894,7 @@ export class Game {
       const before=this.nextIn
       this.nextIn-=dt
       if(this.nextIn<=1e-7)this.startWave()
-      else if(before>10+1e-7&&this.nextIn<=10+1e-7)this.emit('warning')
+      else if(before>rules.alertTime+1e-7&&this.nextIn<=rules.alertTime+1e-7)this.emit('warning',{seconds:rules.alertTime})
     }
     if(this.events.length>1600) this.events.splice(0,800)
   }

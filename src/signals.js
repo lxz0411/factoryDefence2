@@ -1,5 +1,6 @@
 import {TYPES,X,Z,clamp} from './game/data.js'
-import {signalsFor,statusText} from './layout.js'
+import {signalsFor,statusText} from './ui/model/inspection.js'
+import {cacheHint} from './ui/model/messages.js'
 
 const marks={
   treasure:`<svg viewBox="0 0 40 40" aria-hidden="true">
@@ -57,7 +58,7 @@ export class Signals {
         const label=treasure?'回收遗落补给箱':TYPES[b.type].name+' · '+statusText(g,b,st)
         el.dataset.state=key
         el.dataset.cell=b.i
-        el.innerHTML=treasure?`<button class="signal treasure" data-cache="${b.i}" data-hint="回收矩阵核心、75 合金和 30 弹药" aria-label="${label}">${marks.treasure}</button>`:names.map(name=>name==='choice'
+        el.innerHTML=treasure?`<button class="signal treasure" data-cache="${b.i}" data-hint="${cacheHint}" aria-label="${label}">${marks.treasure}</button>`:names.map(name=>name==='choice'
           ?`<button class="signal choice" data-choice="${b.i}" data-hint="选择特化" aria-label="${TYPES[b.type].name}选择特化">${marks.choice}</button>`
           :`<span class="signal ${name}" role="img" aria-label="${label}">${marks[name]}</span>`).join('')
       }

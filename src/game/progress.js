@@ -1,8 +1,9 @@
+import {catalog} from '../config/catalog.js'
 import {BUGS,isBoss} from './data.js'
 
 // A cleared stage stays cleared while its save slot is being replayed.
 // Existing campaign positions are retained but do not grant tutorial credit.
-export const STAGES=['academy','range','campaign','dunes']
+export const STAGES=Object.keys(catalog.stages)
 export class Progress {
   constructor(stored,academy,range,campaign,dunes){
     const cleared=stored?.cleared

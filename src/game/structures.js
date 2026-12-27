@@ -1,10 +1,14 @@
 import {TYPES,BUGS,X,Z,dist2,rangeOf,COOLDOWN_EPS} from './data.js'
 
+import {catalog} from '../config/catalog.js'
+const {rules}=catalog
+
 // Industry retains its own refit curve. A tactical installation has no paid
 // level, even if it was originally built under a higher-level core.
 export function buildingMaxHp(level,type='gun',coreLevel=1){
   const group=TYPES[type].group
-  return group===2?Math.min(1000,100*coreLevel):group===1?100*level:100+10*(level-1)
+  if(group===2)return Math.min(rules.tacticCap,rules.tacticHP*coreLevel)
+  return group===1?rules.towerHP*level:rules.factoryHP+rules.factoryGrowth*(level-1)
 }
 export function syncHull(b,coreLevel,restore=false){
   const max=buildingMaxHp(b.level,b.type,coreLevel)
@@ -118,7 +122,7 @@ export function maintain(g,dt){
     for(const key of s.drones){
       const b=droneDestination(g,key)
       if(!b||b.hp>=b.maxHp)continue
-      b.hp=Math.min(b.maxHp,b.hp+2)
+      b.hp=Math.min(b.maxHp,b.hp+rules.droneHeal)
       if(reconcileHull(g,b)){
         changed=true
         if(b.type==='beacon')vision=true
