@@ -132,7 +132,8 @@ test('campaign HP grows more gently, lessons stay separate, only the desert fina
     assert.ok(!d.mix.boss&&!a.mix.worm&&!a.mix.devourer)
     assert.ok(d.list.every(s=>d.sources.some(n=>n.i===s.source)))
   }
-  assert.equal(wavePlan(15).hpFactor,23)
+  assert.equal(wavePlan(15).hpFactor,20.8)
+  assert.equal(wavePlan(15,703,true).hpFactor,24.4)
   assert.equal(wavePlan(16,703,true).mix.devourer,undefined)
   assert.equal(BUGS.worm.speed,BUGS.queen.speed)
   assert.ok(BUGS.devourer.speed<BUGS.boss.speed)
@@ -334,7 +335,7 @@ test('an active v10 save retains its ores and outer beacon link while migrating 
   assert.equal(relayAfter.maxHp,100)
   assert.equal(relayAfter.legacyRange,7.5)
   assert.equal(h.seen[at(-14,0)],1)
-  assert.equal(h.enemies[0].max,Math.round(BUGS[e.type].hp*20.7))
+  assert.equal(h.enemies[0].max,Math.round(BUGS[e.type].hp*18.73))
   assert.equal(h.enemies[0].hp,h.enemies[0].max/2)
   const twice=Game.from(h.save())
   assert.deepEqual(twice.enemies,h.enemies)

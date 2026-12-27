@@ -53,4 +53,4 @@ shellFlight,0.38,榴弹飞行时间（秒）
 railWidth,0.98,磁轨基础束宽（格）
 endlessLimit,860,无尽模式最大敌数
 endlessCount,12,无尽模式敌数递增
-endlessHP,3,无尽模式生命倍率递增
+endlessHP,2.7,无尽模式生命倍率递增

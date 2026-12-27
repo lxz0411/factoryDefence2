@@ -189,9 +189,9 @@ test('a connected crystal mine grants no damage bonus and shells keep their orig
 // The time window includes all burst gaps, reloads and shell travel.
 test('level-one single-target DPS ratios survive 120 real volleys, including reload gaps',()=>{
   const dps={}
-  for(const [type,ticks,count,old] of [['gun',32,3,16],['mortar',90,1,64],['arc',33,1,52],['rail',105,1,154]]){
+  for(const [type,ticks,count,base] of [['gun',32,3,13*56/90],['mortar',90,1,54],['arc',33,1,24.8],['rail',105,1,70]]){
     const g=isolated(),b=add(g,type,-2,0),t=TYPES[type]
-    assert.ok(g.damageOf(b)<old)
+    close(g.damageOf(b),base*1.2)
     g.startWave()
     g.spawned=g.plan.count
     g.spawn({source:at(-4,0),type:'crawler',offset:0,v:0})
@@ -213,8 +213,8 @@ test('level-one single-target DPS ratios survive 120 real volleys, including rel
   }
   close(dps.mortar/dps.gun,(54/56)/(13*3/32))
   close(dps.rail/dps.arc,(70/62)/(42/33))
-  assert.equal(TYPES.rail.damage,70)
-  assert.equal(TYPES.mortar.damage,54)
+  assert.equal(TYPES.rail.damage,84)
+  assert.equal(TYPES.mortar.damage,64.8)
   assert.equal(TYPES.rail.range,4.4)
   assert.equal(TYPES.rail.cycle,3.5)
   assert.equal(TYPES.mortar.cycle,3)
